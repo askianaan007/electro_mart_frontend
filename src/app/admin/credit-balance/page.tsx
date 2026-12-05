@@ -444,17 +444,27 @@ export default function CreditBalancePage() {
       />
 
       {summaryLoading ? (
-        <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', hasWallets ? 'lg:grid-cols-4' : 'lg:grid-cols-2')}>
+        <div
+          className={cn(
+            'flex gap-3 overflow-x-auto pb-1 sm:grid sm:gap-4 sm:overflow-visible sm:pb-0',
+            hasWallets ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2',
+          )}
+        >
           {Array.from({ length: hasWallets ? 4 : 2 }).map((_, i) => (
-            <Skeleton key={i} className="h-[136px] rounded-xl" />
+            <Skeleton key={i} className="h-[136px] w-[170px] shrink-0 rounded-xl sm:w-auto" />
           ))}
         </div>
       ) : summaryError ? (
         <QueryErrorState error={summaryErrorObj} onRetry={() => refetchSummary()} className="rounded-xl border border-border bg-card py-10" />
       ) : (
         summary && (
-          <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', hasWallets ? 'lg:grid-cols-4' : 'lg:grid-cols-2')}>
-            <Rise step={1} className="h-full">
+          <div
+            className={cn(
+              'flex gap-3 overflow-x-auto pb-1 snap-x snap-mandatory sm:grid sm:gap-4 sm:overflow-visible sm:pb-0',
+              hasWallets ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2',
+            )}
+          >
+            <Rise step={1} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
               <HeroKpiCard
                 label="Credit Balance"
                 value={summary.totalOwed ?? summary.balance}
@@ -466,7 +476,7 @@ export default function CreditBalancePage() {
               />
             </Rise>
             {hasWallets && (
-              <Rise step={2} className="h-full">
+              <Rise step={2} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
                 <HeroKpiCard
                   label="Suppliers"
                   value={summary.balance}
@@ -479,7 +489,7 @@ export default function CreditBalancePage() {
               </Rise>
             )}
             {hasWallets && (
-              <Rise step={3} className="h-full">
+              <Rise step={3} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
                 <HeroKpiCard
                   label="Customer Wallets"
                   value={customerWallets}
@@ -491,7 +501,7 @@ export default function CreditBalancePage() {
                 />
               </Rise>
             )}
-            <Rise step={hasWallets ? 4 : 2} className="h-full">
+            <Rise step={hasWallets ? 4 : 2} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
               <HeroKpiCard
                 label="Pending Settlements"
                 value={summary.pendingChequeSettlements}
