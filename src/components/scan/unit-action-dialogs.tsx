@@ -32,7 +32,7 @@ function dateInput(value: string | null | undefined) {
 
 /**
  * Dialog content unmounts while closed, so each body below starts from fresh
- * state every time the dialog opens — no reset effects needed.
+ * state every time the dialog opens, no reset effects needed.
  */
 function Frame({
   open,
@@ -160,7 +160,7 @@ export function WarrantyDialog({ unit, open, onOpenChange }: DialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Edit warranty"
-      description="Manual dates are kept from now on — later delivery-date changes won't overwrite them."
+      description="Manual dates are kept from now on; later delivery-date changes won't overwrite them."
     >
       <WarrantyBody unit={unit} close={() => onOpenChange(false)} />
     </Frame>
@@ -324,7 +324,7 @@ function ConditionBody({ unit, close }: BodyProps) {
 
 // The replacement must already be a registered, in-stock, good unit.
 const SWAP_REJECT = {
-  NEW_WILL_REGISTER: 'Not registered — register it first (purchase or serial units page)',
+  NEW_WILL_REGISTER: 'Not registered; register it first (purchase or serial units page)',
 } as const;
 
 export function WarrantySwapDialog({ unit, open, onOpenChange }: DialogProps) {
@@ -333,7 +333,7 @@ export function WarrantySwapDialog({ unit, open, onOpenChange }: DialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Warranty swap"
-      description={`Give the customer another ${unit.product.name} in place of ${unit.serialNumber}. No stock or money changes — this unit comes back as defective and the new one takes its place on the order, keeping the same warranty dates.`}
+      description={`Give the customer another ${unit.product.name} in place of ${unit.serialNumber}. No stock or money changes; this unit comes back as defective and the new one takes its place on the order, keeping the same warranty dates.`}
     >
       <WarrantySwapBody unit={unit} close={() => onOpenChange(false)} />
     </Frame>
@@ -425,7 +425,7 @@ export function SupplierReplacementDialog({ unit, open, onOpenChange }: DialogPr
       title="Register supplier replacement"
       description={
         <>
-          Scan the unit the supplier sent in place of {unit.serialNumber}. This only labels it — record the
+          Scan the unit the supplier sent in place of {unit.serialNumber}. This only labels it; record the
           replacement&apos;s stock first (Inventory → Stock adjustment, Stock In), otherwise it is refused.
         </>
       }

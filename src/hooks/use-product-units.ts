@@ -87,7 +87,7 @@ export function useOrderUnits(orderId: string | undefined) {
   });
 }
 
-/** Read-only check of a scanned list for a context — no writes. */
+/** Read-only check of a scanned list for a context; no writes. */
 export function useValidateSerials(
   input: { productId: string; serials: string[]; context: SerialContext; orderId?: string; purchaseId?: string } | null,
 ) {

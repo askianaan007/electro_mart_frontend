@@ -179,7 +179,7 @@ export function PaySettlementDialog({
             {mode === 'CHEQUE' && (
               <p className="rounded-lg border border-info/20 bg-info/10 p-3 text-xs text-info">
                 The commission expense is recorded once this cheque is marked cleared, not immediately. Until then the
-                settlement can&apos;t be rejected or paid again — if the cheque bounces or is cancelled, mark it
+                settlement can&apos;t be rejected or paid again. If the cheque bounces or is cancelled, mark it
                 returned first.
               </p>
             )}

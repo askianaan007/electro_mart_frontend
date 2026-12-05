@@ -23,7 +23,7 @@ export function useCustomer(params: PaginationParams & { status?: string }) {
   });
 }
 
-/** Every dealer, across all pages — for pickers and filters. */
+/** Every dealer, across all pages: for pickers and filters. */
 export function useAllCustomer() {
   return useQuery({
     queryKey: [...dealerKeys.lists(), 'all'] as const,

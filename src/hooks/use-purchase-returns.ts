@@ -37,7 +37,7 @@ export function usePurchaseReturnsForPurchase(purchaseId: string | undefined) {
 }
 
 // A return touches stock, the purchase it's tied to (if any), the
-// supplier's credit balance, and dashboard figures derived from purchases —
+// supplier's credit balance, and dashboard figures derived from purchases;
 // invalidate broadly rather than guessing which slice of state is stale.
 // Shared by create/update/delete since all three have the same blast radius.
 function invalidatePurchaseReturnRelated(queryClient: ReturnType<typeof useQueryClient>) {
@@ -65,7 +65,7 @@ export function useCreatePurchaseReturn() {
 }
 
 /**
- * Correct a mistaken return's items/reason/date — only allowed within 1
+ * Correct a mistaken return's items/reason/date; only allowed within 1
  * day of being recorded (enforced server-side; mirrored client-side via
  * canEditPurchaseReturn).
  */
@@ -87,7 +87,7 @@ export function useUpdatePurchaseReturn() {
   });
 }
 
-/** Ties a standalone return to the purchase its goods came from — no money or stock moves. */
+/** Ties a standalone return to the purchase its goods came from; no money or stock moves. */
 export function useLinkPurchaseReturn() {
   const queryClient = useQueryClient();
   return useMutation({

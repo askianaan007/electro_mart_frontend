@@ -57,7 +57,7 @@ function invalidateSettlements(queryClient: ReturnType<typeof useQueryClient>, i
 
 // Paying (cash/transfer), clearing a payout cheque or reversing a payment touches the books:
 // the payout expense, Liquid Cash (incl. the reversal adjustment), equity, balance sheet and
-// dashboard — plus the representative's commission summaries, since lines change status.
+// dashboard, plus the representative's commission summaries, since lines change status.
 function invalidateSettlementMoney(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: commissionKeys.all });
   queryClient.invalidateQueries({ queryKey: ['representatives'] });

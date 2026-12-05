@@ -1,15 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   Banknote,
+  ChevronDown,
   Clock,
   Download,
   FileDown,
   HandCoins,
+  Info,
+  Landmark,
   Loader2,
   Package,
   PackageCheck,
@@ -25,9 +30,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
+import { HeroKpiCard } from '@/components/admin/dashboard/hero-kpi-card';
+import { Rise } from '@/components/admin/dashboard/rise';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeader } from '@/components/section-header';
 import { FilterBar } from '@/components/filter-bar';
@@ -36,7 +44,8 @@ import { useCreditBalanceSummary, useCreditBalanceHistory } from '@/hooks/use-cr
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { api } from '@/lib/api/endpoints';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
-import { downloadCsv } from '@/lib/csv';
+import { downloadCsvLines } from '@/lib/csv';
+import { formatStatementDate } from '@/lib/statement-pdf';
 import { downloadCreditBalanceStatementPdf } from '@/lib/credit-balance-pdf';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { CreditBalanceEntryType, CreditBalanceHistoryEntry } from '@/lib/api/types';
@@ -46,21 +55,42 @@ type StatusKey = 'PENDING' | 'CLEARED' | 'RETURNED';
 
 const EXPORT_CAP = 10_000;
 
-const TYPE_META: Record<CreditBalanceEntryType, { label: string; icon: typeof Package; tone: string }> = {
-  PURCHASE: { label: 'Purchase', icon: Package, tone: 'text-primary' },
-  TRANSPORT_CHARGE: { label: 'Transport Charge', icon: Truck, tone: 'text-destructive' },
-  PURCHASE_RETURN: { label: 'Purchase Return', icon: Undo2, tone: 'text-destructive' },
-  // Goods received in place of returned ones — adds back to the payable.
-  REPLACEMENT: { label: 'Replacement', icon: PackageCheck, tone: 'text-primary' },
-  SETTLEMENT: { label: 'Settlement', icon: HandCoins, tone: 'text-destructive' },
-  // Cash a supplier paid back to clear a credit they owed us — adds back.
-  REFUND: { label: 'Refund Received', icon: Banknote, tone: 'text-primary' },
-  // Extra a customer paid, kept in their wallet — owed back to them.
-  WALLET_CREDIT: { label: 'Wallet Credit', icon: PiggyBank, tone: 'text-primary' },
-  WALLET_USED: { label: 'Wallet Used', icon: WalletIcon, tone: 'text-destructive' },
-  WALLET_REFUND: { label: 'Wallet Refund', icon: Banknote, tone: 'text-destructive' },
+/** `tone` colors the icon+label inline; `box` is the matching soft-color background for the icon chip. */
+const TYPE_META: Record<CreditBalanceEntryType, { label: string; icon: typeof Package; tone: string; box: string }> = {
+  PURCHASE: { label: 'Purchase', icon: Package, tone: 'text-primary', box: 'bg-primary/10 text-primary' },
+  TRANSPORT_CHARGE: {
+    label: 'Transport Charge',
+    icon: Truck,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
+  PURCHASE_RETURN: {
+    label: 'Purchase Return',
+    icon: Undo2,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
+  // Goods received in place of returned ones; adds back to the payable.
+  REPLACEMENT: { label: 'Replacement', icon: PackageCheck, tone: 'text-primary', box: 'bg-primary/10 text-primary' },
+  SETTLEMENT: { label: 'Settlement', icon: HandCoins, tone: 'text-destructive', box: 'bg-destructive/10 text-destructive' },
+  // Cash a supplier paid back to clear a credit they owed us; adds back.
+  REFUND: { label: 'Refund Received', icon: Banknote, tone: 'text-primary', box: 'bg-primary/10 text-primary' },
+  // Extra a customer paid, kept in their wallet; owed back to them.
+  WALLET_CREDIT: { label: 'Wallet Credit', icon: PiggyBank, tone: 'text-primary', box: 'bg-primary/10 text-primary' },
+  WALLET_USED: {
+    label: 'Wallet Used',
+    icon: WalletIcon,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
+  WALLET_REFUND: {
+    label: 'Wallet Refund',
+    icon: Banknote,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
   // An overdrawn wallet is owed by the customer, so it's taken back out.
-  WALLET_ADJUSTMENT: { label: 'Wallet Overdrawn', icon: AlertTriangle, tone: 'text-warning' },
+  WALLET_ADJUSTMENT: { label: 'Wallet Overdrawn', icon: AlertTriangle, tone: 'text-warning', box: 'bg-warning/10 text-warning' },
 };
 
 const STATUS_META: Record<StatusKey, { label: string; variant: 'warning' | 'success' | 'destructive' }> = {
@@ -69,45 +99,14 @@ const STATUS_META: Record<StatusKey, { label: string; variant: 'warning' | 'succ
   RETURNED: { label: 'Returned', variant: 'destructive' },
 };
 
-/** Animates from the previous value to `target` with an ease-out curve — the "futuristic" count-up on the headline balance. */
-function useCountUp(target: number, durationMs = 900) {
-  const [value, setValue] = useState(target);
-  const fromRef = useRef(target);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const from = fromRef.current;
-    const start = performance.now();
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-
-    function tick(now: number) {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setValue(from + (target - from) * eased);
-      if (t < 1) {
-        rafRef.current = requestAnimationFrame(tick);
-      } else {
-        fromRef.current = target;
-      }
-    }
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, [target, durationMs]);
-
-  return value;
-}
-
 const FLOW_TONES = {
-  default: 'bg-primary/10 text-primary',
-  success: 'bg-success/10 text-success',
-  warning: 'bg-warning/10 text-warning',
-  info: 'bg-info/10 text-info',
-  purple: 'bg-purple/10 text-purple',
+  default: { icon: 'bg-primary/10 text-primary', tint: 'from-primary/[0.09]' },
+  success: { icon: 'bg-success/10 text-success', tint: 'from-success/[0.09]' },
+  warning: { icon: 'bg-warning/10 text-warning', tint: 'from-warning/[0.10]' },
+  info: { icon: 'bg-info/10 text-info', tint: 'from-info/[0.09]' },
+  purple: { icon: 'bg-purple/10 text-purple', tint: 'from-purple/[0.09]' },
 } as const;
 
-/** One tile in the payable-flow breakdown: label, figure, direction badge and a short footnote. */
 function FlowTile({
   label,
   value,
@@ -115,7 +114,7 @@ function FlowTile({
   tone,
   direction,
   footnote,
-  footnoteLabel,
+  href,
 }: {
   label: string;
   value: string;
@@ -123,37 +122,185 @@ function FlowTile({
   tone: keyof typeof FLOW_TONES;
   direction: 'adds' | 'reduces';
   footnote: string;
-  footnoteLabel: string;
+  href: string;
 }) {
+  const styles = FLOW_TONES[tone];
+  const DirectionIcon = direction === 'adds' ? ArrowUpRight : ArrowDownLeft;
+
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
-        <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', FLOW_TONES[tone])}>
-          <Icon className="size-[18px]" />
+    <Link
+      href={href}
+      className={cn(
+        'group flex min-w-0 flex-col rounded-lg border border-border bg-card bg-linear-to-br to-transparent to-65% p-3 shadow-xs transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        styles.tint,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={cn('grid size-7 shrink-0 place-items-center rounded-md', styles.icon)}>
+            <Icon aria-hidden="true" className="size-4" />
+          </span>
+          <h3 className="text-sm font-semibold leading-snug">{label}</h3>
+        </div>
+        <ArrowRight aria-hidden="true" className="mt-1.5 size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 group-hover:text-primary" />
+      </div>
+      <p className="mt-2 text-lg font-semibold leading-tight tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-xl">
+        {value}
+      </p>
+      <div className="mt-1 flex flex-1 flex-col justify-between gap-2">
+        <p className="text-xs text-muted-foreground">{footnote}</p>
+        <div className="border-t border-border/70 pt-1.5">
+          <span className={cn(
+            'inline-flex items-center gap-1.5 text-xs font-medium',
+            direction === 'adds' ? 'text-destructive' : 'text-success',
+          )}>
+            <DirectionIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            {direction === 'adds' ? 'Increases payable' : 'Reduces payable'}
+          </span>
         </div>
       </div>
-      <p className="mt-1 text-2xl font-semibold leading-tight tracking-tight tabular-nums">{value}</p>
-      <div className="mt-2 flex-1">
-        <Badge variant={direction === 'adds' ? 'info' : 'muted'}>
-          {direction === 'adds' ? <ArrowUpRight /> : <ArrowDownLeft />}
-          {direction === 'adds' ? 'Adds to balance' : 'Reduces balance'}
-        </Badge>
-      </div>
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-        <span>{footnote}</span>
-        <span className="font-medium text-foreground">{footnoteLabel}</span>
-      </div>
+    </Link>
+  );
+}
+
+const CREDIT_BALANCE_INFO_POINTS = [
+  'Starts from purchases made on credit',
+  'Adds transport charges and refunds received from suppliers',
+  'Subtracts settlements paid and purchase returns',
+  'Replacements add back what a return took off',
+  'Customer wallet credit is tracked separately, never mixed into what you owe suppliers',
+];
+
+/** "(i)" button next to the page title explaining how the balance is built, so the subtitle can stay short. */
+function CreditBalanceInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0 rounded-full text-muted-foreground"
+          aria-label="How this balance is calculated"
+        >
+          <Info className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <p className="font-semibold text-foreground">How this balance is calculated</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
+          {CREDIT_BALANCE_INFO_POINTS.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const CREDIT_HISTORY_INFO_POINTS = [
+  'A settlement cheque reduces the balance as soon as it is recorded, with a status badge',
+  'If that cheque is later returned, its before and after balance match, showing it never actually settled the debt',
+  'Customer wallet money is included: extra paid adds to the balance, using or refunding it takes it back off',
+];
+
+/** "(i)" button next to "History" explaining cheque and wallet rows, so the section description can stay short. */
+function CreditHistoryInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0 rounded-full text-muted-foreground"
+          aria-label="How to read this history"
+        >
+          <Info className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <p className="font-semibold text-foreground">How to read this history</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
+          {CREDIT_HISTORY_INFO_POINTS.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Some descriptions come from older data separated by an em dash, e.g.
+ * "Mubarak — najeela credit return". Split into a main part and note(s) so
+ * "najeela credit return" can render like a muted subtitle in parentheses,
+ * since this project never displays an em dash.
+ */
+function splitHistoryDescription(description: string): { main: string; notes: string[] } {
+  const [main, ...notes] = description.split(/\s*—\s*/);
+  return { main, notes };
+}
+
+const LONG_DESCRIPTION_LENGTH = 90;
+
+/** Keeps a long description on one line with a "See more" toggle, instead of stretching the row. */
+function HistoryDescription({ text, className }: { text: string; className?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const { main, notes } = splitHistoryDescription(text);
+  const isLong = (main + notes.join(' ')).length > LONG_DESCRIPTION_LENGTH;
+
+  return (
+    <div>
+      <p className={cn(className, !expanded && isLong && 'truncate')}>
+        {main}
+        {notes.map((note, i) => (
+          <span key={i} className="text-muted-foreground">
+            {' '}
+            ({note})
+          </span>
+        ))}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-0.5 text-xs font-medium text-primary hover:underline"
+        >
+          {expanded ? 'See less' : 'See more'}
+        </button>
+      )}
     </div>
   );
 }
 
-function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[]) {
-  const header = ['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Amount', 'Balance After'];
-  downloadCsv(
-    filename,
-    header,
-    rows.map((row) => [
+interface HistoryCsvMeta {
+  filterSummary: string;
+  dateFrom?: string;
+  dateTo?: string;
+  closingValue?: number;
+}
+
+function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[], meta: HistoryCsvMeta) {
+  const periodLabel =
+    meta.dateFrom || meta.dateTo
+      ? `${meta.dateFrom ? formatStatementDate(meta.dateFrom) : 'Inception'} to ${meta.dateTo ? formatStatementDate(meta.dateTo) : 'Present'}`
+      : 'All-Time';
+  const generatedOn = new Date().toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  downloadCsvLines(filename, [
+    ['CREDIT BALANCE STATEMENT'],
+    [`Statement Period: ${periodLabel}`],
+    [`Filter: ${meta.filterSummary}`],
+    [`Generated On: ${generatedOn}`],
+    ['Currency: LKR'],
+    [],
+    ['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Amount', 'Balance After'],
+    ...rows.map((row) => [
       formatDate(row.date),
       TYPE_META[row.type].label,
       row.status ?? '',
@@ -163,7 +310,8 @@ function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[])
       Number(row.faceAmount),
       Number(row.balanceAfter),
     ]),
-  );
+    ...(meta.closingValue !== undefined ? [[], ['Closing Credit Balance', meta.closingValue]] : []),
+  ]);
 }
 
 export default function CreditBalancePage() {
@@ -175,6 +323,7 @@ export default function CreditBalancePage() {
     refetch: refetchSummary,
   } = useCreditBalanceSummary();
 
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -204,9 +353,8 @@ export default function CreditBalancePage() {
   } = useCreditBalanceHistory({ page, limit: 20, ...historyFilters });
 
   const history = historyResult?.data ?? [];
-  // Everything owed: suppliers plus customers' wallet money.
-  const animatedBalance = useCountUp(summary ? (summary.totalOwed ?? summary.balance) : 0);
   const customerWallets = summary?.customerWallets ?? 0;
+  const hasWallets = customerWallets > 0;
 
   function resetPageAnd<T>(setter: (value: T) => void) {
     return (value: T) => {
@@ -245,7 +393,12 @@ export default function CreditBalancePage() {
       const allRows = await fetchAllPages((p, limit) =>
         api.creditBalance.history({ ...historyFilters, page: p, limit }),
       );
-      downloadHistoryCsv(`credit-balance-history-${new Date().toISOString().slice(0, 10)}.csv`, allRows);
+      downloadHistoryCsv(`credit-balance-history-${new Date().toISOString().slice(0, 10)}.csv`, allRows, {
+        filterSummary: filterSummaryLabel(),
+        dateFrom,
+        dateTo,
+        closingValue: summary?.totalOwed ?? summary?.balance,
+      });
     } finally {
       setIsExportingCsv(false);
     }
@@ -284,203 +437,178 @@ export default function CreditBalancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Credit Balance"
-        description={
-          <>
-            Every event that changes what&apos;s owed to suppliers — purchases, transport charges, returns, and
-            settlements — with a running balance so you can see exactly how the current figure was reached.
-          </>
-        }
+        description="What you owe suppliers, plus money held in customer wallets."
+        meta={<CreditBalanceInfo />}
         backHref="/admin/dashboard"
         backLabel="Back to Dashboard"
       />
 
-      {/* Headline balance with animated count-up */}
-      <section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-medium text-muted-foreground">Current Credit Balance</p>
-          {summaryLoading ? (
-            <Skeleton className="h-10 w-64" />
-          ) : summaryError ? (
-            <QueryErrorState
-              error={summaryErrorObj}
-              onRetry={() => refetchSummary()}
-              className="items-start py-0 text-left"
-            />
-          ) : (
-            <p className="text-3xl font-semibold tracking-tight text-foreground tabular-nums sm:text-4xl">
-              {formatCurrency(animatedBalance)}
-            </p>
-          )}
-          {summary && customerWallets > 0 && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <span>
-                <span className="text-muted-foreground">Suppliers </span>
-                <span className="font-medium tabular-nums">{formatCurrency(summary.balance)}</span>
-              </span>
-              <span>
-                <span className="text-muted-foreground">+ Customer wallets </span>
-                <span className="font-medium tabular-nums">{formatCurrency(customerWallets)}</span>
-              </span>
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Suppliers: purchases − purchase returns + replacements − settlements paid − transport charges + refunds
-            received, all-time. Customer wallets: extra money customers paid, kept for their next purchase.
-          </p>
+      {summaryLoading ? (
+        <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', hasWallets ? 'lg:grid-cols-4' : 'lg:grid-cols-2')}>
+          {Array.from({ length: hasWallets ? 4 : 2 }).map((_, i) => (
+            <Skeleton key={i} className="h-[136px] rounded-xl" />
+          ))}
         </div>
-      </section>
+      ) : summaryError ? (
+        <QueryErrorState error={summaryErrorObj} onRetry={() => refetchSummary()} className="rounded-xl border border-border bg-card py-10" />
+      ) : (
+        summary && (
+          <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', hasWallets ? 'lg:grid-cols-4' : 'lg:grid-cols-2')}>
+            <Rise step={1} className="h-full">
+              <HeroKpiCard
+                label="Credit Balance"
+                value={summary.totalOwed ?? summary.balance}
+                formatValue={formatCurrency}
+                icon={Landmark}
+                gradient="red"
+                solid
+                subtitle={hasWallets ? 'Suppliers plus customer wallets' : 'What you owe suppliers'}
+              />
+            </Rise>
+            {hasWallets && (
+              <Rise step={2} className="h-full">
+                <HeroKpiCard
+                  label="Suppliers"
+                  value={summary.balance}
+                  formatValue={formatCurrency}
+                  icon={Truck}
+                  gradient="red"
+                  subtitle="Owed to suppliers only"
+                  href="/admin/credits"
+                />
+              </Rise>
+            )}
+            {hasWallets && (
+              <Rise step={3} className="h-full">
+                <HeroKpiCard
+                  label="Customer Wallets"
+                  value={customerWallets}
+                  formatValue={formatCurrency}
+                  icon={PiggyBank}
+                  gradient="purple"
+                  subtitle="Held for customers, owed back"
+                  href="/admin/dealers"
+                />
+              </Rise>
+            )}
+            <Rise step={hasWallets ? 4 : 2} className="h-full">
+              <HeroKpiCard
+                label="Pending Settlements"
+                value={summary.pendingChequeSettlements}
+                formatValue={formatCurrency}
+                icon={Clock}
+                gradient="orange"
+                subtitle="At risk if a cheque bounces"
+                href="/admin/cheque-flow"
+              />
+            </Rise>
+          </div>
+        )
+      )}
 
       {/* Breakdown */}
-      <section className="space-y-3">
-        <h2 className="text-[15px] font-semibold tracking-tight">Payable Flow Breakdown</h2>
-
-        {summaryLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-36 rounded-xl" />
-            ))}
-            <Skeleton className="h-24 rounded-xl sm:col-span-2 xl:col-span-4" />
-          </div>
-        ) : summaryError ? null : (
-          summary && (
-            <div
-              className={cn(
-                'grid gap-4 sm:grid-cols-2',
-                { 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3' }[
-                  (4 + Number(!!summary.totalReplacements) + Number(!!summary.totalRefundsReceived)) as 4 | 5 | 6
-                ],
-              )}
-            >
-              <FlowTile
-                label="Purchases"
-                value={formatCurrency(summary.totalPurchases)}
-                icon={Package}
-                tone="default"
-                direction="adds"
-                footnote="Goods bought on credit"
-                footnoteLabel="All-Time Purchases"
-              />
-              <FlowTile
-                label="Settlements Paid"
-                value={`−${formatCurrency(summary.totalSettled)}`}
-                icon={HandCoins}
-                tone="success"
-                direction="reduces"
-                footnote="Cash, bank & cheque settlements"
-                footnoteLabel="Debt Paid Down"
-              />
-              <FlowTile
-                label="Purchase Returns"
-                value={`−${formatCurrency(summary.totalReturns)}`}
-                icon={Undo2}
-                tone="warning"
-                direction="reduces"
-                footnote="Goods sent back to suppliers"
-                footnoteLabel="Credited Back"
-              />
-              {!!summary.totalReplacements && (
-                <FlowTile
-                  label="Replacements"
-                  value={`+${formatCurrency(summary.totalReplacements)}`}
-                  icon={PackageCheck}
-                  tone="default"
-                  direction="adds"
-                  footnote="Goods received in place of returns"
-                  footnoteLabel="Added Back"
-                />
-              )}
-              {!!summary.totalRefundsReceived && (
-                <FlowTile
-                  label="Refunds Received"
-                  value={`+${formatCurrency(summary.totalRefundsReceived)}`}
-                  icon={Banknote}
-                  tone="purple"
-                  direction="adds"
-                  footnote="Cash suppliers paid back to us"
-                  footnoteLabel="Added Back"
-                />
-              )}
-              <FlowTile
-                label="Transport Charges"
-                value={`−${formatCurrency(summary.totalTransportCharges)}`}
-                icon={Truck}
-                tone="info"
-                direction="reduces"
-                footnote="Freight offset against payable"
-                footnoteLabel="Purchase Adjustment"
-              />
-
-              {/* Customer wallets — money held for customers, full-width */}
-              {customerWallets > 0 && (
-                <div className="col-span-full rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
-                        <PiggyBank className="size-[18px]" />
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[13px] font-medium text-muted-foreground">Customer Wallets</p>
-                          <Badge variant="success">
-                            {summary.customerWalletDealers ?? 0} customer
-                            {(summary.customerWalletDealers ?? 0) === 1 ? '' : 's'}
-                          </Badge>
-                        </div>
-                        <p className="mt-0.5 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                          +{formatCurrency(customerWallets)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="max-w-xs text-xs text-muted-foreground sm:text-right">
-                      Extra money customers paid above their bills. Added to the credit balance until it&apos;s used on
-                      their next invoice or refunded.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Pending Cheque Settlements — full-width */}
-              <div className="col-span-full rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-purple/10 text-purple">
-                      <Clock className="size-[18px]" />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[13px] font-medium text-muted-foreground">Pending Cheque Settlements</p>
-                        <Badge variant="purple">At risk if returned</Badge>
-                      </div>
-                      <p className="mt-0.5 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                        {formatCurrency(summary.pendingChequeSettlements)}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="max-w-xs text-xs text-muted-foreground sm:text-right">
-                    Already reduced the balance above — a cheque marked bounced would add this amount back to
-                    what&apos;s owed.
-                  </p>
-                </div>
-              </div>
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <button
+          type="button"
+          onClick={() => setBreakdownOpen((open) => !open)}
+          aria-expanded={breakdownOpen}
+          aria-controls="payable-flow-breakdown"
+          className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <HandCoins aria-hidden="true" className="size-4" />
+            </span>
+            <div>
+              <p className="text-[15px] font-semibold tracking-tight">Payable Flow Breakdown</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">What changes the amount you owe suppliers</p>
             </div>
-          )
-        )}
+          </div>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
+            <ChevronDown aria-hidden="true" className={cn('size-4 motion-safe:transition-transform', breakdownOpen && 'rotate-180')} />
+          </span>
+        </button>
+
+        <div id="payable-flow-breakdown" hidden={!breakdownOpen}>
+          {breakdownOpen && (summaryLoading || summary) && !summaryError && (
+            <div className="grid gap-2.5 border-t border-border bg-muted/25 p-3 sm:grid-cols-2 sm:px-4 xl:grid-cols-3">
+              {summaryLoading ? (
+                Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-lg" />)
+              ) : summary && (
+                <>
+                  <FlowTile
+                    label="Purchases"
+                    value={formatCurrency(summary.totalPurchases)}
+                    icon={Package}
+                    tone="default"
+                    direction="adds"
+                    footnote="Goods bought on credit"
+                    href="/admin/purchases?tab=purchases"
+                  />
+                  <FlowTile
+                    label="Settlements Paid"
+                    value={`-${formatCurrency(summary.totalSettled)}`}
+                    icon={HandCoins}
+                    tone="success"
+                    direction="reduces"
+                    footnote="Cash, bank & cheque settlements"
+                    href="/admin/credits"
+                  />
+                  <FlowTile
+                    label="Purchase Returns"
+                    value={`-${formatCurrency(summary.totalReturns)}`}
+                    icon={Undo2}
+                    tone="warning"
+                    direction="reduces"
+                    footnote="Goods sent back to suppliers"
+                    href="/admin/purchases?tab=returns"
+                  />
+                  {!!summary.totalReplacements && (
+                    <FlowTile
+                      label="Replacements"
+                      value={`+${formatCurrency(summary.totalReplacements)}`}
+                      icon={PackageCheck}
+                      tone="default"
+                      direction="adds"
+                      footnote="Goods received in place of returns"
+                      href="/admin/purchases?tab=returns"
+                    />
+                  )}
+                  {!!summary.totalRefundsReceived && (
+                    <FlowTile
+                      label="Refunds Received"
+                      value={`+${formatCurrency(summary.totalRefundsReceived)}`}
+                      icon={Banknote}
+                      tone="purple"
+                      direction="adds"
+                      footnote="Cash suppliers paid back to us"
+                      href="/admin/refunds?party=SUPPLIER"
+                    />
+                  )}
+                  <FlowTile
+                    label="Transport Charges"
+                    value={`-${formatCurrency(summary.totalTransportCharges)}`}
+                    icon={Truck}
+                    tone="info"
+                    direction="reduces"
+                    footnote="Shipping costs deducted from what you owe"
+                    href="/admin/purchases?tab=purchases"
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* History */}
       <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <SectionHeader
           title="History"
+          description="Every entry behind your current balance"
+          meta={<CreditHistoryInfo />}
           isFetching={historyFetching && !historyLoading}
           className="pb-3"
-          description={
-            <>
-              A settlement cheque reduces the balance as soon as it&apos;s recorded, marked with a status badge — only
-              if it&apos;s later returned does the row&apos;s previous and after balance match, showing it never
-              actually settled the debt. Customer wallet money is included: extra paid adds to the balance, and using or
-              refunding it takes it back off.
-            </>
-          }
           actions={
             <>
               <Button
@@ -513,8 +641,8 @@ export default function CreditBalancePage() {
           </div>
         )}
 
-        <FilterBar className="border-t">
-          <div className="relative flex-1 sm:max-w-xs">
+        <FilterBar>
+          <div className="relative flex-1 sm:min-w-[12rem]">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search description, supplier, customer, invoice..."
@@ -585,15 +713,15 @@ export default function CreditBalancePage() {
           ) : (
             <>
               <div className={cn('hidden lg:block', historyFetching && 'opacity-60 transition-opacity')}>
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Type</TableHead>
+                      <TableHead className="w-28">Date</TableHead>
+                      <TableHead className="w-44">Type</TableHead>
                       <TableHead>Description</TableHead>
-                      <TableHead className="text-right">Previous Balance</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead className="text-right">Balance After</TableHead>
+                      <TableHead className="w-40 text-right">Previous Balance</TableHead>
+                      <TableHead className="w-36 text-right">Amount</TableHead>
+                      <TableHead className="w-36 text-right">Balance After</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -604,30 +732,39 @@ export default function CreditBalancePage() {
                       const statusMeta = row.status ? STATUS_META[row.status] : null;
                       return (
                         <TableRow key={row.id}>
-                          <TableCell className="whitespace-normal break-words">{formatDate(row.date)}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-1">
-                              <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', meta.tone)}>
-                                <Icon className="size-4 shrink-0" />
-                                {meta.label}
-                              </span>
-                              {statusMeta && (
-                                <Badge variant={statusMeta.variant} className="w-fit">
-                                  {statusMeta.label}
-                                </Badge>
-                              )}
+                          <TableCell className="py-3.5 text-muted-foreground tabular-nums">
+                            {formatDate(row.date)}
+                          </TableCell>
+                          <TableCell className="whitespace-normal py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div
+                                className={cn(
+                                  'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                                  meta.box,
+                                )}
+                              >
+                                <Icon className="size-4" />
+                              </div>
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="text-sm font-medium text-foreground">{meta.label}</span>
+                                {statusMeta && (
+                                  <Badge variant={statusMeta.variant} className="w-fit">
+                                    {statusMeta.label}
+                                  </Badge>
+                                )}
+                              </div>
                             </div>
                           </TableCell>
-                          <TableCell className="whitespace-normal break-words">
-                            <p>{row.description}</p>
+                          <TableCell className="whitespace-normal break-words py-3.5">
+                            <HistoryDescription text={row.description} />
                             {row.mode && <p className="text-xs text-muted-foreground">{row.mode.replace('_', ' ')}</p>}
                           </TableCell>
-                          <TableCell className="whitespace-normal break-words text-right tabular-nums text-muted-foreground">
+                          <TableCell className="whitespace-normal break-words py-3.5 text-right tabular-nums text-muted-foreground">
                             {formatCurrency(row.balanceBefore)}
                           </TableCell>
                           <TableCell
                             className={cn(
-                              'whitespace-normal break-words text-right font-medium tabular-nums',
+                              'whitespace-normal break-words py-3.5 text-right font-medium tabular-nums',
                               faceAmount > 0
                                 ? 'text-success'
                                 : faceAmount < 0
@@ -638,8 +775,10 @@ export default function CreditBalancePage() {
                             {faceAmount >= 0 ? '+' : ''}
                             {formatCurrency(faceAmount)}
                           </TableCell>
-                          <TableCell className="whitespace-normal break-words text-right font-semibold tabular-nums">
-                            {formatCurrency(row.balanceAfter)}
+                          <TableCell className="whitespace-normal break-words py-3.5 text-right">
+                            <span className="inline-flex rounded-md bg-muted px-2 py-1 text-sm font-semibold text-foreground">
+                              {formatCurrency(row.balanceAfter)}
+                            </span>
                           </TableCell>
                         </TableRow>
                       );
@@ -655,12 +794,14 @@ export default function CreditBalancePage() {
                   const faceAmount = Number(row.faceAmount);
                   const statusMeta = row.status ? STATUS_META[row.status] : null;
                   return (
-                    <div key={row.id} className="rounded-lg border border-border bg-card p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', meta.tone)}>
-                          <Icon className="size-4 shrink-0" />
-                          {meta.label}
-                        </span>
+                    <div key={row.id} className="rounded-xl border border-border bg-card p-4 shadow-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', meta.box)}>
+                            <Icon className="size-4" />
+                          </div>
+                          <span className="text-sm font-medium text-foreground">{meta.label}</span>
+                        </div>
                         <span
                           className={cn(
                             'shrink-0 break-words font-medium tabular-nums',
@@ -680,13 +821,18 @@ export default function CreditBalancePage() {
                           {statusMeta.label}
                         </Badge>
                       )}
-                      <p className="mt-2 break-words text-sm font-medium">{row.description}</p>
+                      <div className="mt-2">
+                        <HistoryDescription text={row.description} className="break-words text-sm font-medium" />
+                      </div>
                       {row.mode && <p className="text-xs text-muted-foreground">{row.mode.replace('_', ' ')}</p>}
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
                         <span>{formatDate(row.date)}</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(row.balanceBefore)} →{' '}
-                          <span className="font-semibold text-foreground">{formatCurrency(row.balanceAfter)}</span>
+                        <span className="flex items-center gap-1.5 tabular-nums">
+                          {formatCurrency(row.balanceBefore)}
+                          <ArrowRight className="size-3" />
+                          <span className="rounded-md bg-muted px-1.5 py-0.5 font-semibold text-foreground">
+                            {formatCurrency(row.balanceAfter)}
+                          </span>
                         </span>
                       </div>
                     </div>

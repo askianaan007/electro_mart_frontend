@@ -39,7 +39,7 @@ export default function OrderConfirmationPage() {
         <CheckCircle2 className="size-7 text-success" />
       </div>
       <div className="space-y-1.5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Order Submitted — Pending Approval</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Order Submitted · Pending Approval</h1>
         <p className="text-sm text-muted-foreground">
           Your order has been sent to Electro Mart for review. You&apos;ll be notified once it&apos;s approved.
         </p>

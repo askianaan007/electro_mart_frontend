@@ -4,9 +4,9 @@
 
 /*
  * Design tokens. Light is the primary theme; dark is a full, equal-quality
- * secondary theme. Pages should only ever use these semantic tokens
- * (bg-card, text-muted-foreground, bg-success/10 text-success, …) — never
- * raw palette colours — so both themes stay correct automatically.
+ * secondary theme. Pages should only ever use semantic tokens such as
+ * bg-card, text-muted-foreground, and bg-success/10 text-success, never
+ * raw palette colours, so both themes stay correct automatically.
  */
 :root {
   --background: #f5f7fa;
@@ -46,7 +46,7 @@
   --chart-5: #0b7bc4;
   --radius: 0.625rem;
   --shadow-color: 220 40% 20%;
-  /* Logo colours — fixed in both themes, for brand surfaces only. */
+  /* Logo colours: fixed in both themes, for brand surfaces only. */
   --brand-navy: #001c4a;
   --brand-red: #e8202a;
 }
@@ -229,7 +229,7 @@
 
 /* Login screen: splash + entrance choreography. Scoped to `.login-*` names
    so nothing here can collide with any other page's animations. Every
-   keyframe is gated behind `prefers-reduced-motion: no-preference` — with
+   keyframe is gated behind `prefers-reduced-motion: no-preference`; with
    it unset, elements render in their final state immediately. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes login-splash-logo {

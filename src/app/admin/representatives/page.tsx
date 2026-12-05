@@ -382,7 +382,7 @@ export default function RepresentativesPage() {
             <AlertDialogTitle>Delete this representative?</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently deletes {deletingRep?.name}&apos;s account. This only works if the representative has
-              no customers, orders, or other related records — otherwise block the account instead.
+              no customers, orders, or other related records; otherwise block the account instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

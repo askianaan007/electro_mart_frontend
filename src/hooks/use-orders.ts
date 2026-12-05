@@ -14,7 +14,7 @@ type OrderParams = PaginationParams & {
   dateTo?: string;
 };
 
-// Per-line discount is mutually exclusive with the order-wide discount —
+// Per-line discount is mutually exclusive with the order-wide discount,
 // enforced by the backend, mirrored here for the request shape.
 type OrderItemInput = {
   productId: string;

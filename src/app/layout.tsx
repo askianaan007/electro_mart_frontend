@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'Electro Mart',
-  description: 'ERP & Dealer Ordering System',
+  description: 'ERP & Customer Ordering System',
 };
 
 export const viewport: Viewport = {

@@ -35,7 +35,7 @@ export function useSalesReturnsForOrder(orderId: string | undefined) {
 
 // A return touches stock, the order/invoice it was recorded against, the
 // dealer's balance (possibly into credit), and every dashboard figure
-// derived from sales — invalidate broadly rather than guessing which slice
+// derived from sales; invalidate broadly rather than guessing which slice
 // of state is stale. Shared by create/update/delete since all three have
 // the same blast radius.
 function invalidateSalesReturnRelated(

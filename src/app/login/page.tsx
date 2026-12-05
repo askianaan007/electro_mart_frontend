@@ -198,7 +198,7 @@ function DealerLoginForm({
         <RememberAndForgot remember={remember} onRememberChange={onRememberChange} role="DEALER" />
         {login.isError && <AuthErrorAlert message={getErrorMessage(login.error)} />}
         <Button type="submit" size="lg" className="h-11 w-full text-[15px] shadow-md shadow-primary/25" loading={login.isPending}>
-          {login.isPending ? 'Signing in…' : 'Log in as Dealer'}
+          {login.isPending ? 'Signing in…' : 'Log in as Customer'}
           {!login.isPending && <ArrowRight />}
         </Button>
       </form>
@@ -240,7 +240,7 @@ export default function LoginPage() {
             className="text-sm data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm"
           >
             <Store />
-            Dealer
+            Customer
           </TabsTrigger>
         </TabsList>
       </Tabs>

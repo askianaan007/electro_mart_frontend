@@ -34,7 +34,7 @@ const STATUS_LABEL: Record<ChequeStatus, string> = {
 
 /**
  * Mirrors the backend's cheque-transitions.ts: a supplier's refund cheque
- * (money in) can move freely — bank reversals, re-presented cheques; a
+ * (money in) can move freely: bank reversals, re-presented cheques; a
  * refund cheque we paid a customer moves forward, or back to pending within
  * a day of its last change.
  */
@@ -75,7 +75,7 @@ function consequence(refund: Refund, to: ChequeStatus) {
 function restoreConsequence(refund: Refund) {
   const amount = formatCurrency(refund.amount);
   if (refund.mode === 'CHEQUE' && refund.chequeStatus === 'RETURNED') {
-    return 'It comes back as a bounced cheque — nothing changes until it is re-presented.';
+    return 'It comes back as a bounced cheque; nothing changes until it is re-presented.';
   }
   if (refund.mode === 'CHEQUE' && refund.chequeStatus === 'PENDING') {
     return `It counts again: ${amount} comes off the balance, and reaches Liquid Cash once the cheque clears.`;
@@ -86,8 +86,8 @@ function restoreConsequence(refund: Refund) {
 type Confirm = { refund: Refund; kind: 'status'; status: ChequeStatus } | { refund: Refund; kind: 'restore' };
 
 /**
- * Everything a refund row can do — change its cheque status, edit, cancel,
- * restore — with the confirmations and dialogs those need. Render
+ * Everything a refund row can do: change its cheque status, edit, cancel,
+ * restore, with the confirmations and dialogs those need. Render
  * `dialogs` once on the page; use `statusControl` and `menu` per row.
  */
 export function useRefundRowActions() {
@@ -176,9 +176,9 @@ export function useRefundRowActions() {
           onSuccess: () =>
             toast.success(
               status === 'CLEARED'
-                ? 'Cheque cleared — now counted in Liquid Cash'
+                ? 'Cheque cleared; now counted in Liquid Cash'
                 : status === 'RETURNED'
-                  ? 'Cheque marked returned — balance restored'
+                  ? 'Cheque marked returned; balance restored'
                   : 'Cheque back to pending',
             ),
           onError: (error) => toast.error(getErrorMessage(error)),

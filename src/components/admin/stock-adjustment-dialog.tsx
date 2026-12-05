@@ -68,7 +68,7 @@ export function StockAdjustmentDialog({
     }
   }, [open, defaultProductId, defaultDirection, defaultSerials, form]);
 
-  // Serials belong to one product and one direction — start over when either changes
+  // Serials belong to one product and one direction; start over when either changes
   // (the pre-filled ones apply to the defaults they came with).
   useEffect(() => {
     setSerials(
@@ -135,7 +135,7 @@ export function StockAdjustmentDialog({
                         <SelectItem key={product.id} value={product.id}>
                           <span className="font-medium text-foreground">{product.name}</span>{' '}
                           <span className="font-mono text-xs text-muted-foreground">({product.productCode})</span>
-                          <span className="ml-1.5 tabular-nums text-muted-foreground">— {product.currentStock} units</span>
+                          <span className="ml-1.5 tabular-nums text-muted-foreground">· {product.currentStock} units</span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -242,7 +242,7 @@ export function StockAdjustmentDialog({
                 <div className="space-y-2 rounded-md border border-border bg-card p-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-1">
                     <p className="text-xs font-semibold text-foreground">Serials of the incoming units</p>
-                    <p className="text-[11px] text-muted-foreground">Optional — can be added later</p>
+                    <p className="text-[11px] text-muted-foreground">Optional, can be added later</p>
                   </div>
                   <SerialScanInput
                     productId={selectedProductId}

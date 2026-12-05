@@ -27,7 +27,7 @@ import { formatDate } from '@/lib/utils';
 
 const ASSIGNABLE: OrderStatus[] = ['APPROVED', 'PACKED', 'DELIVERED', 'COMPLETED'];
 
-/** Serial numbers per order line — scanned when the goods are packed. */
+/** Serial numbers per order line, scanned when the goods are packed. */
 export function OrderSerialsCard({ orderId, status }: { orderId: string; status: OrderStatus }) {
   const { data: lines, isLoading, isError, error, refetch } = useOrderUnits(orderId);
   const [editing, setEditing] = useState<OrderUnitLine | null>(null);
@@ -158,7 +158,7 @@ function OrderLineSerialsBody({ orderId, line, close }: { orderId: string; line:
             result.removed && `${result.removed} removed`,
             result.registered && `${result.registered} newly registered`,
           ].filter(Boolean);
-          toast.success(parts.length ? `Serials saved — ${parts.join(', ')}` : 'No changes');
+          toast.success(parts.length ? `Serials saved: ${parts.join(', ')}` : 'No changes');
           close();
         },
         onError: (error) => {
@@ -172,7 +172,7 @@ function OrderLineSerialsBody({ orderId, line, close }: { orderId: string; line:
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Serials — {line.product.name}</DialogTitle>
+        <DialogTitle>Serials · {line.product.name}</DialogTitle>
         <DialogDescription>
           Scan each unit going to the customer. {line.required} unit(s) on this line. Serials not registered yet are
           added as existing stock.

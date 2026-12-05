@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="ADMIN">Admin Account</SelectItem>
-                    <SelectItem value="DEALER">Dealer Account</SelectItem>
+                    <SelectItem value="DEALER">Customer Account</SelectItem>
                   </SelectContent>
                 </Select>
               </FormItem>

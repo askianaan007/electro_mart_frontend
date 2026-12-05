@@ -162,7 +162,7 @@ export function ChequeFormDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit cheque' : 'Add a cheque'}</DialogTitle>
           <DialogDescription>
-            For planning only — this doesn&apos;t record a payment or change any balance.
+            For planning only; this doesn&apos;t record a payment or change any balance.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

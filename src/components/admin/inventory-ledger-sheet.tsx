@@ -206,7 +206,7 @@ export function InventoryLedgerSheet({
                                 +{log.quantityIn}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">—</span>
+                              <span className="text-muted-foreground">-</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
@@ -216,7 +216,7 @@ export function InventoryLedgerSheet({
                                 -{log.quantityOut}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">—</span>
+                              <span className="text-muted-foreground">-</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right font-medium tabular-nums">

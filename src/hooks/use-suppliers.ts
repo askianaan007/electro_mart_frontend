@@ -18,7 +18,7 @@ export function useSuppliers(params: PaginationParams) {
   });
 }
 
-/** Every supplier, across all pages — for pickers and filters. */
+/** Every supplier, across all pages: for pickers and filters. */
 export function useAllSuppliers() {
   return useQuery({
     queryKey: [...supplierKeys.list({}), 'all'] as const,

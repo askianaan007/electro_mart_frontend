@@ -21,7 +21,7 @@ const ACTIONS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: 'Record Expense', href: '/admin/expenses', icon: CreditCard },
   { label: 'Receive Payment', href: '/admin/payments', icon: Wallet },
   { label: 'Supplier Payment', href: '/admin/credits', icon: HandCoins },
-  { label: 'Create Dealer', href: '/admin/dealers', icon: UserPlus },
+  { label: 'Create Customer', href: '/admin/dealers', icon: UserPlus },
   { label: 'Generate Report', href: '/admin/sales-analysis', icon: FileBarChart },
 ];
 

@@ -527,7 +527,7 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                           <span className="block font-sans">replaces {serial.replacesSerial}</span>
                         )}
                       </td>
-                      {/* Left blank on purpose — no warranty date is printed. */}
+                      {/* Left blank on purpose: no warranty date is printed. */}
                       <td className="border border-black px-1.5 py-1">&nbsp;</td>
                     </tr>
                   );

@@ -85,7 +85,7 @@ export function ApproveOrderDialog({
       },
       {
         onSuccess: () => {
-          toast.success(value > 0 ? 'Order approved with discount' : 'Order approved — invoice generated');
+          toast.success(value > 0 ? 'Order approved with discount' : 'Order approved; invoice generated');
           form.reset();
           onOpenChange(false);
           onApproved?.();
@@ -101,7 +101,7 @@ export function ApproveOrderDialog({
         <DialogHeader>
           <DialogTitle>Approve this order</DialogTitle>
           <DialogDescription>
-            Optionally apply a discount before generating the invoice. The dealer will see the final total.
+            Optionally apply a discount before generating the invoice. The customer will see the final total.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

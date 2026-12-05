@@ -40,10 +40,10 @@ export function OutstandingPaymentsDialog({
             <div className="flex size-8 items-center justify-center rounded-lg bg-warning/10 text-warning">
               <Coins className="size-4" />
             </div>
-            <DialogTitle>Outstanding Dealer Payments</DialogTitle>
+            <DialogTitle>Outstanding Customer Payments</DialogTitle>
           </div>
           <DialogDescription>
-            Detailed breakdown of unsettled accounts receivable grouped by dealer
+            Detailed breakdown of unsettled accounts receivable grouped by customer
           </DialogDescription>
         </DialogHeader>
 
@@ -54,7 +54,7 @@ export function OutstandingPaymentsDialog({
             <p className="text-xl font-semibold tracking-tight text-foreground tabular-nums">{formatCurrency(total)}</p>
           </div>
           <Badge variant="outline" className="tabular-nums">
-            {dealers.length} {dealers.length === 1 ? 'Dealer' : 'Dealers'}
+            {dealers.length} {dealers.length === 1 ? 'Customer' : 'Customers'}
           </Badge>
         </div>
 
@@ -64,7 +64,7 @@ export function OutstandingPaymentsDialog({
             <EmptyState
               icon={CheckCircle2}
               title="No Outstanding Payments"
-              description="All dealer accounts are currently fully settled."
+              description="All customer accounts are currently fully settled."
               className="py-10"
             />
           ) : (
@@ -74,7 +74,7 @@ export function OutstandingPaymentsDialog({
                 <Table className="min-w-[550px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Dealer / Owner</TableHead>
+                      <TableHead>Customer / Owner</TableHead>
                       <TableHead>Contact Phone</TableHead>
                       <TableHead className="text-right">Outstanding Amount</TableHead>
                       <TableHead className="text-right">Action</TableHead>

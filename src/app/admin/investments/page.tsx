@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, FileText, MoreHorizontal, Plus, RotateCcw, Search, TrendingUp, Trash2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -58,7 +59,7 @@ function InvestmentChequeBadge({ investment }: { investment: Investment }) {
   if (investment.mode !== 'CHEQUE') return null;
   if (!investment.chequeStatus) {
     return (
-      <Badge variant="muted" title="Recorded before cheque tracking — counts as cleared">
+      <Badge variant="muted" title="Recorded before cheque tracking; counts as cleared">
         Cleared (legacy)
       </Badge>
     );
@@ -67,6 +68,18 @@ function InvestmentChequeBadge({ investment }: { investment: Investment }) {
 }
 
 export default function InvestmentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <InvestmentsPageContent />
+    </Suspense>
+  );
+}
+
+/** Reads `?type=` so links from elsewhere (e.g. Liquid Cash) can open pre-filtered. */
+function InvestmentsPageContent() {
+  const searchParams = useSearchParams();
+  const initialType = searchParams.get('type');
+
   const [investorFormOpen, setInvestorFormOpen] = useState(false);
   const [editingInvestor, setEditingInvestor] = useState<Investor | undefined>(undefined);
   const [deletingInvestor, setDeletingInvestor] = useState<Investor | null>(null);
@@ -80,7 +93,9 @@ export default function InvestmentsPage() {
   const debouncedInvestorSearch = useDebouncedValue(investorSearch);
 
   const [investorFilter, setInvestorFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'DEPOSIT' | 'WITHDRAWAL'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'DEPOSIT' | 'WITHDRAWAL'>(
+    initialType === 'DEPOSIT' || initialType === 'WITHDRAWAL' ? initialType : 'all',
+  );
   const [ledgerSearch, setLedgerSearch] = useState('');
   const debouncedLedgerSearch = useDebouncedValue(ledgerSearch);
   const [dateFrom, setDateFrom] = useState('');
@@ -169,7 +184,7 @@ export default function InvestmentsPage() {
             status === 'PENDING'
               ? 'Cheque reverted to pending'
               : status === 'CLEARED'
-                ? 'Cheque marked cleared — it now counts toward Liquid Cash and equity'
+                ? 'Cheque marked cleared; it now counts toward Liquid Cash and equity'
                 : 'Cheque marked returned',
           ),
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -368,10 +383,10 @@ export default function InvestmentsPage() {
                     <TableRow key={investor.id}>
                       <TableCell className="whitespace-normal break-words font-medium">{investor.name}</TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {investor.phone ?? '—'}
+                        {investor.phone ?? '-'}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {investor.email ?? '—'}
+                        {investor.email ?? '-'}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {Number(investor.profitSharePercentage)}%
@@ -396,8 +411,8 @@ export default function InvestmentsPage() {
                     {investorActions(investor, '-mr-2 -mt-1 shrink-0')}
                   </div>
                   <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <span>{investor.phone ?? '—'}</span>
-                    <span className="break-words">{investor.email ?? '—'}</span>
+                    <span>{investor.phone ?? '-'}</span>
+                    <span className="break-words">{investor.email ?? '-'}</span>
                   </div>
                 </div>
               ))}
@@ -535,7 +550,7 @@ export default function InvestmentsPage() {
                         {formatDate(investment.investmentDate)}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words font-medium">
-                        {investment.investor?.name ?? '—'}
+                        {investment.investor?.name ?? '-'}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1">
@@ -565,7 +580,7 @@ export default function InvestmentsPage() {
                 <div key={investment.id} className="rounded-lg border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="break-words font-medium">{investment.investor?.name ?? '—'}</p>
+                      <p className="break-words font-medium">{investment.investor?.name ?? '-'}</p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1">
                         <span className="text-xs text-muted-foreground">{investment.mode.replace('_', ' ')}</span>
                         <InvestmentChequeBadge investment={investment} />

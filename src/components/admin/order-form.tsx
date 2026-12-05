@@ -51,7 +51,7 @@ const lineItemSchema = z.object({
 
 const schema = z
   .object({
-    dealerId: z.string().min(1, 'Select a dealer'),
+    dealerId: z.string().min(1, 'Select a customer'),
     recordAsCompleted: z.boolean(),
     saleDate: z.string(),
     items: z.array(lineItemSchema).min(1, 'Add at least one product'),
@@ -400,12 +400,12 @@ export function OrderForm({ order }: { order?: Order }) {
       if (available.length !== 1) {
         const unit = result.units[0];
         if (result.units.length > 1 && available.length > 1) {
-          throw new Error(`${code} matches serials of several products — add the product by search instead`);
+          throw new Error(`${code} matches serials of several products; add the product by search instead`);
         }
         throw new Error(
           unit.condition === 'DEFECTIVE'
             ? `Serial ${code} is marked defective`
-            : `Serial ${code} is ${(UNIT_STATUS_LABEL[unit.status] ?? unit.status).toLowerCase()} — not available`,
+            : `Serial ${code} is ${(UNIT_STATUS_LABEL[unit.status] ?? unit.status).toLowerCase()}; not available`,
         );
       }
       const product = productList.find((p) => p.id === available[0].product.id);
@@ -475,7 +475,7 @@ export function OrderForm({ order }: { order?: Order }) {
       if (isEdit) {
         updateOrder.mutate(payload, {
           onSuccess: (updated) => {
-            toast.success('Order updated — stock and dealer balance reconciled');
+            toast.success('Order updated; stock and customer balance reconciled');
             router.push(`/admin/orders/${updated.id}`);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
@@ -483,13 +483,13 @@ export function OrderForm({ order }: { order?: Order }) {
       } else {
         createOrder.mutate({ ...payload, ...(walletCredit > 0 && { walletCredit }) }, {
           onSuccess: (created) => {
-            if (walletCredit > 0) toast.success(`${formatCurrency(walletCredit)} paid from the dealer's wallet`);
+            if (walletCredit > 0) toast.success(`${formatCurrency(walletCredit)} paid from the customer's wallet`);
             toast.success(
               values.recordAsCompleted
                 ? discountAmountTotal > 0
-                  ? 'Order recorded as completed with discount — stock reserved, invoice generated'
-                  : 'Order recorded as completed — stock reserved, invoice generated'
-                : "Order created and approved — use Mark as Completed on the order when it's fulfilled",
+                  ? 'Order recorded as completed with discount; stock reserved, invoice generated'
+                  : 'Order recorded as completed; stock reserved, invoice generated'
+                : "Order created and approved; use Mark as Completed on the order when it's fulfilled",
             );
             router.push(`/admin/orders/${created.id}`);
           },
@@ -498,7 +498,7 @@ export function OrderForm({ order }: { order?: Order }) {
       }
     },
     (errors) => {
-      // Discount and sale date live in the folded section — unfold it so the error is visible.
+      // Discount and sale date live in the folded section; unfold it so the error is visible.
       if (errors.discountValue || errors.saleDate) setMoreOpen(true);
       toast.error('Please fix the highlighted fields');
     },
@@ -510,7 +510,7 @@ export function OrderForm({ order }: { order?: Order }) {
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader
         title={isEdit ? `Edit order #${order.orderNumber}` : 'New order'}
-        description={isEdit ? 'Change products, quantities or discount.' : 'Choose a dealer, add products, done.'}
+        description={isEdit ? 'Change products, quantities or discount.' : 'Choose a customer, add products, done.'}
         onBack={() => router.back()}
       />
 
@@ -524,7 +524,7 @@ export function OrderForm({ order }: { order?: Order }) {
                 name="dealerId"
                 render={({ field, fieldState }) => (
                   <FormItem>
-                    <FormLabel className="text-sm font-semibold">Dealer</FormLabel>
+                    <FormLabel className="text-sm font-semibold">Customer</FormLabel>
                     <FormControl>
                       <SearchPicker
                         items={dealers?.data ?? []}
@@ -536,10 +536,10 @@ export function OrderForm({ order }: { order?: Order }) {
                         }}
                         getId={(dealer) => dealer.id}
                         getSearchText={dealerSearchText}
-                        title="Select dealer"
-                        placeholder="Choose dealer"
+                        title="Select customer"
+                        placeholder="Choose customer"
                         searchPlaceholder="Business, owner, phone or area"
-                        emptyText="No dealers found"
+                        emptyText="No customers found"
                         loading={dealersLoading}
                         invalid={!!fieldState.error}
                         className="min-h-11"

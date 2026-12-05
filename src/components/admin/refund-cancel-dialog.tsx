@@ -16,7 +16,7 @@ import type { Refund } from '@/lib/api/types';
 
 const schema = z.object({ reason: z.string().trim().min(3, 'Please give a short reason') });
 
-/** Cancels a refund — the record stays, and Liquid Cash gets a dated correction. */
+/** Cancels a refund: the record stays, and Liquid Cash gets a dated correction. */
 export function RefundCancelDialog({ refund, onClose }: { refund: Refund | null; onClose: () => void }) {
   const cancelRefund = useCancelRefund();
   const form = useForm<z.infer<typeof schema>>({
@@ -37,7 +37,7 @@ export function RefundCancelDialog({ refund, onClose }: { refund: Refund | null;
       { id: refund.id, reason: values.reason.trim() },
       {
         onSuccess: () => {
-          toast.success(`Refund ${refund.refundNumber} cancelled — credit restored`);
+          toast.success(`Refund ${refund.refundNumber} cancelled; credit restored`);
           onClose();
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -52,7 +52,7 @@ export function RefundCancelDialog({ refund, onClose }: { refund: Refund | null;
           <DialogTitle>Cancel refund {refund?.refundNumber}?</DialogTitle>
           <DialogDescription>
             This restores {partyName}&apos;s credit of {refund ? formatCurrency(refund.amount) : ''} and is recorded
-            as a dated correction in Liquid Cash — the original entry stays in the history. You can restore it later
+            as a dated correction in Liquid Cash; the original entry stays in the history. You can restore it later
             if this was a mistake.
           </DialogDescription>
         </DialogHeader>

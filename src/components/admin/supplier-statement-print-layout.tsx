@@ -162,7 +162,7 @@ export function SupplierStatementPrintLayout({
         </div>
       )}
 
-      {/* Transport is supplier-borne — deducted from the payable, so shown negative. */}
+      {/* Transport is supplier-borne, deducted from the payable, so shown negative. */}
       <SectionTitle>Transport Charges (Deducted)</SectionTitle>
       <table className="mt-[3mm] w-full border-collapse text-[9.5pt]">
         <thead>
@@ -263,7 +263,7 @@ export function SupplierStatementPrintLayout({
                   {line.mode}
                   {line.chequeStatus ? ` (${line.chequeStatus})` : ''}
                 </td>
-                <td className="border border-black px-2 py-1.5">{line.reference || '—'}</td>
+                <td className="border border-black px-2 py-1.5">{line.reference || '-'}</td>
                 <td className="border border-black px-2 py-1.5 text-right">{formatCurrency(line.amount)}</td>
               </tr>
             ))

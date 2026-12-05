@@ -57,7 +57,7 @@ export function SupplierStatementDialog({
           <DialogTitle>Generate Statement</DialogTitle>
           <DialogDescription>
             {supplier
-              ? `Choose the period to include for ${supplier.name} — purchases, transport charges, returns, and settlements in that range.`
+              ? `Choose the period to include for ${supplier.name}: purchases, transport charges, returns, and settlements in that range.`
               : 'Choose a period to generate a printable statement.'}
           </DialogDescription>
         </DialogHeader>

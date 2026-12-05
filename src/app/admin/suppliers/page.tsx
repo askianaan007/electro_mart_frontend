@@ -154,12 +154,12 @@ export default function SuppliersPage() {
                   {data.data.map((supplier) => (
                     <TableRow key={supplier.id}>
                       <TableCell className="whitespace-normal break-words font-medium">{supplier.name}</TableCell>
-                      <TableCell className="whitespace-normal break-words">{supplier.contact ?? '—'}</TableCell>
+                      <TableCell className="whitespace-normal break-words">{supplier.contact ?? '-'}</TableCell>
                       <TableCell className="whitespace-normal break-words tabular-nums text-muted-foreground">
-                        {supplier.phone ?? '—'}
+                        {supplier.phone ?? '-'}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {supplier.email ?? '—'}
+                        {supplier.email ?? '-'}
                       </TableCell>
                       <TableCell>
                         <DropdownMenu>
@@ -217,9 +217,9 @@ export default function SuppliersPage() {
                     </DropdownMenu>
                   </div>
                   <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <span>{supplier.contact ?? '—'}</span>
-                    <span>{supplier.phone ?? '—'}</span>
-                    <span className="break-words">{supplier.email ?? '—'}</span>
+                    <span>{supplier.contact ?? '-'}</span>
+                    <span>{supplier.phone ?? '-'}</span>
+                    <span className="break-words">{supplier.email ?? '-'}</span>
                   </div>
                 </div>
               ))}

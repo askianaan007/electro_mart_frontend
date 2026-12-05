@@ -13,15 +13,15 @@ import {
 import type { BalanceSheetResponse, ReconciliationStatus } from '@/lib/api/types';
 
 const PAGE_MARGIN = 14;
-// public/invoice-header_landscape.png is 2000x160px — kept in sync with the letterhead asset.
+// public/invoice-header_landscape.png is 2000x160px, kept in sync with the letterhead asset.
 const HEADER_IMAGE_RATIO = 2000 / 160;
 const PURPLE: [number, number, number] = [147, 51, 234];
 const WHITE: [number, number, number] = [255, 255, 255];
 
 const STATUS_META: Record<ReconciliationStatus, { label: string; color: [number, number, number] }> = {
   BALANCED: { label: 'BALANCED', color: GREEN },
-  BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: { label: 'BALANCED — KNOWN TIMING DIFFERENCE', color: AMBER },
-  UNBALANCED: { label: 'UNBALANCED — NEEDS INVESTIGATION', color: RED },
+  BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: { label: 'BALANCED: KNOWN TIMING DIFFERENCE', color: AMBER },
+  UNBALANCED: { label: 'UNBALANCED: NEEDS INVESTIGATION', color: RED },
 };
 
 type Kind = 'section' | 'subsection' | 'item' | 'subtotal' | 'total' | 'note';
@@ -53,14 +53,14 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'Accounts Receivable', amount: data.assets.current.accountsReceivable, kind: 'item' });
   push({
     label: 'Cheques in Hand',
-    sub: 'Pending dealer cheques — recorded, not yet cleared',
+    sub: 'Pending customer cheques, recorded but not yet cleared',
     amount: data.assets.current.chequesInHand,
     kind: 'item',
   });
   if (data.assets.current.refundChequesReceivable !== undefined) {
     push({
       label: 'Refund Cheques Receivable',
-      sub: 'Supplier refund cheques received — not yet cleared',
+      sub: 'Supplier refund cheques received, not yet cleared',
       amount: data.assets.current.refundChequesReceivable,
       kind: 'item',
     });
@@ -81,14 +81,14 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'Accounts Payable', amount: data.liabilities.current.accountsPayable, kind: 'item' });
   push({
     label: 'Supplier Cheques Issued',
-    sub: 'Pending supplier cheques — written, not yet cleared',
+    sub: 'Pending supplier cheques, written but not yet cleared',
     amount: data.liabilities.current.supplierChequesIssued,
     kind: 'item',
   });
   if (data.liabilities.current.refundChequesIssued !== undefined) {
     push({
       label: 'Refund Cheques Issued',
-      sub: 'Customer refund cheques written — not yet cleared',
+      sub: 'Customer refund cheques written, not yet cleared',
       amount: data.liabilities.current.refundChequesIssued,
       kind: 'item',
     });
@@ -127,7 +127,7 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   if (data.equity.investorEquity !== undefined) {
     push({
       label: 'Investor Equity (Equity ledger)',
-      sub: 'Contributions plus attributed earnings — for reference',
+      sub: 'Contributions plus attributed earnings, for reference',
       amount: data.equity.investorEquity,
       kind: 'note',
     });
@@ -136,7 +136,7 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'MEMORANDUM (excluded from totals above)', amount: null, kind: 'section' });
   push({
     label: 'Commission Payable',
-    sub: `${data.memorandum.commissionPayable.pendingOrApprovedLineCount} pending/approved commission line(s) — not recognized as an expense until settlement is paid`,
+    sub: `${data.memorandum.commissionPayable.pendingOrApprovedLineCount} pending/approved commission line(s); not recognized as an expense until settlement is paid`,
     amount: data.memorandum.commissionPayable.value,
     kind: 'item',
   });
@@ -179,8 +179,8 @@ function buildRows(data: BalanceSheetResponse): Row[] {
 
 /**
  * Renders the live Balance Sheet as a two-part branded PDF: page 1 is a
- * visual summary (KPI strip, reconciliation status, and hand-drawn — not
- * screenshotted — proportional diagrams of the accounting equation and its
+ * visual summary (KPI strip, reconciliation status, and hand-drawn, not
+ * screenshotted, proportional diagrams of the accounting equation and its
  * asset/liability/equity composition), followed by a complete line-item
  * statement (every Assets/Liabilities/Equity/Memorandum/Reconciliation
  * figure) rendered as a paginated table from page 2 onward. Mirrors the
@@ -248,7 +248,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   drawLetterhead();
   let y = metaY2 + 8;
 
-  // KPI strip — 3 boxes.
+  // KPI strip: 3 boxes.
   const kpis: { label: string; value: string; color: [number, number, number] }[] = [
     { label: 'Total Assets', value: data.summary.totalAssets, color: GREEN },
     { label: 'Total Liabilities', value: data.summary.totalLiabilities, color: RED },
@@ -287,7 +287,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   doc.setFontSize(8);
   doc.setTextColor(...SLATE_500);
   doc.text(
-    `Assets ${formatCurrency(data.summary.totalAssets)} vs. Liabilities + Equity ${formatCurrency(data.summary.liabilitiesAndEquity)} — raw difference ${signed(data.summary.rawDifference)}`,
+    `Assets ${formatCurrency(data.summary.totalAssets)} vs. Liabilities + Equity ${formatCurrency(data.summary.liabilitiesAndEquity)}, raw difference ${signed(data.summary.rawDifference)}`,
     PAGE_MARGIN + 4,
     y + 12,
   );
@@ -321,7 +321,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...SLATE_900);
-  doc.text('ACCOUNTING EQUATION — VISUAL SCALE', PAGE_MARGIN, y);
+  doc.text('ACCOUNTING EQUATION: VISUAL SCALE', PAGE_MARGIN, y);
   y += 5;
 
   const assetsTotal = Math.max(n(data.summary.totalAssets), 0.01);
@@ -333,7 +333,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(...SLATE_500);
-  doc.text(`ASSETS — ${formatCurrency(data.summary.totalAssets)}`, PAGE_MARGIN, y);
+  doc.text(`ASSETS: ${formatCurrency(data.summary.totalAssets)}`, PAGE_MARGIN, y);
   y += 2;
   doc.setFillColor(...GREEN);
   doc.roundedRect(PAGE_MARGIN, y, contentWidth, barHeight, 1, 1, 'F');
@@ -341,7 +341,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
 
   doc.setTextColor(...SLATE_500);
   doc.text(
-    `LIABILITIES + EQUITY — ${formatCurrency(data.summary.liabilitiesAndEquity)}`,
+    `LIABILITIES + EQUITY: ${formatCurrency(data.summary.liabilitiesAndEquity)}`,
     PAGE_MARGIN,
     y,
   );
@@ -546,7 +546,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...SLATE_500);
-    doc.text('Electro Mart Trading — Confidential Balance Sheet', PAGE_MARGIN, pageHeight - 8);
+    doc.text('Electro Mart Trading: Confidential Balance Sheet', PAGE_MARGIN, pageHeight - 8);
     doc.text(`Page ${i} of ${totalPages}`, pageWidth - PAGE_MARGIN, pageHeight - 8, { align: 'right' });
   }
 

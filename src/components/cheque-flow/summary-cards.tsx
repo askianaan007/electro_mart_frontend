@@ -72,10 +72,10 @@ export function SummaryCards({
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Card label="Customer cheques — total" value={r.total} hint={notCounted(r)} icon={ArrowDownLeft} tone="in" />
+        <Card label="Customer cheques · total" value={r.total} hint={notCounted(r)} icon={ArrowDownLeft} tone="in" />
         <Card label="Pending to receive" value={r.pending} hint={count(r.pendingCount)} icon={Clock} tone="in" />
         <Card label="Cleared receipts" value={r.cleared} hint={count(r.clearedCount)} icon={CheckCircle2} tone="in" />
-        <Card label="Supplier cheques — total" value={p.total} hint={notCounted(p)} icon={ArrowUpRight} tone="out" />
+        <Card label="Supplier cheques · total" value={p.total} hint={notCounted(p)} icon={ArrowUpRight} tone="out" />
         <Card label="Pending to pay" value={p.pending} hint={count(p.pendingCount)} icon={Clock} tone="out" />
         <Card label="Cleared payments" value={p.cleared} hint={count(p.clearedCount)} icon={CheckCircle2} tone="out" />
       </div>
@@ -101,7 +101,7 @@ export function SummaryCards({
               <span className="font-normal text-muted-foreground"> · {periodLabel}</span>
             </p>
             <p className="text-xs text-muted-foreground">
-              Pending customer cheques − pending supplier cheques. Compares pending cheques only — it does not include
+              Pending customer cheques − pending supplier cheques. Compares pending cheques only; it does not include
               your bank balance.
               {filtered && (
                 <span className="font-medium text-warning-foreground dark:text-warning"> Filtered totals.</span>

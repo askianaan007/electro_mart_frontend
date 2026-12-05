@@ -49,7 +49,7 @@ const STATUS_META: Record<
     iconTone: 'bg-success/10 text-success',
   },
   BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: {
-    label: 'Balanced — Known Order Timing Difference',
+    label: 'Balanced · Known Order Timing Difference',
     icon: Clock,
     badge: 'warning',
     border: 'border-warning/30',
@@ -57,7 +57,7 @@ const STATUS_META: Record<
     iconTone: 'bg-warning/10 text-warning',
   },
   UNBALANCED: {
-    label: 'Unbalanced — Needs Investigation',
+    label: 'Unbalanced · Needs Investigation',
     icon: AlertTriangle,
     badge: 'destructive',
     border: 'border-destructive/30',
@@ -157,7 +157,7 @@ function ReconciliationBanner({ data }: { data: BalanceSheetResponse }) {
             <span className="font-medium tabular-nums text-foreground">
               {formatCurrency(data.summary.liabilitiesAndEquity)}
             </span>{' '}
-            — raw difference{' '}
+            , raw difference{' '}
             <span className={cn('font-semibold tabular-nums', amountTone(data.summary.rawDifference))}>
               {signedCurrency(data.summary.rawDifference)}
             </span>
@@ -328,7 +328,7 @@ function BalanceSheetDiagramView({ data }: { data: BalanceSheetResponse }) {
           </CardHeader>
           <CardContent className="space-y-4">
             <CompositionBar label="Cash & Liquid Bank Balance" value={cash} pct={cashPct} barClassName="bg-success" />
-            <CompositionBar label="Accounts Receivable (Dealer Balances)" value={ar} pct={arPct} barClassName="bg-primary" />
+            <CompositionBar label="Accounts Receivable (Customer Balances)" value={ar} pct={arPct} barClassName="bg-primary" />
             <CompositionBar
               label="Cheques in Hand (Pending Bank Clearance)"
               value={cheques}
@@ -528,17 +528,17 @@ export default function BalanceSheetPage() {
                   <CardContent>
                     <GroupLabel>Current Assets</GroupLabel>
                     <LineItem label="Cash & Bank Balance" value={data.assets.current.cashAndBank} />
-                    <LineItem label="Accounts Receivable (Dealers)" value={data.assets.current.accountsReceivable} />
+                    <LineItem label="Accounts Receivable (Customers)" value={data.assets.current.accountsReceivable} />
                     <LineItem
                       label="Cheques in Hand"
                       value={data.assets.current.chequesInHand}
-                      sub="Pending dealer cheques — recorded but not cleared"
+                      sub="Pending customer cheques: recorded but not cleared"
                     />
                     {data.assets.current.refundChequesReceivable !== undefined && (
                       <LineItem
                         label="Refund Cheques Receivable"
                         value={data.assets.current.refundChequesReceivable}
-                        sub="Supplier refund cheques received — not yet cleared"
+                        sub="Supplier refund cheques received: not yet cleared"
                       />
                     )}
                     <LineItem label="Product Inventory" value={data.assets.current.inventory} sub="Valued at current wholesale cost" />
@@ -567,13 +567,13 @@ export default function BalanceSheetPage() {
                     <LineItem
                       label="Supplier Cheques Issued"
                       value={data.liabilities.current.supplierChequesIssued}
-                      sub="Pending supplier cheques — written but not cleared"
+                      sub="Pending supplier cheques: written but not cleared"
                     />
                     {data.liabilities.current.refundChequesIssued !== undefined && (
                       <LineItem
                         label="Refund Cheques Issued"
                         value={data.liabilities.current.refundChequesIssued}
-                        sub="Customer refund cheques written — not yet cleared"
+                        sub="Customer refund cheques written: not yet cleared"
                       />
                     )}
                     <LineItem label="Tax Payable" value={data.liabilities.current.taxPayable} />
@@ -581,7 +581,7 @@ export default function BalanceSheetPage() {
                     <LineItem
                       label="Customer Advances"
                       value={data.liabilities.current.customerAdvances}
-                      sub="Customer wallets — extra paid, owed back until used or refunded"
+                      sub="Customer wallets: extra paid, owed back until used or refunded"
                     />
                     <SectionTotal label="Total Current Liabilities" value={data.liabilities.current.totalCurrentLiabilities} />
 
@@ -612,7 +612,7 @@ export default function BalanceSheetPage() {
                     <LineItem
                       label="Owner Withdrawals"
                       value={data.equity.ownerWithdrawals}
-                      sub="Negative investment records — reduces net equity"
+                      sub="Negative investment records: reduces net equity"
                     />
                     <LineItem
                       label="Accumulated Net Earnings"
@@ -652,7 +652,7 @@ export default function BalanceSheetPage() {
                       strong
                     />
                     <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                      Unpaid representative commission — deliberately excluded from Total Liabilities because commission
+                      Unpaid representative commission, deliberately excluded from Total Liabilities because commission
                       expenses are recognized upon settlement payout.
                     </p>
                   </CardContent>
@@ -698,7 +698,7 @@ export default function BalanceSheetPage() {
 
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Receipt className="size-3.5" />
-            <span>Every figure is derived live from existing transactional databases — no values are statically cached.</span>
+            <span>Every figure is derived live from existing transactional databases; no values are statically cached.</span>
           </p>
         </>
       )}

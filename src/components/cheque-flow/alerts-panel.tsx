@@ -92,7 +92,7 @@ function Group({
 }
 
 /**
- * Pending cheques that need attention, from every month — so an overdue
+ * Pending cheques that need attention, from every month, so an overdue
  * cheque stays visible whichever month is selected. Nothing here is ever
  * marked cleared automatically.
  */
@@ -112,14 +112,14 @@ export function AlertsPanel({
   return (
     <section aria-label="Cheque alerts" className="grid gap-3 lg:grid-cols-3">
       <Group
-        title="Overdue — still pending"
+        title="Overdue, still pending"
         group={overdue}
         tone="red"
         icon={AlertOctagon}
         onOpen={onOpen}
         note={
           earlier
-            ? `${earlier} from other months — shown here whatever month you pick. Mark each cleared, bounced or cancelled once you know.`
+            ? `${earlier} from other months; shown here whatever month you pick. Mark each cleared, bounced or cancelled once you know.`
             : 'Past their cheque date but not marked cleared. Update each once you know.'
         }
       />

@@ -27,7 +27,7 @@ export function RouteError({
         </div>
         <h1 className="mt-4 text-lg font-semibold tracking-tight">Something went wrong</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          An unexpected error stopped this page from loading. Your data is safe — try again, or go back to the
+          An unexpected error stopped this page from loading. Your data is safe; try again, or go back to the
           dashboard.
         </p>
         {error.digest && <p className="mt-3 font-mono text-xs text-muted-foreground">Ref: {error.digest}</p>}

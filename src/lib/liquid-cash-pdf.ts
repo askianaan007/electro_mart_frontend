@@ -1,10 +1,10 @@
-import { downloadLedgerStatementPdf, BLUE, GREEN, RED, SLATE_500 } from '@/lib/statement-pdf';
+import { downloadLedgerStatementPdf } from '@/lib/statement-pdf';
 import { formatCurrency } from '@/lib/utils';
 import type { LiquidCashEntryType, LiquidCashEvent, LiquidCashHistoryEntry, LiquidCashSummary } from '@/lib/api/types';
 
 export const LIQUID_CASH_TYPE_LABEL: Record<LiquidCashEntryType, string> = {
   INVESTMENT: 'Investment',
-  DEALER_PAYMENT: 'Dealer Payment',
+  DEALER_PAYMENT: 'Customer Payment',
   SUPPLIER_PAYMENT: 'Supplier Payment',
   EXPENSE: 'Expense',
   REFUND: 'Refund',
@@ -41,11 +41,11 @@ export function liquidCashEventMeta(event: LiquidCashEvent | null | undefined): 
   return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: 'secondary' };
 }
 
-/** "Supplier Payment · Correction · Edited (Scheduled)" — one plain-text type label for exports. */
+/** "Supplier Payment · Correction · Edited (Scheduled)": one plain-text type label for exports. */
 export function liquidCashRowTypeLabel(row: LiquidCashHistoryEntry): string {
   const parts = [LIQUID_CASH_TYPE_LABEL[row.type] ?? String(row.type)];
   const eventMeta = liquidCashEventMeta(row.event);
-  // Adjustment rows already say what they are via the event — avoid "Adjustment · Adjustment".
+  // Adjustment rows already say what they are via the event; avoid "Adjustment · Adjustment".
   if (eventMeta && eventMeta.label !== parts[0]) parts.push(eventMeta.label);
   return `${parts.join(' · ')}${row.isFuture ? ' (Scheduled)' : ''}`;
 }
@@ -76,17 +76,17 @@ export async function downloadLiquidCashStatementPdf(
     closingLabel: 'Closing Cash Position',
     closingValue: s.balance,
     summaryItems: [
-      { label: 'Net Capital', value: s.totalInvestments, color: BLUE },
-      { label: 'Collections In', value: s.totalCollected, color: GREEN },
-      { label: 'Supplier Out', value: -s.totalPaidToSuppliers, color: RED },
-      { label: 'Expenses Out', value: -s.totalExpensesPaid, color: RED },
-      { label: 'Opening, Refunds & Adj.', value: otherNet, color: SLATE_500 },
+      { label: 'Net Capital', value: s.totalInvestments },
+      { label: 'Collections In', value: s.totalCollected },
+      { label: 'Supplier Out', value: -s.totalPaidToSuppliers },
+      { label: 'Expenses Out', value: -s.totalExpensesPaid },
+      { label: 'Opening, Refunds & Adj.', value: otherNet },
     ],
     rows: rows.map((row) => ({
       date: row.date,
       typeLabel: liquidCashRowTypeLabel(row),
       status: row.status,
-      // An uncleared/returned cheque has no balance impact — keep its face value visible.
+      // An uncleared/returned cheque has no balance impact; keep its face value visible.
       description:
         row.event === 'RECORDED' && Number(row.faceAmount) !== Number(row.amount)
           ? `${row.description} (face value ${formatCurrency(row.faceAmount)})`

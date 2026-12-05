@@ -181,8 +181,8 @@ export interface ExtractResult {
 
 /**
  * Turns the sheet into cheque rows using the blocks' mappings. A row with
- * neither a name nor a cheque number is never a cheque — month headers
- * ("September", 2026-09-01) and SUM subtotals — so it's skipped, not imported.
+ * neither a name nor a cheque number is never a cheque (month headers
+ * such as "September", 2026-09-01, and SUM subtotals), so it's skipped, not imported.
  */
 export function extractRows(rows: SheetRows, sheet: ParsedSheet, blocks: ImportBlock[]): ExtractResult {
   const out: ChequeFlowImportRow[] = [];

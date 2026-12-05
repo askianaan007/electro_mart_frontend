@@ -1,5 +1,5 @@
 // Mirrors the backend's src/common/utils/serial.ts so the scan box can give
-// instant feedback. The server re-checks everything — this is convenience only.
+// instant feedback. The server re-checks everything; this is convenience only.
 
 export const SERIAL_MIN = 3;
 export const SERIAL_MAX = 64;
@@ -13,7 +13,7 @@ export function cleanSerial(input: string): string {
   return input.replace(CONTROL, '').trim().replace(/\s+/g, ' ');
 }
 
-/** Uniqueness key — same rule as the server's serialKey (uppercase, no spaces). */
+/** Uniqueness key: same rule as the server's serialKey (uppercase, no spaces). */
 export function serialKey(input: string): string {
   return cleanSerial(input).replace(/\s+/g, '').toUpperCase();
 }
@@ -91,5 +91,5 @@ export const UNIT_EVENT_LABEL: Record<string, string> = {
   WRITTEN_OFF: 'Written off',
   WRITE_OFF_REVERSED: 'Write-off reversed',
   WARRANTY_UPDATED: 'Warranty updated',
-  RELEASED_BY_DATA_CLEAR: 'Released (dealer data cleared)',
+  RELEASED_BY_DATA_CLEAR: 'Released (customer data cleared)',
 };

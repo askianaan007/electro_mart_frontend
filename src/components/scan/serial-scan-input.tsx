@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 export interface SerialScanState {
   /** Every serial passed the server check for this context. */
   ok: boolean;
-  /** A check is still running — don't submit yet. */
+  /** A check is still running, don't submit yet. */
   pending: boolean;
   /** Serials the server rejected, with why. */
   problems: SerialVerdict[];
@@ -25,7 +25,7 @@ export interface SerialScanState {
  * Scan box for a list of serials of ONE product. A USB/Bluetooth scanner
  * types the code and presses Enter, so each scan lands as one chip; a list
  * can also be pasted. Every chip is checked live against the server for the
- * given context (receive, assign to order, return, write-off) — read-only,
+ * given context (receive, assign to order, return, write-off); read-only,
  * nothing is saved until the parent form submits.
  */
 export function SerialScanInput({
@@ -54,7 +54,7 @@ export function SerialScanInput({
   disabled?: boolean;
   autoFocus?: boolean;
   onStateChange?: (state: SerialScanState) => void;
-  /** Serials already on the record being edited — shown as fine whatever the server says. */
+  /** Serials already on the record being edited, shown as fine whatever the server says. */
   accepted?: { serials: string[]; message: string };
   /** Verdicts the server allows in general but this screen doesn't, with the message to show. */
   reject?: Partial<Record<SerialVerdictCode, string>>;
@@ -252,7 +252,7 @@ export function SerialScanInput({
           title="Scan serials with camera"
           description={
             max !== undefined
-              ? `Scan each unit's S/N label — ${value.length} of ${max} done.`
+              ? `Scan each unit's S/N label; ${value.length} of ${max} done.`
               : "Scan each unit's S/N label one after another."
           }
           ignore={value}
@@ -277,7 +277,7 @@ export function SerialScanInput({
             </span>
           )}
           {validation.isError && (
-            <span className="text-destructive">Couldn&apos;t check serials — retrying on change</span>
+            <span className="text-destructive">Couldn&apos;t check serials, retrying on change</span>
           )}
           {value.length > 0 && !disabled && (
             <button type="button" className="underline-offset-2 hover:underline" onClick={() => onChange([])}>

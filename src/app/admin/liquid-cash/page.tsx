@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowDownCircle,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpCircle,
   ArrowUpRight,
   Banknote,
+  ChevronRight,
   Download,
   FileDown,
   HandCoins,
+  Info,
   Landmark,
   MinusCircle,
   PiggyBank,
@@ -30,10 +34,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
-import { StatCard } from '@/components/stat-card';
+import { HeroKpiCard } from '@/components/admin/dashboard/hero-kpi-card';
+import { Rise } from '@/components/admin/dashboard/rise';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeader } from '@/components/section-header';
 import { FilterBar } from '@/components/filter-bar';
@@ -45,7 +51,8 @@ import { useCashAdjustments } from '@/hooks/use-cash-adjustments';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { api } from '@/lib/api/endpoints';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
-import { downloadCsv } from '@/lib/csv';
+import { downloadCsvLines } from '@/lib/csv';
+import { formatStatementDate } from '@/lib/statement-pdf';
 import {
   downloadLiquidCashStatementPdf,
   LIQUID_CASH_TYPE_LABEL,
@@ -64,21 +71,44 @@ type StatusKey = 'PENDING' | 'CLEARED' | 'RETURNED';
 
 const EXPORT_CAP = 10_000;
 
-type TypeMeta = { label: string; icon: LucideIcon; tone: string };
+/** `tone` colors the icon+label inline; `box` is the matching soft-color background for the icon chip. */
+type TypeMeta = { label: string; icon: LucideIcon; tone: string; box: string };
 
 const TYPE_META: Record<LiquidCashEntryType, TypeMeta> = {
-  INVESTMENT: { label: LIQUID_CASH_TYPE_LABEL.INVESTMENT, icon: TrendingUp, tone: 'text-primary' },
-  DEALER_PAYMENT: { label: LIQUID_CASH_TYPE_LABEL.DEALER_PAYMENT, icon: ArrowDownCircle, tone: 'text-success' },
-  SUPPLIER_PAYMENT: { label: LIQUID_CASH_TYPE_LABEL.SUPPLIER_PAYMENT, icon: ArrowUpCircle, tone: 'text-destructive' },
-  EXPENSE: { label: LIQUID_CASH_TYPE_LABEL.EXPENSE, icon: MinusCircle, tone: 'text-destructive' },
-  // Either direction: paid to a dealer (−) or received from a supplier (+).
-  REFUND: { label: LIQUID_CASH_TYPE_LABEL.REFUND, icon: Undo2, tone: 'text-info' },
-  ADJUSTMENT: { label: LIQUID_CASH_TYPE_LABEL.ADJUSTMENT, icon: Scale, tone: 'text-purple' },
+  INVESTMENT: { label: LIQUID_CASH_TYPE_LABEL.INVESTMENT, icon: TrendingUp, tone: 'text-primary', box: 'bg-primary/10 text-primary' },
+  DEALER_PAYMENT: {
+    label: LIQUID_CASH_TYPE_LABEL.DEALER_PAYMENT,
+    icon: ArrowDownCircle,
+    tone: 'text-success',
+    box: 'bg-success/10 text-success',
+  },
+  SUPPLIER_PAYMENT: {
+    label: LIQUID_CASH_TYPE_LABEL.SUPPLIER_PAYMENT,
+    icon: ArrowUpCircle,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
+  EXPENSE: {
+    label: LIQUID_CASH_TYPE_LABEL.EXPENSE,
+    icon: MinusCircle,
+    tone: 'text-destructive',
+    box: 'bg-destructive/10 text-destructive',
+  },
+  // Either direction: paid out to a customer or received from a supplier.
+  REFUND: { label: LIQUID_CASH_TYPE_LABEL.REFUND, icon: Undo2, tone: 'text-info', box: 'bg-info/10 text-info' },
+  ADJUSTMENT: { label: LIQUID_CASH_TYPE_LABEL.ADJUSTMENT, icon: Scale, tone: 'text-purple', box: 'bg-purple/10 text-purple' },
 };
 
 /** Never crash on a type a newer backend adds. */
 function typeMeta(type: string): TypeMeta {
-  return TYPE_META[type as LiquidCashEntryType] ?? { label: type, icon: Wallet, tone: 'text-foreground' };
+  return (
+    TYPE_META[type as LiquidCashEntryType] ?? {
+      label: type,
+      icon: Wallet,
+      tone: 'text-foreground',
+      box: 'bg-muted text-muted-foreground',
+    }
+  );
 }
 
 const ADJUSTMENT_TYPE_LABEL: Record<CashAdjustmentType, string> = {
@@ -93,7 +123,7 @@ const STATUS_META: Record<StatusKey, { label: string; variant: 'warning' | 'succ
   RETURNED: { label: 'Returned', variant: 'destructive' },
 };
 
-/** Animates from the previous value to `target` with an ease-out curve — the "futuristic" count-up on the headline balance. */
+/** Animates from the previous value to `target` with an ease-out curve: the "futuristic" count-up on the headline balance. */
 function useCountUp(target: number, durationMs = 900) {
   const [value, setValue] = useState(target);
   const fromRef = useRef(target);
@@ -123,25 +153,48 @@ function useCountUp(target: number, durationMs = 900) {
   return value;
 }
 
-function downloadHistoryCsv(filename: string, rows: LiquidCashHistoryEntry[]) {
-  const header = [
-    'Date',
-    'Type',
-    'Event',
-    'Status',
-    'Scheduled',
-    'Description',
-    'Mode',
-    'Reference',
-    'Previous Balance',
-    'Face Amount',
-    'Balance Impact',
-    'Balance After',
-  ];
-  downloadCsv(
-    filename,
-    header,
-    rows.map((row) => [
+interface HistoryCsvMeta {
+  filterSummary: string;
+  dateFrom?: string;
+  dateTo?: string;
+  closingValue?: number;
+}
+
+function downloadHistoryCsv(filename: string, rows: LiquidCashHistoryEntry[], meta: HistoryCsvMeta) {
+  const periodLabel =
+    meta.dateFrom || meta.dateTo
+      ? `${meta.dateFrom ? formatStatementDate(meta.dateFrom) : 'Inception'} to ${meta.dateTo ? formatStatementDate(meta.dateTo) : 'Present'}`
+      : 'All-Time';
+  const generatedOn = new Date().toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  downloadCsvLines(filename, [
+    ['LIQUID CASH STATEMENT'],
+    [`Statement Period: ${periodLabel}`],
+    [`Filter: ${meta.filterSummary}`],
+    [`Generated On: ${generatedOn}`],
+    ['Currency: LKR'],
+    [],
+    [
+      'Date',
+      'Type',
+      'Event',
+      'Status',
+      'Scheduled',
+      'Description',
+      'Mode',
+      'Reference',
+      'Previous Balance',
+      'Face Amount',
+      'Balance Impact',
+      'Balance After',
+    ],
+    ...rows.map((row) => [
       formatDate(row.date),
       typeMeta(row.type).label,
       liquidCashEventMeta(row.event)?.label ?? 'Recorded',
@@ -152,17 +205,18 @@ function downloadHistoryCsv(filename: string, rows: LiquidCashHistoryEntry[]) {
       row.reference ?? '',
       Number(row.balanceBefore),
       Number(row.faceAmount),
-      // What actually moved the balance — 0 on an uncleared/returned cheque's original row.
+      // What actually moved the balance - 0 on an uncleared/returned cheque's original row.
       Number(row.amount),
       Number(row.balanceAfter),
     ]),
-  );
+    ...(meta.closingValue !== undefined ? [[], ['Closing Cash Position', meta.closingValue]] : []),
+  ]);
 }
 
-/** "+1,000.00" / "−1,000.00" for a signed figure. */
+/** "+1,000.00" / "-1,000.00" for a signed figure. */
 function signedCurrency(value: string | number) {
   const n = Number(value);
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatCurrency(Math.abs(n))}`;
+  return `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatCurrency(Math.abs(n))}`;
 }
 
 function amountTone(value: string | number) {
@@ -245,7 +299,12 @@ export default function LiquidCashPage() {
     setIsExportingCsv(true);
     try {
       const allRows = await fetchAllPages((p, limit) => api.liquidCash.history({ ...historyFilters, page: p, limit }));
-      downloadHistoryCsv(`liquid-cash-history-${new Date().toISOString().slice(0, 10)}.csv`, allRows);
+      downloadHistoryCsv(`liquid-cash-history-${new Date().toISOString().slice(0, 10)}.csv`, allRows, {
+        filterSummary: filterSummaryLabel(),
+        dateFrom,
+        dateTo,
+        closingValue: summary?.balance,
+      });
     } finally {
       setIsExportingCsv(false);
     }
@@ -282,16 +341,17 @@ export default function LiquidCashPage() {
     <div className="space-y-6">
       <PageHeader
         title="Liquid Cash"
-        description="Every event that moves actual cash — opening balance, investments and withdrawals, dealer collections, supplier payments, expenses, refunds, and evidenced adjustments — with a running balance so you can see exactly how the current figure was reached."
+        description="Your real cash and bank balance, built from every transaction that touches it."
+        meta={<LiquidCashInfo />}
         backHref="/admin/dashboard"
         backLabel="Back to Dashboard"
       />
 
       {summaryLoading ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-[108px] rounded-xl" />
+              <Skeleton key={i} className="h-[136px] rounded-xl" />
             ))}
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
@@ -310,36 +370,52 @@ export default function LiquidCashPage() {
       ) : (
         summary && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard
-                label="Current Cash Position"
-                value={formatCurrency(animatedBalance)}
-                icon={Landmark}
-                tone={summary.balance < 0 ? 'destructive' : 'default'}
-                hint="All-time, cleared only"
-              />
-              <StatCard
-                label="Net Capital"
-                value={formatCurrency(summary.totalInvestments)}
-                icon={PiggyBank}
-                tone="info"
-                hint="Deposits − withdrawals"
-              />
-              {/* Expected in and out are deliberately kept apart — adding them together means nothing. */}
-              <StatCard
-                label="Expected in (uncleared)"
-                value={formatCurrency(summary.pendingIn)}
-                icon={ArrowDownLeft}
-                tone="success"
-                hint="Not in balance until cleared"
-              />
-              <StatCard
-                label="Expected out (uncleared)"
-                value={formatCurrency(summary.pendingOut)}
-                icon={ArrowUpRight}
-                tone="warning"
-                hint="Not in balance until cleared"
-              />
+            {/* Dark, animated KPI cards (same style as the dashboard's own Liquid Cash tile). Colors carry
+                meaning: navy/red for the health of the balance itself, blue matches investments in the History
+                table below, green is money coming in, amber is money going out. */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              <Rise step={1} className="h-full">
+                <HeroKpiCard
+                  label="Cash Position"
+                  value={summary.balance}
+                  formatValue={formatCurrency}
+                  icon={Landmark}
+                  gradient="red"
+                  featured={summary.balance >= 0}
+                  subtitle="All cleared cash, right now"
+                />
+              </Rise>
+              <Rise step={2} className="h-full">
+                <HeroKpiCard
+                  label="Net Capital"
+                  value={summary.totalInvestments}
+                  formatValue={formatCurrency}
+                  icon={PiggyBank}
+                  gradient="blue"
+                  subtitle="Invested minus withdrawn"
+                />
+              </Rise>
+              {/* Incoming and outgoing are deliberately kept apart; adding them together means nothing. */}
+              <Rise step={3} className="h-full">
+                <HeroKpiCard
+                  label="Incoming"
+                  value={summary.pendingIn}
+                  formatValue={formatCurrency}
+                  icon={ArrowDownLeft}
+                  gradient="green"
+                  subtitle="Cheques waiting to clear"
+                />
+              </Rise>
+              <Rise step={4} className="h-full">
+                <HeroKpiCard
+                  label="Outgoing"
+                  value={summary.pendingOut}
+                  formatValue={formatCurrency}
+                  icon={ArrowUpRight}
+                  gradient="orange"
+                  subtitle="Cheques waiting to clear"
+                />
+              </Rise>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
@@ -355,31 +431,35 @@ export default function LiquidCashPage() {
                       <StatementRow
                         icon={Landmark}
                         label="Opening Balance"
-                        sub="Cash held before the first recorded entry"
+                        sub="Starting balance"
                         value={signedCurrency(summary.openingBalance)}
                         valueClassName={amountTone(summary.openingBalance)}
+                        href="#cash-adjustments"
                       />
                     )}
                     <StatementRow
                       icon={TrendingUp}
                       label="Investor Deposits In"
-                      sub="Capital additions · Cleared only"
+                      sub="Money invested"
                       value={signedCurrency(summary.totalDeposits)}
                       valueClassName={amountTone(summary.totalDeposits)}
+                      href="/admin/investments?type=DEPOSIT"
                     />
                     <StatementRow
                       icon={Banknote}
                       label="Investor Withdrawals Out"
-                      sub="Capital taken out · Cleared only"
+                      sub="Money withdrawn"
                       value={signedCurrency(-summary.totalWithdrawals)}
                       valueClassName={amountTone(-summary.totalWithdrawals)}
+                      href="/admin/investments?type=WITHDRAWAL"
                     />
                     <StatementRow
                       icon={Wallet}
-                      label="Dealer Collections In"
-                      sub="Cleared dealer settlements · Liquid receipts"
+                      label="Customer Collections In"
+                      sub="Payments from customers"
                       value={signedCurrency(summary.totalCollected)}
                       valueClassName={amountTone(summary.totalCollected)}
+                      href="/admin/payments?tab=history"
                     />
                     <StatementRow
                       icon={Undo2}
@@ -387,45 +467,47 @@ export default function LiquidCashPage() {
                       sub="Refunds from suppliers"
                       value={signedCurrency(summary.totalRefundsReceived)}
                       valueClassName={amountTone(summary.totalRefundsReceived)}
+                      href="/admin/refunds?party=SUPPLIER"
                     />
                     <StatementRow
                       icon={HandCoins}
                       label="Supplier Payments Out"
-                      sub="Inventory supplier payouts · Liquid payouts"
+                      sub="Payments to suppliers"
                       value={signedCurrency(-summary.totalPaidToSuppliers)}
                       valueClassName={amountTone(-summary.totalPaidToSuppliers)}
+                      href="/admin/credits"
                     />
                     <StatementRow
                       icon={Receipt}
                       label="Expenses Out"
-                      sub="Operational expenses · Business costs"
+                      sub="Business expenses"
                       value={signedCurrency(-summary.totalExpensesPaid)}
                       valueClassName={amountTone(-summary.totalExpensesPaid)}
+                      href="/admin/expenses"
                     />
                     <StatementRow
                       icon={Undo2}
                       label="Refunds Paid Out"
-                      sub="Refunds to dealers"
+                      sub="Refunds to customers"
                       value={signedCurrency(-summary.totalRefundsPaid)}
                       valueClassName={amountTone(-summary.totalRefundsPaid)}
+                      href="/admin/refunds?party=DEALER"
                     />
                     {summary.totalAdjustments !== 0 && (
                       <StatementRow
                         icon={Scale}
                         label="Adjustments"
-                        sub="Evidenced corrections · Commission payout reversals"
+                        sub="Manual corrections"
                         value={signedCurrency(summary.totalAdjustments)}
                         valueClassName={amountTone(summary.totalAdjustments)}
+                        href="#cash-adjustments"
                       />
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-3 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">Current Cash Position</p>
-                      <p className="text-xs text-muted-foreground">
-                        Opening balance + deposits − withdrawals + cleared dealer collections + refunds received −
-                        cleared supplier payments − expenses − refunds paid ± adjustments, all-time.
-                      </p>
+                      <p className="text-xs text-muted-foreground">Total of everything above</p>
                     </div>
                     <p
                       className={cn(
@@ -438,32 +520,39 @@ export default function LiquidCashPage() {
                   </div>
                   {summary.scheduled !== 0 && (
                     <p className="rounded-lg border border-info/20 bg-info/10 px-3 py-2 text-xs text-info">
-                      {signedCurrency(summary.scheduled)} of entries dated in the future is scheduled and not yet
-                      included in the current cash position.
+                      {signedCurrency(summary.scheduled)} is scheduled for a future date, not in your balance yet.
                     </p>
                   )}
                 </CardContent>
               </Card>
 
-              {/* Uncleared cheques — in and out shown separately, never netted or summed. */}
+              {/* Uncleared cheques: in and out shown separately, never netted or summed. */}
               <Card>
                 <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle>Uncleared Cheques</CardTitle>
-                    <Badge variant="purple">Pending clearance</Badge>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle>Uncleared Cheques</CardTitle>
+                        <Badge variant="purple">Pending</Badge>
+                      </div>
+                      <CardDescription className="mt-1">Not counted in your balance yet</CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href="/admin/cheque-flow">
+                        View cheque flow
+                        <ChevronRight />
+                      </Link>
+                    </Button>
                   </div>
-                  <CardDescription>
-                    Cheques awaiting bank clearance. They do not affect the current cash position until cleared.
-                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <ExpectedBlock
-                    title="Expected in (uncleared)"
+                    title="Incoming"
                     total={summary.pendingIn}
                     totalClassName="text-success"
                     lines={[
                       {
-                        label: 'Dealer cheques',
+                        label: 'Customer cheques',
                         count: summary.pendingDealerChequeCount,
                         value: summary.pendingDealerCheques,
                       },
@@ -472,7 +561,7 @@ export default function LiquidCashPage() {
                     ]}
                   />
                   <ExpectedBlock
-                    title="Expected out (uncleared)"
+                    title="Outgoing"
                     total={summary.pendingOut}
                     totalClassName="text-destructive"
                     lines={[
@@ -482,7 +571,7 @@ export default function LiquidCashPage() {
                         value: summary.pendingSupplierCheques,
                       },
                       { label: 'Withdrawal cheques', value: summary.pendingWithdrawalCheques },
-                      { label: 'Dealer refund cheques', value: summary.pendingRefundChequesOut },
+                      { label: 'Customer refund cheques', value: summary.pendingRefundChequesOut },
                     ]}
                   />
                 </CardContent>
@@ -498,7 +587,8 @@ export default function LiquidCashPage() {
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <SectionHeader
           title="History"
-          description="Pending and returned cheques appear with a status badge and a $0 balance impact until they actually clear (their face value is shown underneath). Edits, deletions, cheque clearances and reversals are separate dated correction rows linked to the original entry; future-dated rows are marked Scheduled and are not in the current balance."
+          description="Every entry behind your current balance"
+          meta={<HistoryInfo />}
           isFetching={historyFetching && !historyLoading}
           className="pb-3"
           actions={
@@ -539,7 +629,7 @@ export default function LiquidCashPage() {
           <div className="relative flex-1 sm:min-w-[12rem]">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search description, dealer, supplier..."
+              placeholder="Search description, customer, supplier..."
               value={search}
               onChange={(e) => resetPageAnd(setSearch)(e.target.value)}
               className="pl-9"
@@ -608,7 +698,7 @@ export default function LiquidCashPage() {
             <div className={cn('hidden lg:block', historyFetching && 'opacity-60 transition-opacity')}>
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="hover:bg-transparent">
                     <TableHead>Date</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Description</TableHead>
@@ -625,36 +715,55 @@ export default function LiquidCashPage() {
                     const faceNote = faceAmountNote(row);
                     return (
                       <TableRow key={row.id} className={cn(row.isFuture && 'bg-info/5')}>
-                        <TableCell className="text-muted-foreground tabular-nums">{formatDate(row.date)}</TableCell>
-                        <TableCell>
-                          <div className="flex flex-col items-start gap-1">
-                            <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', meta.tone)}>
-                              <Icon className="size-4 shrink-0" />
-                              {meta.label}
-                            </span>
-                            <HistoryRowBadges row={row} />
+                        <TableCell className="py-3.5 text-muted-foreground tabular-nums">
+                          {formatDate(row.date)}
+                        </TableCell>
+                        <TableCell className="py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={cn(
+                                'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                                meta.box,
+                              )}
+                            >
+                              <Icon className="size-4" />
+                            </div>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="text-sm font-medium text-foreground">{meta.label}</span>
+                              <HistoryRowBadges row={row} />
+                            </div>
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-normal break-words">
-                          <div>{row.description}</div>
+                        <TableCell className="whitespace-normal break-words py-3.5">
+                          <div>
+                            <HistoryDescription text={row.description} />
+                          </div>
                           {row.mode && (
                             <div className="text-xs text-muted-foreground">{row.mode.replace('_', ' ')}</div>
                           )}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
+                        <TableCell className="py-3.5 text-right tabular-nums text-muted-foreground">
                           {formatCurrency(row.balanceBefore)}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          <div className={cn('font-medium', amountTone(amount))}>{signedCurrency(amount)}</div>
-                          {faceNote && <div className="text-xs text-muted-foreground">{faceNote}</div>}
-                        </TableCell>
-                        <TableCell
-                          className={cn(
-                            'text-right font-semibold tabular-nums',
-                            Number(row.balanceAfter) < 0 ? 'text-destructive' : 'text-foreground',
+                        <TableCell className="py-3.5 text-right tabular-nums">
+                          <div className={cn('font-semibold', amountTone(amount))}>{signedCurrency(amount)}</div>
+                          {faceNote && (
+                            <div className="mt-1">
+                              <FaceAmountChip note={faceNote} />
+                            </div>
                           )}
-                        >
-                          {formatCurrency(row.balanceAfter)}
+                        </TableCell>
+                        <TableCell className="py-3.5 text-right tabular-nums">
+                          <span
+                            className={cn(
+                              'inline-flex rounded-md px-2 py-1 text-sm font-semibold',
+                              Number(row.balanceAfter) < 0
+                                ? 'bg-destructive/10 text-destructive'
+                                : 'bg-muted text-foreground',
+                            )}
+                          >
+                            {formatCurrency(row.balanceAfter)}
+                          </span>
                         </TableCell>
                       </TableRow>
                     );
@@ -672,26 +781,51 @@ export default function LiquidCashPage() {
                 return (
                   <div
                     key={row.id}
-                    className={cn('rounded-lg border border-border bg-card p-4', row.isFuture && 'border-info/30')}
+                    className={cn(
+                      'rounded-xl border border-border bg-card p-4 shadow-xs',
+                      row.isFuture && 'border-info/30 bg-info/5',
+                    )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={cn('inline-flex items-center gap-1.5 text-sm font-medium', meta.tone)}>
-                        <Icon className="size-4 shrink-0" />
-                        {meta.label}
-                      </span>
-                      <span className={cn('shrink-0 break-words font-medium tabular-nums', amountTone(amount))}>
-                        {signedCurrency(amount)}
-                      </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', meta.box)}
+                        >
+                          <Icon className="size-4" />
+                        </div>
+                        <span className="text-sm font-medium text-foreground">{meta.label}</span>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span className={cn('break-words font-semibold tabular-nums', amountTone(amount))}>
+                          {signedCurrency(amount)}
+                        </span>
+                        {faceNote && (
+                          <div className="mt-1 flex justify-end">
+                            <FaceAmountChip note={faceNote} />
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    {faceNote && <p className="mt-0.5 text-right text-xs text-muted-foreground">{faceNote}</p>}
                     <HistoryRowBadges row={row} className="mt-2" />
-                    <p className="mt-2 break-words text-sm font-medium">{row.description}</p>
+                    <p className="mt-2 break-words text-sm font-medium">
+                      <HistoryDescription text={row.description} />
+                    </p>
                     {row.mode && <p className="text-xs text-muted-foreground">{row.mode.replace('_', ' ')}</p>}
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
                       <span>{formatDate(row.date)}</span>
-                      <span className="tabular-nums">
-                        {formatCurrency(row.balanceBefore)} →{' '}
-                        <span className="font-semibold text-foreground">{formatCurrency(row.balanceAfter)}</span>
+                      <span className="flex items-center gap-1.5 tabular-nums">
+                        {formatCurrency(row.balanceBefore)}
+                        <ArrowRight className="size-3" />
+                        <span
+                          className={cn(
+                            'rounded-md px-1.5 py-0.5 font-semibold',
+                            Number(row.balanceAfter) < 0
+                              ? 'bg-destructive/10 text-destructive'
+                              : 'bg-muted text-foreground',
+                          )}
+                        >
+                          {formatCurrency(row.balanceAfter)}
+                        </span>
                       </span>
                     </div>
                   </div>
@@ -707,6 +841,72 @@ export default function LiquidCashPage() {
   );
 }
 
+const INFO_POINTS = [
+  'Starts from the opening balance',
+  'Adds investments, customer payments, and refunds received',
+  'Subtracts withdrawals, supplier payments, expenses, and refunds paid',
+  'Cheques only count once the bank clears them; pending ones are shown separately',
+  'Corrections never rewrite history; they add a new dated entry',
+];
+
+/** "(i)" button next to the page title explaining how the balance is built, so the subtitle can stay short. */
+function LiquidCashInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0 rounded-full text-muted-foreground"
+          aria-label="How this balance is calculated"
+        >
+          <Info className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <p className="font-semibold text-foreground">How this balance is calculated</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
+          {INFO_POINTS.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const HISTORY_INFO_POINTS = [
+  'Pending and returned cheques show $0 impact until the bank clears them, with the cheque value shown underneath',
+  'Edits, clearances and reversals show up as new dated rows linked to the original entry, never rewriting it',
+  'Future-dated rows are marked Scheduled and are not in the balance yet',
+];
+
+/** "(i)" button next to "History" explaining cheque and correction rows, so the section description can stay short. */
+function HistoryInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0 rounded-full text-muted-foreground"
+          aria-label="How to read this history"
+        >
+          <Info className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent>
+        <p className="font-semibold text-foreground">How to read this history</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
+          {HISTORY_INFO_POINTS.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** One label/value line in a statement-style card. */
 function StatementRow({
   icon: Icon,
@@ -714,15 +914,18 @@ function StatementRow({
   sub,
   value,
   valueClassName,
+  href,
 }: {
   icon?: LucideIcon;
   label: string;
   sub?: string;
   value: string;
   valueClassName?: string;
+  /** Where this kind of entry is recorded, so the tile opens straight to it. */
+  href?: string;
 }) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">
+  const content = (
+    <>
       <div className="flex min-w-0 items-center gap-2.5">
         {Icon && (
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -734,15 +937,64 @@ function StatementRow({
           {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
         </div>
       </div>
-      <p className={cn('shrink-0 text-sm font-medium tabular-nums text-foreground', valueClassName)}>{value}</p>
-    </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <p className={cn('text-sm font-medium tabular-nums text-foreground', valueClassName)}>{value}</p>
+        {href && <ChevronRight className="size-4 text-muted-foreground" />}
+      </div>
+    </>
+  );
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className="-mx-2 flex items-center justify-between gap-3 rounded-lg border-b border-border px-2 py-2.5 transition-colors last:border-0 hover:bg-muted/50"
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">{content}</div>
   );
 }
 
-/** "Face 5,000.00" under an original cheque row whose balance impact differs (uncleared or returned). */
+/**
+ * Some descriptions come from older data separated by an em dash, e.g.
+ * "Mubarak — najeela credit return". Rendered as "Mubarak (najeela credit return)",
+ * with the parenthesised part styled like a muted subtitle, since this project never
+ * displays an em dash.
+ */
+function HistoryDescription({ text }: { text: string }) {
+  const [main, ...notes] = text.split(/\s*—\s*/);
+  return (
+    <>
+      {main}
+      {notes.map((note, i) => (
+        <span key={i} className="text-muted-foreground">
+          {' '}
+          ({note})
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** "Cheque value 5,000.00" under an original cheque row whose balance impact differs (uncleared or returned). */
 function faceAmountNote(row: LiquidCashHistoryEntry) {
   if (row.event !== 'RECORDED' || Number(row.faceAmount) === Number(row.amount)) return null;
-  return `Face ${formatCurrency(row.faceAmount)}`;
+  return `Cheque value ${formatCurrency(row.faceAmount)}`;
+}
+
+/** Small rounded chip for the cheque-value note, so it reads as a tag rather than a second stray number. */
+function FaceAmountChip({ note }: { note: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+      <Banknote className="size-3" />
+      {note}
+    </span>
+  );
 }
 
 /** Cheque status, correction/adjustment event and "Scheduled" badges for one history row. */
@@ -798,7 +1050,7 @@ function ExpectedBlock({
 
 const ADJUSTMENTS_PAGE_SIZE = 20;
 
-/** Opening balance and evidenced cash corrections — the only way to change Liquid Cash without a source record. */
+/** Opening balance and evidenced cash corrections: the only way to change Liquid Cash without a source record. */
 function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | undefined }) {
   const [page, setPage] = useState(1);
   const [dialogKind, setDialogKind] = useState<CashAdjustmentKind>('ADJUSTMENT');
@@ -812,7 +1064,7 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
   });
   const rows = data?.data ?? [];
 
-  // The list is paginated, so an active opening balance may sit on another page — the summary's
+  // The list is paginated, so an active opening balance may sit on another page; the summary's
   // net opening balance is non-zero exactly when one is active, which covers that case.
   // The backend enforces "only one" regardless; this just hides a button that would be refused.
   const hasActiveOpening =
@@ -833,23 +1085,23 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
     !row.reversalOfId && !row.reversedBy && row.type !== 'SETTLEMENT_REVERSAL';
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+    <div id="cash-adjustments" className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <SectionHeader
         title="Opening balance & adjustments"
-        description="Evidenced changes to cash with no other source record. Nothing is edited or deleted — a mistake is corrected by reversing it."
+        description="Record starting cash or correct a mistake by reversing an entry."
         isFetching={isFetching && !isLoading}
-        className="pb-3"
+        className="flex-col items-stretch pb-4 sm:flex-row sm:items-center"
         actions={
           <>
             {!hasActiveOpening && openingBalance !== undefined && (
-              <Button variant="outline" size="sm" onClick={() => openCreate('OPENING_BALANCE')}>
+              <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" variant="outline" size="sm" onClick={() => openCreate('OPENING_BALANCE')}>
                 <Landmark />
                 Set opening balance
               </Button>
             )}
-            <Button size="sm" onClick={() => openCreate('ADJUSTMENT')}>
+            <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" size="sm" onClick={() => openCreate('ADJUSTMENT')}>
               <Plus />
-              Record adjustment
+              Add adjustment
             </Button>
           </>
         }
@@ -863,44 +1115,44 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
         <EmptyState
           icon={Scale}
           title="No opening balance or adjustments"
-          description="Set the opening balance if the business held cash before its first recorded entry, and record evidenced corrections here."
+          description="Add your starting cash or record a cash correction."
         />
       ) : (
         <>
-          <div className={cn('hidden lg:block', isFetching && 'opacity-60 transition-opacity')}>
-            <Table>
+          <div className={cn('hidden xl:block', isFetching && 'opacity-60 transition-opacity')}>
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Number</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Type</TableHead>
+                  <TableHead className="w-36">Entry</TableHead>
                   <TableHead>Reason</TableHead>
                   <TableHead>Evidence</TableHead>
-                  <TableHead>Recorded by</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="w-0" />
+                  <TableHead className="w-32">Recorded by</TableHead>
+                  <TableHead className="w-32 text-right">Amount</TableHead>
+                  <TableHead className="w-24"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell className="font-medium tabular-nums">{row.adjustmentNumber}</TableCell>
-                    <TableCell className="text-muted-foreground tabular-nums">{formatDate(row.adjustmentDate)}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="text-sm font-medium">{ADJUSTMENT_TYPE_LABEL[row.type] ?? row.type}</span>
+                    <TableCell className="align-top whitespace-normal">
+                      <div className="font-medium [overflow-wrap:anywhere]">{row.adjustmentNumber}</div>
+                      <div className="text-xs text-muted-foreground">{formatDate(row.adjustmentDate)}</div>
+                    </TableCell>
+                    <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere]">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium">{adjustmentLabel(row)}</p>
+                        <p className="text-sm text-muted-foreground">{adjustmentReason(row)}</p>
                         <AdjustmentBadges row={row} />
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-normal break-words">{row.reason}</TableCell>
-                    <TableCell className="whitespace-normal break-words text-muted-foreground">
-                      {row.evidenceReference ?? '—'}
+                    <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere] text-muted-foreground">
+                      {row.evidenceReference || '-'}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{row.admin?.name ?? '—'}</TableCell>
-                    <TableCell className={cn('text-right font-medium tabular-nums', amountTone(row.amount))}>
+                    <TableCell className="align-top whitespace-normal [overflow-wrap:anywhere] text-muted-foreground">{row.admin?.name ?? '-'}</TableCell>
+                    <TableCell className={cn('align-top text-right font-semibold tabular-nums whitespace-normal [overflow-wrap:anywhere]', amountTone(row.amount))}>
                       {signedCurrency(row.amount)}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="align-top">
                       {canReverse(row) && (
                         <Button variant="ghost" size="sm" onClick={() => openReverse(row)}>
                           <RotateCcw />
@@ -914,37 +1166,40 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
             </Table>
           </div>
 
-          <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
+          <ul className={cn('space-y-3 px-4 pb-4 sm:px-5 xl:hidden', isFetching && 'opacity-60 transition-opacity')}>
             {rows.map((row) => (
-              <div key={row.id} className="rounded-lg border border-border bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">
-                    {row.adjustmentNumber} · {ADJUSTMENT_TYPE_LABEL[row.type] ?? row.type}
-                  </span>
-                  <span className={cn('shrink-0 font-medium tabular-nums', amountTone(row.amount))}>
+              <li key={row.id} className="min-w-0 rounded-lg border border-border bg-card p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <p className="text-sm font-semibold">{adjustmentLabel(row)}</p>
+                    <p className="text-xs text-muted-foreground">{row.adjustmentNumber}</p>
+                  </div>
+                  <span className={cn('min-w-0 font-semibold tabular-nums [overflow-wrap:anywhere]', amountTone(row.amount))}>
                     {signedCurrency(row.amount)}
                   </span>
                 </div>
                 <AdjustmentBadges row={row} className="mt-2" />
-                <p className="mt-2 break-words text-sm">{row.reason}</p>
+                <p className="mt-2 text-sm [overflow-wrap:anywhere]">{adjustmentReason(row)}</p>
                 {row.evidenceReference && (
-                  <p className="break-words text-xs text-muted-foreground">Evidence: {row.evidenceReference}</p>
+                  <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    <span className="font-medium">Evidence</span> · {row.evidenceReference}
+                  </p>
                 )}
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
-                  <span>
-                    {formatDate(row.adjustmentDate)}
-                    {row.admin?.name ? ` · ${row.admin.name}` : ''}
-                  </span>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <p>{formatDate(row.adjustmentDate)}</p>
+                    {row.admin?.name && <p>Recorded by {row.admin.name}</p>}
+                  </div>
                   {canReverse(row) && (
-                    <Button variant="ghost" size="sm" onClick={() => openReverse(row)}>
+                    <Button className="min-h-10" variant="ghost" size="sm" onClick={() => openReverse(row)}>
                       <RotateCcw />
                       Reverse
                     </Button>
                   )}
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
 
           <PaginationBar meta={data?.meta} onPageChange={setPage} />
         </>
@@ -956,6 +1211,18 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
   );
 }
 
+function adjustmentLabel(row: CashAdjustment) {
+  return row.reversalOfId ? 'Reversal' : ADJUSTMENT_TYPE_LABEL[row.type] ?? row.type;
+}
+
+function adjustmentReason(row: CashAdjustment) {
+  const originalNumber = row.reversalOf?.adjustmentNumber;
+  if (!row.reversalOfId || !originalNumber) return row.reason;
+
+  const prefix = `Reversal of ${originalNumber}: `;
+  return row.reason.startsWith(prefix) ? row.reason.slice(prefix.length).trim() || row.reason : row.reason;
+}
+
 /** Links between an adjustment and its reversal, plus the settlement behind a payout reversal. */
 function AdjustmentBadges({ row, className }: { row: CashAdjustment; className?: string }) {
   const reversalOf = row.reversalOfId ? (row.reversalOf?.adjustmentNumber ?? 'earlier entry') : null;
@@ -964,9 +1231,9 @@ function AdjustmentBadges({ row, className }: { row: CashAdjustment; className?:
   if (!reversalOf && !reversedBy && !settlement) return null;
   return (
     <div className={cn('flex flex-wrap gap-1', className)}>
-      {reversalOf && <Badge variant="purple">Reversal of {reversalOf}</Badge>}
-      {reversedBy && <Badge variant="muted">Reversed by {reversedBy}</Badge>}
-      {settlement && <Badge variant="secondary">Settlement {settlement}</Badge>}
+      {reversalOf && <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" variant="purple">Reverses {reversalOf}</Badge>}
+      {reversedBy && <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" variant="muted">Reversed by {reversedBy}</Badge>}
+      {settlement && <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere]" variant="secondary">Settlement {settlement}</Badge>}
     </div>
   );
 }

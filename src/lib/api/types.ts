@@ -134,7 +134,7 @@ export interface Product {
   createdAt: string;
   updatedAt: string;
   isOutOfStock: boolean;
-  // Representative Portal merchandising (version2_changes_backend.md §1) — additive.
+  // Representative Portal merchandising (version2_changes_backend.md §1): additive.
   retailPrice: string | null;
   compareAtPrice: string | null;
   isFeatured: boolean;
@@ -162,8 +162,8 @@ export interface InventoryLog {
   balanceAfter: number;
   reference: string | null;
   // Human-readable explanation of what caused this movement (resolved
-  // server-side from `reference` — e.g. "Purchase invoice #INV-104 — Acme
-  // Supplies" or "Order #4521 — Acme Store") and, where derivable, who did
+  // server-side from `reference`, e.g. "Purchase invoice #INV-104, Acme
+  // Supplies" or "Order #4521, Acme Store") and, where derivable, who did
   // it ("Admin: Jane", "Rep: John"). Both can be null for older rows the
   // server couldn't resolve an actor for.
   description: string;
@@ -222,7 +222,7 @@ export interface PurchaseReturn {
   totalAmount: string;
   returnDate: string;
   createdAt: string;
-  /** Created by cancelling its purchase — undone only by reinstating that purchase. */
+  /** Created by cancelling its purchase; undone only by reinstating that purchase. */
   isCancellation: boolean;
   items: PurchaseReturnItem[];
   /** Serial units sent back on this return. */
@@ -252,7 +252,7 @@ export interface CreditSummaryEntry {
   totalPurchases: string;
   totalTransportCharges: string;
   totalReturns: string;
-  /** Goods received in place of returned ones — adds back to the payable. */
+  /** Goods received in place of returned ones; adds back to the payable. */
   totalReplacements?: string;
   totalSettled: string;
   /** Cash the supplier paid back to clear a credit they owed us. */
@@ -342,11 +342,11 @@ export interface Invoice {
   payments?: Payment[];
   /** Total value of goods returned against this invoice's order. */
   returnedAmount?: string;
-  /** grandTotal minus returnedAmount — what's actually still owed. */
+  /** grandTotal minus returnedAmount: what's actually still owed. */
   netGrandTotal?: string;
   /** Detail only: printed as the invoice's serial-number page. */
   serialAnnex?: SerialAnnexGroup[];
-  /** Wallet credit spent on this invoice — pays it like a payment, but isn't new money. */
+  /** Wallet credit spent on this invoice; pays it like a payment, but isn't new money. */
   creditUses?: DealerCreditUse[];
 }
 
@@ -364,7 +364,7 @@ export interface DealerWallet {
   dealerId: string;
   /** Negative = overdrawn (e.g. a cheque that funded spent credit bounced). */
   balance: number;
-  /** Spendable now — excess paid by a pending cheque waits until it clears. */
+  /** Spendable now; excess paid by a pending cheque waits until it clears. */
   available: number;
   pending: number;
   used: number;
@@ -398,7 +398,7 @@ export interface Payment {
 
 export type PaymentChangeAction = 'UPDATED' | 'CHEQUE_STATUS' | 'DELETED';
 
-/** A deleted payment kept for restore — the payment as it was when deleted. */
+/** A deleted payment kept for restore: the payment as it was when deleted. */
 export interface DeletedPayment
   extends Omit<Payment, 'invoice' | 'dealer' | 'lastChange'> {
   deletedAt: string;
@@ -440,7 +440,7 @@ export interface Expense {
   expenseDate: string;
   remarks: string | null;
   createdAt: string;
-  /** Set when this expense is a commission settlement's payout — it can't be edited or deleted. */
+  /** Set when this expense is a commission settlement's payout; it can't be edited or deleted. */
   representativeSettlement?: { id: string; settlementNumber: string; status: SettlementStatus } | null;
 }
 
@@ -549,7 +549,7 @@ export interface LiquidCashSummary {
   /** Signed sum of corrections and settlement-payout reversals (not the opening balance). */
   totalAdjustments: number;
   openingBalance: number;
-  /** Legacy rows dated in the future — not yet in `balance`. */
+  /** Legacy rows dated in the future: not yet in `balance`. */
   scheduled: number;
   pendingDealerCheques: number;
   pendingDealerChequeCount: number;
@@ -585,18 +585,18 @@ export type LiquidCashEvent =
 
 export interface LiquidCashHistoryEntry {
   id: string;
-  /** The source record (payment, investment, …) — shared by its correction rows. */
+  /** The source record (payment, investment, …), shared by its correction rows. */
   sourceId: string;
   type: LiquidCashEntryType;
   event: LiquidCashEvent;
-  /** Dated after now — shown, but not in the current balance. */
+  /** Dated after now: shown, but not in the current balance. */
   isFuture: boolean;
   status: ChequeStatus | null;
   date: string;
   description: string;
   mode: PaymentMode | null;
   reference: string | null;
-  /** Real transaction value — even for a cheque that hasn't cleared (or never will). */
+  /** Real transaction value, even for a cheque that hasn't cleared (or never will). */
   faceAmount: string;
   /** What actually hit the balance: 0 for an uncleared cheque, else equal to faceAmount. */
   amount: string;
@@ -612,7 +612,7 @@ export type CreditBalanceEntryType =
   | 'REPLACEMENT'
   | 'SETTLEMENT'
   | 'REFUND'
-  // Customer wallet movements — money held for dealers is owed back to them.
+  // Customer wallet movements: money held for dealers is owed back to them.
   | 'WALLET_CREDIT'
   | 'WALLET_USED'
   | 'WALLET_REFUND'
@@ -626,9 +626,9 @@ export interface CreditBalanceSummary {
   totalReplacements?: number;
   totalSettled: number;
   totalRefundsReceived?: number;
-  /** Already included in `balance` — informational: what would bounce back onto the balance if returned. */
+  /** Already included in `balance`; informational: what would bounce back onto the balance if returned. */
   pendingChequeSettlements: number;
-  /** Extra money customers paid, kept in their wallets — owed back to them. Not part of `balance`. */
+  /** Extra money customers paid, kept in their wallets, owed back to them. Not part of `balance`. */
   customerWallets?: number;
   customerWalletDealers?: number;
   /** balance (suppliers) + customerWallets. */
@@ -643,7 +643,7 @@ export interface CreditBalanceHistoryEntry {
   description: string;
   mode: PaymentMode | null;
   reference: string | null;
-  /** Real transaction value — even for a settlement cheque that later bounces. */
+  /** Real transaction value, even for a settlement cheque that later bounces. */
   faceAmount: string;
   /** What actually hit the balance: 0 for a returned cheque, else equal to faceAmount. */
   amount: string;
@@ -655,12 +655,12 @@ export interface CreditBalanceHistoryEntry {
 export type ReconciliationStatus = 'BALANCED' | 'BALANCED_WITH_KNOWN_TIMING_DIFFERENCE' | 'UNBALANCED';
 
 /**
- * GET /balance-sheet — a live (never historical) Assets/Liabilities/Equity snapshot composed
+ * GET /balance-sheet: a live (never historical) Assets/Liabilities/Equity snapshot composed
  * from Liquid Cash, Credit Balance, and Equity. All monetary fields are fixed-2-decimal-place
- * strings (never a JS number) — the backend computes everything with Prisma.Decimal and only
+ * strings (never a JS number); the backend computes everything with Prisma.Decimal and only
  * serializes to string at the API boundary. `null` means the category has no underlying data
  * model at all (see `unsupported`); Commission Payable is real but deliberately excluded from
- * every total (see `memorandum`) — see balance_sheet.md in the backend repo for the full
+ * every total (see `memorandum`); see balance_sheet.md in the backend repo for the full
  * accounting specification.
  */
 export interface BalanceSheetResponse {
@@ -693,7 +693,7 @@ export interface BalanceSheetResponse {
       refundChequesIssued?: string;
       taxPayable: null;
       accruedExpenses: null;
-      /** Customer wallet money — extra paid, owed back until used or refunded. */
+      /** Customer wallet money, extra paid, owed back until used or refunded. */
       customerAdvances: string | null;
       totalCurrentLiabilities: string;
     };
@@ -707,7 +707,7 @@ export interface BalanceSheetResponse {
     capitalContributions: string;
     ownerWithdrawals: string;
     accumulatedEarnings: string;
-    /** EquityService's total — contributions plus attributed earnings. */
+    /** EquityService's total: contributions plus attributed earnings. */
     investorEquity?: string;
     /** Opening balance + cash adjustments. */
     cashAdjustments?: string;
@@ -803,7 +803,7 @@ export interface SalesAnalysisSummary {
   totalBuying: string;
   totalProfit: string;
   totalExpenses: string;
-  /** false when a dealer/search filter is applied — expenses can't be attributed, so netProfit = totalProfit. */
+  /** false when a dealer/search filter is applied; expenses can't be attributed, so netProfit = totalProfit. */
   expensesIncluded?: boolean;
   netProfit: string;
 }
@@ -828,7 +828,7 @@ export interface AdminDashboardSummary {
   topProducts: { product: { id: string; name: string; productCode: string } | null; quantitySold: number }[];
   netSales: number;
   // null when the percentage-change calculation wouldn't be meaningful
-  // (previous period negative, or the sign flipped between periods) —
+  // (previous period negative, or the sign flipped between periods):
   // render "N/A" rather than doing arithmetic on it.
   netSalesChangePct: number | null;
   totalSalesReturn: number;
@@ -837,7 +837,7 @@ export interface AdminDashboardSummary {
   totalPurchaseReturnChangePct: number | null;
   netPurchase: number;
   netPurchaseChangePct: number | null;
-  /** This month's change in Liquid Cash — everything, including capital. */
+  /** This month's change in Liquid Cash: everything, including capital. */
   netCashFlow: number;
   /** This month's change in Liquid Cash excluding investments, withdrawals and adjustments. */
   operatingCashFlow?: number;
@@ -851,7 +851,7 @@ export interface AdminDashboardSummary {
   liquidCash: number;
   /** All-time cleared dealer collections (cash/bank-transfer immediately, cheque only once CLEARED). */
   totalCollected: number;
-  /** Dealer cheques recorded as payments but not yet cleared by the bank — already off Outstanding Payments, not yet in Total Collected. */
+  /** Dealer cheques recorded as payments but not yet cleared by the bank: already off Outstanding Payments, not yet in Total Collected. */
   pendingDealerCheques: number;
   creditBalance: number;
   upcomingCheques: UpcomingCheque[];
@@ -1489,7 +1489,7 @@ export interface OrderUnitLine {
   };
   quantity: number;
   returnedQty: number;
-  /** Units still with the buyer — the most serials this line can carry. */
+  /** Units still with the buyer: the most serials this line can carry. */
   required: number;
   assigned: {
     id: string;
@@ -1501,7 +1501,7 @@ export interface OrderUnitLine {
   }[];
 }
 
-// ---- Cheque Flow (planning register — never touches payments or balances) ----
+// ---- Cheque Flow (planning register, never touches payments or balances) ----
 
 export type ChequeFlowDirection = 'RECEIVABLE' | 'PAYABLE';
 export type ChequeFlowStatus = 'PENDING' | 'CLEARED' | 'BOUNCED' | 'CANCELLED';
@@ -1523,10 +1523,10 @@ export interface ChequeFlowEntry {
   link: string | null;
   /** Statuses it may move to now, by its source page's rules. */
   allowedStatuses: ChequeFlowStatus[];
-  /** A manual cheque also recorded in Payments/Credits/Refunds — shown, not counted. */
+  /** A manual cheque also recorded in Payments/Credits/Refunds: shown, not counted. */
   duplicateOf: { source: ChequeFlowSource; id: string; label: string } | null;
   direction: ChequeFlowDirection;
-  /** Text — leading zeros kept. */
+  /** Text, leading zeros kept. */
   chequeNumber: string | null;
   bankName: string;
   /** YYYY-MM-DD */
@@ -1650,7 +1650,7 @@ export interface ChequeFlowInput {
   remarks?: string;
 }
 
-/** A spreadsheet row after column mapping — sent as-is, checked by the server. */
+/** A spreadsheet row after column mapping, sent as-is, checked by the server. */
 export interface ChequeFlowImportRow {
   sourceRow?: number;
   direction: ChequeFlowDirection;

@@ -103,7 +103,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Serials scanned on arrival, per product (optional — can be added later from the purchase page).
+  // Serials scanned on arrival, per product (optional; can be added later from the purchase page).
   const [serials, setSerials] = useState<Record<string, string[]>>({});
   const [scanStates, setScanStates] = useState<Record<string, SerialScanState>>({});
   const [serialsOpen, setSerialsOpen] = useState<Record<string, boolean>>({});
@@ -164,7 +164,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
 
   function handleProductCreated(product: Product) {
     setCreated((prev) => [...prev, product]);
-    // New products usually arrive with their unit barcodes — open that box straight away.
+    // New products usually arrive with their unit barcodes; open that box straight away.
     setSerialsOpen((prev) => ({ ...prev, [product.id]: true }));
     if (quickAddIndex !== null && form.getValues(`items.${quickAddIndex}`)) changeProduct(quickAddIndex, product);
     else addProduct(product);
@@ -189,7 +189,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
         const count = serials[line.productId]?.length ?? 0;
         if (count > line.room || (count > 0 && state && (!state.ok || state.pending))) {
           setSerialsOpen((prev) => ({ ...prev, [line.productId]: true }));
-          toast.error(`Check the serials of ${line.product?.name ?? 'a product'} — some are marked in red`);
+          toast.error(`Check the serials of ${line.product?.name ?? 'a product'}; some are marked in red`);
           return;
         }
       }
@@ -216,7 +216,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
       if (isEdit) {
         updatePurchase.mutate(payload, {
           onSuccess: (updated) => {
-            toast.success('Purchase updated — stock reconciled');
+            toast.success('Purchase updated; stock reconciled');
             router.push(`/admin/purchases/${updated.id}`);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
@@ -224,7 +224,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
       } else {
         createPurchase.mutate(payload, {
           onSuccess: (createdPurchase) => {
-            toast.success('Purchase recorded — stock updated');
+            toast.success('Purchase recorded; stock updated');
             router.push(`/admin/purchases/${createdPurchase.id}`);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
@@ -232,7 +232,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
       }
     },
     (errors) => {
-      // Transport charges live in the folded section — unfold it so the error is visible.
+      // Transport charges live in the folded section; unfold it so the error is visible.
       if (errors.transportCharges) setExtrasOpen(true);
       toast.error('Please fix the highlighted fields');
     },
@@ -250,7 +250,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
         title={isEdit ? 'Edit purchase' : 'Record a purchase'}
         description={
           isEdit
-            ? "Stock is reconciled on save — quantities already sold can't be reduced."
+            ? "Stock is reconciled on save; quantities already sold can't be reduced."
             : 'Stock goes up as soon as you save.'
         }
         onBack={() => router.back()}
@@ -367,7 +367,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
                 title="Add product"
                 placeholder="Search product to add"
                 searchPlaceholder="Name, code, brand or model"
-                emptyText="No products found — use New product"
+                emptyText="No products found; use New product"
                 loading={productsLoading}
                 className="min-h-11"
                 icon={<Search className="size-4 shrink-0 text-muted-foreground" />}
@@ -577,7 +577,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
                                 <p className="mt-2 text-[11px] text-muted-foreground">
                                   {isEdit
                                     ? 'Scan serials for units of this purchase that do not have one yet.'
-                                    : "Scan or type each unit's barcode (serial number) — or skip and add them later from the purchase page."}
+                                    : "Scan or type each unit's barcode (serial number), or skip and add them later from the purchase page."}
                                 </p>
                               </div>
                             )}
@@ -631,7 +631,7 @@ export function PurchaseForm({ purchase }: { purchase?: Purchase }) {
                         />
                       </FormControl>
                       <p className="text-xs text-muted-foreground">
-                        Only if the supplier is responsible for shipping this — deducted from their credit balance.
+                        Only if the supplier is responsible for shipping this; deducted from their credit balance.
                       </p>
                       <FormMessage />
                     </FormItem>

@@ -75,11 +75,11 @@ export default function InventoryPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Total Managed SKUs" value={isLoading ? '—' : totalSKUs} icon={Layers} tone="info" />
-        <StatCard label="In-Stock SKUs" value={isLoading ? '—' : inStockCount} icon={CheckCircle2} tone="success" />
+        <StatCard label="Total Managed SKUs" value={isLoading ? '-' : totalSKUs} icon={Layers} tone="info" />
+        <StatCard label="In-Stock SKUs" value={isLoading ? '-' : inStockCount} icon={CheckCircle2} tone="success" />
         <StatCard
           label="Out of Stock Alerts"
-          value={isLoading ? '—' : outOfStockCount}
+          value={isLoading ? '-' : outOfStockCount}
           icon={AlertTriangle}
           tone="destructive"
         />

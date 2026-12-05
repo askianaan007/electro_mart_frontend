@@ -73,7 +73,7 @@ function DealerDuesBody({ close }: { close: () => void }) {
           aria-invalid={!valid}
         />
         <p className={valid ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}>
-          {valid ? 'Dealers owing less are left out.' : 'Enter 0 or more, up to 2 decimals.'}
+          {valid ? 'Customers owing less are left out.' : 'Enter 0 or more, up to 2 decimals.'}
         </p>
       </div>
 
@@ -85,7 +85,7 @@ function DealerDuesBody({ close }: { close: () => void }) {
           </Button>
         </div>
       ) : empty ? (
-        <p className="text-sm text-muted-foreground">No dealer owes this much.</p>
+        <p className="text-sm text-muted-foreground">No customer owes this much.</p>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {(

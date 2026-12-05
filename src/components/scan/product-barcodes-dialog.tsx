@@ -74,7 +74,7 @@ function BarcodesForm({ stock, close }: { stock: UnlabelledStock; close: () => v
   const [serials, setSerials] = useState<string[]>([]);
   const [scan, setScan] = useState<SerialScanState>({ ok: true, pending: false, problems: [] });
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
-  // Phones: don't pop the keyboard over the list — the camera button is right there.
+  // Phones: don't pop the keyboard over the list; the camera button is right there.
   const [autoFocus] = useState(() => window.matchMedia('(pointer: fine)').matches);
   const register = useRegisterUnits();
 

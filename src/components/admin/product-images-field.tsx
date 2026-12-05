@@ -29,7 +29,7 @@ function validateFiles(files: File[]): File[] {
 
 /**
  * In edit mode (productId set) newly picked files upload immediately.
- * In create mode (no productId yet) files are only staged here — the
+ * In create mode (no productId yet) files are only staged here; the
  * parent dialog uploads them in a follow-up call once the product exists.
  */
 export function ProductImagesField({

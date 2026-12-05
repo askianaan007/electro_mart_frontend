@@ -109,7 +109,7 @@ function Section({
 }
 
 function money(value: string | null | undefined) {
-  return value == null ? '—' : formatCurrency(value);
+  return value == null ? '-' : formatCurrency(value);
 }
 
 export default function UnitDetailPage() {
@@ -169,7 +169,7 @@ export default function UnitDetailPage() {
         meta={<UnitStatusBadge status={unit.status} condition={unit.condition} />}
         description={product.name}
         actions={
-          // K. Actions — only what the current status allows (the server re-checks every rule).
+          // K. Actions: only what the current status allows (the server re-checks every rule).
           <div className="flex flex-wrap gap-2">
             {onOrder && (
               <Button variant="outline" onClick={() => setAction('swap')}>
@@ -277,7 +277,7 @@ export default function UnitDetailPage() {
               {product.category && <Row label="Category">{product.category}</Row>}
               <Row label="Warranty terms">
                 {[product.warranty, warranty.months ? `${warranty.months} months` : null].filter(Boolean).join(' · ') ||
-                  '—'}
+                  '-'}
               </Row>
             </dl>
           </div>
@@ -327,7 +327,7 @@ export default function UnitDetailPage() {
             )}
             <Row label="Received">{formatDate(unit.receivedAt)}</Row>
             <Row label="Registered by">
-              {unit.createdByAdminName ?? '—'} · {formatDateTime(unit.createdAt)}
+              {unit.createdByAdminName ?? '-'} · {formatDateTime(unit.createdAt)}
             </Row>
           </dl>
         </Section>
@@ -413,7 +413,7 @@ export default function UnitDetailPage() {
                 )}
               >
                 <p className="text-sm font-medium text-foreground">
-                  ↩ {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · from {r.dealer.businessName ?? '—'}
+                  ↩ {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · from {r.dealer.businessName ?? '-'}
                   {r.order && (
                     <>
                       {' '}
@@ -437,14 +437,14 @@ export default function UnitDetailPage() {
                 </p>
                 <dl className="mt-1">
                   <Row label="Reason (on the return)">
-                    {r.reasonNow ?? r.reasonAtTime ?? '—'}
+                    {r.reasonNow ?? r.reasonAtTime ?? '-'}
                     {r.reasonEdited && (
                       <span className="text-muted-foreground"> (originally: &ldquo;{r.reasonAtTime}&rdquo;)</span>
                     )}
                   </Row>
                   <Row label="This unit">
                     {r.condition === 'DEFECTIVE' ? 'Defective' : 'Good'}
-                    {r.faultNote ? ` — “${r.faultNote}”` : ''}
+                    {r.faultNote ? `: “${r.faultNote}”` : ''}
                   </Row>
                   <Row label="Credited for this unit">{money(r.creditedAmount)}</Row>
                   <Row label="Recorded by">
@@ -482,7 +482,7 @@ export default function UnitDetailPage() {
                       {r.supplier.name}
                     </Link>
                   ) : (
-                    (r.supplier.name ?? '—')
+                    (r.supplier.name ?? '-')
                   )}
                   {r.purchase && (
                     <>
@@ -514,7 +514,7 @@ export default function UnitDetailPage() {
                   <Row label="Reason (on the return)">
                     {r.isCancellation && r.purchase?.cancelReason
                       ? r.purchase.cancelReason
-                      : (r.reasonNow ?? r.reasonAtTime ?? '—')}
+                      : (r.reasonNow ?? r.reasonAtTime ?? '-')}
                     {r.reasonEdited && (
                       <span className="text-muted-foreground"> (originally: &ldquo;{r.reasonAtTime}&rdquo;)</span>
                     )}
@@ -606,7 +606,7 @@ export default function UnitDetailPage() {
         <Section title="Write-off" icon={Ban}>
           <dl>
             <Row label="Date">{formatDate(data.writeOff.eventDate)}</Row>
-            <Row label="Reason">{data.writeOff.reason ?? '—'}</Row>
+            <Row label="Reason">{data.writeOff.reason ?? '-'}</Row>
             <Row label="Recorded by">{data.writeOff.recordedBy}</Row>
           </dl>
         </Section>
@@ -626,7 +626,7 @@ export default function UnitDetailPage() {
                   ) : (
                     (sale.documentRef ?? 'Order')
                   )}{' '}
-                  · {sale.partyName ?? '—'}
+                  · {sale.partyName ?? '-'}
                 </span>
                 <span className="text-muted-foreground">
                   {formatDate(sale.eventDate)} · {money(sale.amount)}

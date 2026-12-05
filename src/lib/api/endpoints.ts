@@ -100,7 +100,7 @@ import type {
   UnitDetail,
 } from './types';
 
-// Per-line discount is mutually exclusive with the order-wide discount —
+// Per-line discount is mutually exclusive with the order-wide discount,
 // enforced by the backend, mirrored here for the request shape.
 type OrderItemInput = {
   productId: string;
@@ -718,7 +718,7 @@ export const api = {
         .then((r) => r.data),
   },
 
-  // Representative Management (version2_changes_backend.md §3) — mirrors api.dealers exactly.
+  // Representative Management (version2_changes_backend.md §3): mirrors api.dealers exactly.
   representatives: {
     list: (params: PaginationParams & { status?: string }) =>
       apiClient.get<Paginated<Representative>>('/representatives', { params: buildParams(params) }).then((r) => r.data),
@@ -780,7 +780,7 @@ export const api = {
         .then((r) => r.data),
   },
 
-  // Brand module (version2_changes_backend.md §8) — mirrors api.categories.
+  // Brand module (version2_changes_backend.md §8): mirrors api.categories.
   brands: {
     list: (params: PaginationParams) =>
       apiClient.get<Paginated<Brand>>('/brands', { params: buildParams(params) }).then((r) => r.data),
@@ -801,7 +801,7 @@ export const api = {
     },
   },
 
-  // Banner module (version2_changes_backend.md §7) — admin CMS + representative assignments.
+  // Banner module (version2_changes_backend.md §7): admin CMS + representative assignments.
   banners: {
     list: () => apiClient.get<Banner[]>('/banners').then((r) => r.data),
     get: (id: string) => apiClient.get<Banner>(`/banners/${id}`).then((r) => r.data),
@@ -828,7 +828,7 @@ export const api = {
         .then((r) => r.data),
   },
 
-  // Commission engine + Settlements (version2_changes_backend.md §9-§12) — the commission-side
+  // Commission engine + Settlements (version2_changes_backend.md §9-§12): the commission-side
   // mirror of api.credits.
   commission: {
     dashboard: () => apiClient.get<CommissionDashboard>('/commission/dashboard').then((r) => r.data),
@@ -873,7 +873,7 @@ export const api = {
         .then((r) => r.data),
   },
 
-  // Customer Collection Management (version2_changes_backend.md §14) — admin review queue.
+  // Customer Collection Management (version2_changes_backend.md §14): admin review queue.
   collections: {
     list: (params: PaginationParams & { status?: CollectionStatus; representativeId?: string }) =>
       apiClient
@@ -890,7 +890,7 @@ export const api = {
         .then((r) => r.data),
   },
 
-  // Reporting (version2_changes_backend.md §17) — 100% read-only aggregation.
+  // Reporting (version2_changes_backend.md §17): 100% read-only aggregation.
   reports: {
     representativePerformance: (params: { dateFrom?: string; dateTo?: string }) =>
       apiClient

@@ -90,7 +90,7 @@ export default function PurchaseDetailPage() {
   const transportCharges = Number(purchase.transportCharges);
   const netValue = grossValue - returnedValue - transportCharges;
   const hasReturns = returnedValue > 0;
-  // "Fully Returned" must reflect actual returned value vs. gross — netValue
+  // "Fully Returned" must reflect actual returned value vs. gross; netValue
   // can go negative from transportCharges alone even with only a small
   // partial return, which would otherwise mislabel it as fully returned.
   const isFullyReturned = returnedValue >= grossValue && grossValue > 0;
@@ -101,7 +101,7 @@ export default function PurchaseDetailPage() {
   function confirmDelete() {
     deletePurchase.mutate(id, {
       onSuccess: () => {
-        toast.success('Purchase deleted — stock reversed');
+        toast.success('Purchase deleted; stock reversed');
         router.push('/admin/purchases');
       },
       onError: (error) => {
@@ -113,7 +113,7 @@ export default function PurchaseDetailPage() {
 
   function confirmReinstate() {
     reinstatePurchase.mutate(id, {
-      onSuccess: () => toast.success('Order reinstated — goods back in stock'),
+      onSuccess: () => toast.success('Order reinstated; goods back in stock'),
       onError: (error) => toast.error(getErrorMessage(error)),
     });
     setReinstateOpen(false);
@@ -133,7 +133,7 @@ export default function PurchaseDetailPage() {
     if (!deletingReturn) return;
     deletePurchaseReturn.mutate(deletingReturn.id, {
       onSuccess: () => {
-        toast.success('Return deleted — stock reversed');
+        toast.success('Return deleted; stock reversed');
         setDeletingReturn(null);
       },
       onError: (error) => toast.error(getErrorMessage(error)),
@@ -151,7 +151,7 @@ export default function PurchaseDetailPage() {
               <>
                 {' '}
                 &middot; Cancelled {formatDate(purchase.cancelledAt as string)}
-                {purchase.cancelReason ? ` — ${purchase.cancelReason}` : ''}
+                {purchase.cancelReason ? `: ${purchase.cancelReason}` : ''}
               </>
             )}
           </>
@@ -460,7 +460,7 @@ export default function PurchaseDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this purchase?</AlertDialogTitle>
             <AlertDialogDescription>
-              Only for an order entered by mistake — to call off a real order, use Cancel Order so its history is
+              Only for an order entered by mistake; to call off a real order, use Cancel Order so its history is
               kept. This reverses the stock it added; if that stock has already been sold, deletion will fail rather
               than go negative.
             </AlertDialogDescription>
@@ -483,7 +483,7 @@ export default function PurchaseDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this return?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently reverses return {deletingReturn?.returnNumber} — removes the{' '}
+              This permanently reverses return {deletingReturn?.returnNumber}, removing the{' '}
               {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''} restocked units and the supplier
               credit it applied. This cannot be undone.
             </AlertDialogDescription>
@@ -507,7 +507,7 @@ export default function PurchaseDetailPage() {
             <AlertDialogTitle>Reinstate order #{purchase.invoiceNumber}?</AlertDialogTitle>
             <AlertDialogDescription>
               The cancellation return is removed: its goods come back into stock and {purchase.supplier.name} is owed
-              for them again. Refunds already recorded stay as they are — edit or cancel them separately if needed.
+              for them again. Refunds already recorded stay as they are; edit or cancel them separately if needed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

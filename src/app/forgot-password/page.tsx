@@ -91,7 +91,7 @@ export default function ForgotPasswordPage() {
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="ADMIN">Admin Account</SelectItem>
-                    <SelectItem value="DEALER">Dealer Account</SelectItem>
+                    <SelectItem value="DEALER">Customer Account</SelectItem>
                   </SelectContent>
                 </Select>
               </FormItem>
@@ -103,7 +103,7 @@ export default function ForgotPasswordPage() {
             name="identifier"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{role === 'ADMIN' ? 'Admin Email' : 'Dealer Username'}</FormLabel>
+                <FormLabel>{role === 'ADMIN' ? 'Admin Email' : 'Customer Username'}</FormLabel>
                 <FormControl>
                   <div className="relative">
                     <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground">

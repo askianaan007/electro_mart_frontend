@@ -144,7 +144,7 @@ export default function BrandsPage() {
                         </button>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{brand.sortOrder}</TableCell>
-                      <TableCell>{brand.isFeatured ? <Badge variant="purple">Featured</Badge> : '—'}</TableCell>
+                      <TableCell>{brand.isFeatured ? <Badge variant="purple">Featured</Badge> : '-'}</TableCell>
                       <TableCell>
                         <AccountStatusBadge status={brand.status} />
                       </TableCell>
@@ -232,7 +232,7 @@ export default function BrandsPage() {
             <AlertDialogTitle>Delete this brand?</AlertDialogTitle>
             <AlertDialogDescription>
               &quot;{deletingBrand?.name}&quot; will be permanently removed. This only works if no products
-              reference it — otherwise deactivate it instead.
+              reference it; otherwise deactivate it instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -57,7 +57,7 @@ export function InvestorStatementDialog({
           <DialogTitle>Generate Statement</DialogTitle>
           <DialogDescription>
             {investor
-              ? `Choose the period to include for ${investor.name} — capital contributions and withdrawals in that range, plus their current equity position.`
+              ? `Choose the period to include for ${investor.name}: capital contributions and withdrawals in that range, plus their current equity position.`
               : 'Choose a period to generate a printable statement.'}
           </DialogDescription>
         </DialogHeader>

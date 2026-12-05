@@ -122,13 +122,13 @@ export async function downloadDealerDuesPdf(invoices: OutstandingInvoice[], minA
   text('Outstanding Payments', right, 20, 14, true, 'right');
   text(`Date: ${formatStatementDate(businessToday())}`, right, 27, 8.5, false, 'right');
   if (minAmount > 0) {
-    text(`Dealers owing ${formatCurrency(minAmount)} or more`, right, 32, 8.5, false, 'right');
+    text(`Customers owing ${formatCurrency(minAmount)} or more`, right, 32, 8.5, false, 'right');
   }
   text('Amounts in LKR', right, 37, 8.5, false, 'right');
   rule(44, 0.6);
 
   const summary = [
-    { label: 'Dealers', value: String(dealerCount) },
+    { label: 'Customers', value: String(dealerCount) },
     { label: 'Invoices', value: String(all.length) },
     { label: 'Total to collect', value: formatCurrency(totalDue(all)) },
   ];

@@ -28,7 +28,7 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>;
 
-/** Units of each line not yet returned, priced at the purchase's own cost — what cancelling sends back. */
+/** Units of each line not yet returned, priced at the purchase's own cost: what cancelling sends back. */
 export function remainingToReturn(purchase: Purchase, returns: PurchaseReturn[]) {
   const returned = new Map<string, number>();
   for (const r of returns) {
@@ -110,7 +110,7 @@ export function CancelPurchaseDialog({
         <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4 text-sm">
           {lines.length === 0 ? (
             <p className="text-muted-foreground">
-              Every unit has already been returned — the order is only marked cancelled.
+              Every unit has already been returned; the order is only marked cancelled.
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -141,7 +141,7 @@ export function CancelPurchaseDialog({
           {balanceAfter !== null && balanceAfter < 0 && (
             <p className="text-xs text-muted-foreground">
               Liquid Cash doesn&apos;t change now. Record the refund on this page when {supplierName} actually pays it
-              back — by cheque, it counts only once cleared.
+              back; by cheque, it counts only once cleared.
             </p>
           )}
         </div>

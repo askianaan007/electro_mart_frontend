@@ -35,7 +35,7 @@ export const MONTH_NAMES = [
 
 /** "2026-10-05" → "05 Oct 2026" without any time-zone shift. */
 export function formatDay(day: string | null | undefined): string {
-  if (!day) return '—';
+  if (!day) return '-';
   const [y, m, d] = day.split('-');
   return `${d} ${MONTHS[Number(m) - 1] ?? m} ${y}`;
 }

@@ -23,7 +23,7 @@ export default function DealerDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome, ${user?.businessName ?? 'Dealer'}`}
+        title={`Welcome, ${user?.businessName ?? 'Customer'}`}
         description="Here's your account summary, recent orders and invoices."
         actions={
           <>

@@ -42,7 +42,7 @@ function defaultValues(supplierId?: string, editingReturn?: PurchaseReturn | nul
 }
 
 /**
- * Records a purchase return that isn't tied to a specific purchase invoice —
+ * Records a purchase return that isn't tied to a specific purchase invoice,
  * e.g. a damaged unit found in stock. Reduces stock and the supplier's
  * outstanding credit balance directly, without needing to pick a bill.
  */
@@ -130,7 +130,7 @@ export function StandalonePurchaseReturnFormDialog({
         { supplierId: values.supplierId, reason: values.reason, returnDate: values.returnDate, items },
         {
           onSuccess: () => {
-            toast.success('Return recorded — stock and supplier balance updated');
+            toast.success('Return recorded; stock and supplier balance updated');
             onOpenChange(false);
           },
           onError: (error) => toast.error(getErrorMessage(error)),

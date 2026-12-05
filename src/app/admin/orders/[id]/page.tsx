@@ -172,7 +172,7 @@ export default function OrderDetailPage() {
     const hadInvoice = !!order!.invoice;
     deleteOrder.mutate(id, {
       onSuccess: () => {
-        toast.success(hadInvoice ? 'Order deleted — stock and invoice reversed' : 'Order deleted');
+        toast.success(hadInvoice ? 'Order deleted; stock and invoice reversed' : 'Order deleted');
         router.push('/admin/orders');
       },
       onError: (error) => {
@@ -187,7 +187,7 @@ export default function OrderDetailPage() {
     deleteSalesReturn.mutate(
       { id: deletingReturn.id, orderId: deletingReturn.orderId },
       {
-        onSuccess: () => toast.success('Return deleted — stock and dealer credit reversed'),
+        onSuccess: () => toast.success('Return deleted; stock and customer credit reversed'),
         onError: (error) => toast.error(getErrorMessage(error)),
       },
     );
@@ -349,8 +349,8 @@ export default function OrderDetailPage() {
       {order.status === 'PENDING_APPROVAL' && (
         <Card>
           <CardHeader className="pb-4">
-            <CardTitle>Dealer credit evaluation</CardTitle>
-            <CardDescription>How approving this order affects the dealer&apos;s credit position.</CardDescription>
+            <CardTitle>Customer credit evaluation</CardTitle>
+            <CardDescription>How approving this order affects the customer&apos;s credit position.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">
@@ -376,7 +376,7 @@ export default function OrderDetailPage() {
             {creditExceeded && (
               <div className="flex items-center gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm font-medium text-destructive">
                 <AlertTriangle className="size-4 shrink-0" />
-                <span>Credit alert: this order exceeds the dealer&apos;s allocated credit limit.</span>
+                <span>Credit alert: this order exceeds the customer&apos;s allocated credit limit.</span>
               </div>
             )}
           </CardContent>
@@ -414,7 +414,7 @@ export default function OrderDetailPage() {
                         Number(item.allocatedDiscount) > 0 ? 'text-destructive' : 'text-muted-foreground',
                       )}
                     >
-                      {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '—'}
+                      {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{formatCurrency(item.netUnitPrice)}</TableCell>
                     <TableCell className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">
@@ -446,7 +446,7 @@ export default function OrderDetailPage() {
                   <span>Unit {formatCurrency(item.unitPrice)}</span>
                   <span>&middot;</span>
                   <span className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}>
-                    Discount {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '—'}
+                    Discount {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
                   </span>
                   <span>&middot;</span>
                   <span>{item.product.currentStock} in stock</span>
@@ -511,7 +511,7 @@ export default function OrderDetailPage() {
             <EmptyState
               icon={Undo2}
               title="No returns recorded"
-              description="Goods returned by the dealer against this order will display here"
+              description="Goods returned by the customer against this order will display here"
             />
           ) : (
             <>
@@ -633,8 +633,8 @@ export default function OrderDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Mark this order as completed directly?</AlertDialogTitle>
             <AlertDialogDescription>
-              This skips remaining Packed/Delivered steps and completes the order right away — applying the same stock,
-              invoice, and dealer balance updates as standard workflow completion.
+              This skips remaining Packed/Delivered steps and completes the order right away, applying the same stock,
+              invoice, and customer balance updates as standard workflow completion.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -681,7 +681,7 @@ export default function OrderDetailPage() {
             <AlertDialogTitle>Delete this order?</AlertDialogTitle>
             <AlertDialogDescription>
               {order.invoice
-                ? `Reverses stock reservation, dealer balance, and deletes invoice (${order.invoice.invoiceNumber}). Blocked if payments exist.`
+                ? `Reverses stock reservation, customer balance, and deletes invoice (${order.invoice.invoiceNumber}). Blocked if payments exist.`
                 : 'This order has no invoice yet.'}{' '}
               This action cannot be undone.
             </AlertDialogDescription>
@@ -705,7 +705,7 @@ export default function OrderDetailPage() {
             <AlertDialogTitle>Delete this return?</AlertDialogTitle>
             <AlertDialogDescription>
               Permanently reverses return {deletingReturn?.returnNumber} (
-              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''}) — removing restocked stock and dealer
+              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''}), removing restocked stock and customer
               credit.
             </AlertDialogDescription>
           </AlertDialogHeader>

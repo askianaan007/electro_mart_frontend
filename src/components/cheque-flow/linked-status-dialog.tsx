@@ -25,7 +25,7 @@ import type { ChequeFlowEntry, ChequeFlowStatus } from '@/lib/api/types';
 
 type LinkedStatus = Exclude<ChequeFlowStatus, 'CANCELLED'>;
 
-/** What the change does to the books — the same thing the source page does. */
+/** What the change does to the books: the same thing the source page does. */
 function effect(entry: ChequeFlowEntry, status: LinkedStatus): string {
   const incoming = entry.direction === 'RECEIVABLE';
   if (status === 'CLEARED') {
@@ -45,7 +45,7 @@ function effect(entry: ChequeFlowEntry, status: LinkedStatus): string {
 
 /**
  * Changes the status of a cheque recorded in Payments, Credits or Refunds,
- * through the same endpoint and rules that page uses — balances, wallet and
+ * through the same endpoint and rules that page uses: balances, wallet and
  * Liquid Cash come out exactly as if it had been done there.
  */
 export function LinkedStatusDialog({
@@ -123,7 +123,7 @@ function LinkedStatusForm({
           {entry.kindLabel ?? `${SIDE_META[entry.direction].short} cheque`} · from {entry.sourceLabel}
         </DialogTitle>
         <DialogDescription>
-          {entry.partyName} — cheque {entry.chequeNumber ?? '(no number)'}
+          {entry.partyName}, cheque {entry.chequeNumber ?? '(no number)'}
           {entry.bankName ? `, ${entry.bankName}` : ''}, {formatCurrency(entry.amount)} dated{' '}
           {formatDay(entry.chequeDate)}.
         </DialogDescription>
@@ -141,7 +141,7 @@ function LinkedStatusForm({
             <p className="font-medium">This cheque would now overpay the invoice</p>
             <p className="text-xs text-muted-foreground">{excess.message}</p>
             <p className="text-xs text-muted-foreground">
-              Record it anyway and put the extra in the customer&apos;s wallet, to use on their next invoice — the same
+              Record it anyway and put the extra in the customer&apos;s wallet, to use on their next invoice; the same
               choice the Payments page offers.
             </p>
           </div>
@@ -159,7 +159,7 @@ function LinkedStatusForm({
           </ul>
         )}
         <p className="text-[11px] text-muted-foreground">
-          Same as doing it on the {entry.sourceLabel} page — it updates there too.
+          Same as doing it on the {entry.sourceLabel} page; it updates there too.
         </p>
       </div>
 

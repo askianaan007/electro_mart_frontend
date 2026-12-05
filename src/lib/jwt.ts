@@ -1,4 +1,4 @@
-// Decodes a JWT's payload without verifying its signature — only ever used
+// Decodes a JWT's payload without verifying its signature; only ever used
 // client-side to read our own just-issued access token's `exp` so we know
 // when to proactively refresh it. The server is the sole source of truth
 // for validity; this is purely a scheduling hint.

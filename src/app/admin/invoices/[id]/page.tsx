@@ -89,7 +89,7 @@ export default function InvoiceDetailPage() {
     deleteSalesReturn.mutate(
       { id: deletingReturn.id, orderId: deletingReturn.orderId },
       {
-        onSuccess: () => toast.success('Return deleted — stock and dealer credit reversed'),
+        onSuccess: () => toast.success('Return deleted; stock and customer credit reversed'),
         onError: (error) => toast.error(getErrorMessage(error)),
       },
     );
@@ -99,7 +99,7 @@ export default function InvoiceDetailPage() {
   function confirmRemoveCredit() {
     if (!removingCredit) return;
     removeCredit.mutate(removingCredit.id, {
-      onSuccess: () => toast.success('Wallet credit removed — back in the wallet'),
+      onSuccess: () => toast.success('Wallet credit removed; back in the wallet'),
       onError: (error) => toast.error(getErrorMessage(error)),
     });
     setRemovingCredit(null);
@@ -129,7 +129,7 @@ export default function InvoiceDetailPage() {
           title={invoice.invoiceNumber}
           description={
             <>
-              {invoice.dealer?.businessName ?? '—'} &middot; Issued {formatDate(invoice.createdAt)}
+              {invoice.dealer?.businessName ?? '-'} &middot; Issued {formatDate(invoice.createdAt)}
             </>
           }
           meta={<PaymentStatusBadge status={invoice.paymentStatus} />}
@@ -191,7 +191,7 @@ export default function InvoiceDetailPage() {
             <div className="border-t border-border pt-2">
               {money.excess > 0 ? (
                 <SummaryRow
-                  label="Extra paid → dealer's wallet"
+                  label="Extra paid → customer's wallet"
                   value={formatCurrency(money.excess)}
                   className="font-semibold text-primary"
                 />
@@ -229,7 +229,7 @@ export default function InvoiceDetailPage() {
                         {formatCurrency(payment.amount)}
                       </TableCell>
                       <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
-                      <TableCell className="text-muted-foreground">{payment.reference ?? '—'}</TableCell>
+                      <TableCell className="text-muted-foreground">{payment.reference ?? '-'}</TableCell>
                       <TableCell />
                     </TableRow>
                   ))}
@@ -240,7 +240,7 @@ export default function InvoiceDetailPage() {
                         {formatCurrency(use.amount)}
                       </TableCell>
                       <TableCell>WALLET CREDIT</TableCell>
-                      <TableCell className="text-muted-foreground">{use.note ?? '—'}</TableCell>
+                      <TableCell className="text-muted-foreground">{use.note ?? '-'}</TableCell>
                       <TableCell>
                         <Button
                           size="sm"
@@ -263,7 +263,7 @@ export default function InvoiceDetailPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-medium">{formatDate(payment.paymentDate)}</div>
                     <div className="mt-0.5 break-words text-xs text-muted-foreground">
-                      {payment.mode.replace('_', ' ')} &middot; {payment.reference ?? '—'}
+                      {payment.mode.replace('_', ' ')} &middot; {payment.reference ?? '-'}
                     </div>
                   </div>
                   <span className="shrink-0 font-semibold tabular-nums text-success">
@@ -321,7 +321,7 @@ export default function InvoiceDetailPage() {
             <EmptyState
               icon={Undo2}
               title="No returns yet"
-              description="Goods the dealer sends back will appear here"
+              description="Goods the customer sends back will appear here"
             />
           ) : (
             <>
@@ -421,7 +421,7 @@ export default function InvoiceDetailPage() {
         onOpenChange={setWalletOpen}
         invoiceId={invoice.id}
         invoiceNumber={invoice.invoiceNumber}
-        dealerName={invoice.dealer?.businessName ?? 'Dealer'}
+        dealerName={invoice.dealer?.businessName ?? 'Customer'}
         due={money.due}
         available={wallet?.available ?? 0}
         pending={wallet?.pending ?? 0}
@@ -432,7 +432,7 @@ export default function InvoiceDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this wallet credit?</AlertDialogTitle>
             <AlertDialogDescription>
-              {removingCredit ? formatCurrency(removingCredit.amount) : ''} goes back to the dealer&apos;s wallet and
+              {removingCredit ? formatCurrency(removingCredit.amount) : ''} goes back to the customer&apos;s wallet and
               becomes due on this invoice again.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -461,8 +461,8 @@ export default function InvoiceDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this return?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently reverses return {deletingReturn?.returnNumber} — removes the{' '}
-              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''} restocked units and the dealer credit
+              This permanently reverses return {deletingReturn?.returnNumber}, removing the{' '}
+              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''} restocked units and the customer credit
               it created. Only available within 1 day of recording it.
             </AlertDialogDescription>
           </AlertDialogHeader>

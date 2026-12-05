@@ -20,7 +20,7 @@ export function useProducts(params: ProductParams) {
   });
 }
 
-/** Every product matching the filters, across all pages — for pickers. */
+/** Every product matching the filters, across all pages: for pickers. */
 export function useAllProducts(params: Omit<ProductParams, 'page' | 'limit'>) {
   return useQuery({
     queryKey: [...productKeys.lists(), 'all', params] as const,

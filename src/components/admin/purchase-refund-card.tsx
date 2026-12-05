@@ -22,7 +22,7 @@ function isCounted(refund: Refund) {
 }
 
 /**
- * Where the money stands on an order the supplier was paid toward — chiefly
+ * Where the money stands on an order the supplier was paid toward: chiefly
  * a cancelled one with an advance. Payments are per supplier, not per order,
  * so the balance shown is the supplier's: when it's negative they owe us,
  * and that's the refund still to come. A refund counts in Liquid Cash only
@@ -99,7 +99,7 @@ export function PurchaseRefundCard({ purchase }: { purchase: Purchase }) {
           <div className="flex items-center gap-3 rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
             <HandCoins className="size-4 shrink-0" />
             {owedToUs > 0
-              ? `Nothing received yet. When ${supplierName} pays back, record it here — a cheque stays out of Liquid Cash until it clears.`
+              ? `Nothing received yet. When ${supplierName} pays back, record it here; a cheque stays out of Liquid Cash until it clears.`
               : 'No refunds recorded for this order.'}
           </div>
         ) : (

@@ -147,7 +147,7 @@ export function DealerFormDialog({
 
       updateDealer.mutate(payload, {
         onSuccess: () => {
-          toast.success('Dealer account updated successfully');
+          toast.success('Customer account updated successfully');
           onOpenChange(false);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -157,7 +157,7 @@ export function DealerFormDialog({
 
       createDealer.mutate(payload, {
         onSuccess: (result) => {
-          toast.success('Dealer account registered successfully');
+          toast.success('Customer account registered successfully');
           onOpenChange(false);
           if (result.temporaryPassword) {
             onCreated?.({ username: values.username, temporaryPassword: result.temporaryPassword });
@@ -171,7 +171,7 @@ export function DealerFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title={isEdit ? 'Edit dealer profile' : 'Register new dealer'}
+        title={isEdit ? 'Edit customer profile' : 'Register new customer'}
         className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl"
       >
         <DialogHeader className="shrink-0">
@@ -180,13 +180,13 @@ export function DealerFormDialog({
               {isEdit ? <Pencil className="size-4" /> : <UserPlus className="size-4" />}
             </div>
             <DialogTitle>
-              {isEdit ? 'Edit Dealer Profile' : 'Register New Dealer Account'}
+              {isEdit ? 'Edit Customer Profile' : 'Register New Customer Account'}
             </DialogTitle>
           </div>
           <DialogDescription>
             {isEdit
               ? 'Update business details, contact information, and allocated credit terms'
-              : 'Add an authorized dealer to the platform with custom credit limits and login credentials'}
+              : 'Add an authorized customer to the platform with custom credit limits and login credentials'}
           </DialogDescription>
         </DialogHeader>
 
@@ -271,7 +271,7 @@ export function DealerFormDialog({
                           <Mail className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                           <Input
                             type="email"
-                            placeholder="dealer@company.com"
+                            placeholder="customer@company.com"
                             className="pl-9"
                             {...field}
                           />
@@ -440,7 +440,7 @@ export function DealerFormDialog({
                         </FormLabel>
                         <FormDescription className="text-xs">
                           {isEdit
-                            ? 'Enable to manually override the dealer password'
+                            ? 'Enable to manually override the customer password'
                             : 'Leave off to auto-generate a secure temporary password'}
                         </FormDescription>
                       </div>
@@ -485,7 +485,7 @@ export function DealerFormDialog({
             Cancel
           </Button>
           <Button type="submit" form="dealer-form" disabled={pending} loading={pending}>
-            {isEdit ? 'Save Changes' : 'Register Dealer'}
+            {isEdit ? 'Save Changes' : 'Register Customer'}
           </Button>
         </DialogFooter>
       </DialogContent>

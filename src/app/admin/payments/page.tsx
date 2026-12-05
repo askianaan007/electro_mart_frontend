@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   ArchiveRestore,
   History,
@@ -248,7 +249,7 @@ function OutstandingInvoicesTab({ onViewPayments }: { onViewPayments: (invoice: 
               <TableHeader>
                 <TableRow>
                   <TableHead>Invoice #</TableHead>
-                  <TableHead>Dealer</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="hidden sm:table-cell">Due Date</TableHead>
                   <TableHead>Status</TableHead>
@@ -263,12 +264,12 @@ function OutstandingInvoicesTab({ onViewPayments }: { onViewPayments: (invoice: 
                         {invoice.invoiceNumber}
                       </Link>
                     </TableCell>
-                    <TableCell>{invoice.dealer?.businessName ?? '—'}</TableCell>
+                    <TableCell>{invoice.dealer?.businessName ?? '-'}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
                       {formatCurrency(invoice.grandTotal)}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
+                      {invoice.dueDate ? formatDate(invoice.dueDate) : '-'}
                     </TableCell>
                     <TableCell>
                       <PaymentStatusBadge status={invoice.paymentStatus} />
@@ -293,12 +294,12 @@ function OutstandingInvoicesTab({ onViewPayments }: { onViewPayments: (invoice: 
                     >
                       {invoice.invoiceNumber}
                     </Link>
-                    <div className="mt-0.5 break-words text-sm">{invoice.dealer?.businessName ?? '—'}</div>
+                    <div className="mt-0.5 break-words text-sm">{invoice.dealer?.businessName ?? '-'}</div>
                   </div>
                   <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(invoice.grandTotal)}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>Due {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}</span>
+                  <span>Due {invoice.dueDate ? formatDate(invoice.dueDate) : '-'}</span>
                   <PaymentStatusBadge status={invoice.paymentStatus} />
                 </div>
                 <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-border pt-3">
@@ -411,9 +412,9 @@ function PaymentHistoryTab({
         onSuccess: (updated) => {
           const message =
             status === 'CLEARED'
-              ? 'Cheque marked cleared — now counted in Liquid Cash'
+              ? 'Cheque marked cleared; now counted in Liquid Cash'
               : status === 'RETURNED'
-                ? 'Cheque marked returned — dealer balance restored'
+                ? 'Cheque marked returned; customer balance restored'
                 : 'Cheque set back to pending';
           toast.success(message, undoAction(paymentId, updated?.lastChange?.id, 'Cheque status change undone'));
         },
@@ -433,7 +434,7 @@ function PaymentHistoryTab({
     const id = deletePayment.id;
     deletePaymentMutation.mutate(id, {
       onSuccess: (result) =>
-        toast.success('Payment deleted — dealer balance restored', undoAction(id, result?.revisionId, 'Payment restored')),
+        toast.success('Payment deleted; customer balance restored', undoAction(id, result?.revisionId, 'Payment restored')),
       onError: (error) => toast.error(getErrorMessage(error)),
     });
     setDeletePayment(null);
@@ -444,17 +445,17 @@ function PaymentHistoryTab({
     return (
       <div className="text-xs text-muted-foreground">
         <p className="font-medium text-foreground">
-          {payment.bankName ?? '—'} {payment.chequeNumber ? `#${payment.chequeNumber}` : ''}
+          {payment.bankName ?? '-'} {payment.chequeNumber ? `#${payment.chequeNumber}` : ''}
         </p>
         <p>
-          Cheque {payment.chequeDate ? formatDate(payment.chequeDate) : '—'} &middot; Collected{' '}
-          {payment.collectedDate ? formatDate(payment.collectedDate) : '—'}
+          Cheque {payment.chequeDate ? formatDate(payment.chequeDate) : '-'} &middot; Collected{' '}
+          {payment.collectedDate ? formatDate(payment.collectedDate) : '-'}
         </p>
       </div>
     );
   }
 
-  // Only disable the row actually being mutated — other rows stay
+  // Only disable the row actually being mutated; other rows stay
   // interactive while one payment's change is in flight.
   function rowBusy(payment: Payment) {
     return (
@@ -465,7 +466,7 @@ function PaymentHistoryTab({
 
   /** The cheque badge doubles as the control for changing its status. */
   function chequeStatusControl(payment: Payment) {
-    if (!payment.chequeStatus) return <span className="text-muted-foreground">—</span>;
+    if (!payment.chequeStatus) return <span className="text-muted-foreground">-</span>;
     return (
       <StatusMenuBadge
         label="Change cheque status"
@@ -656,7 +657,7 @@ function PaymentHistoryTab({
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
-                  <TableHead>Dealer</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>Invoice</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Mode</TableHead>
@@ -670,7 +671,7 @@ function PaymentHistoryTab({
                   <TableRow key={payment.id}>
                     <TableCell className="whitespace-normal break-words">{formatDate(payment.paymentDate)}</TableCell>
                     <TableCell className="whitespace-normal break-words">
-                      {payment.dealer?.businessName ?? '—'}
+                      {payment.dealer?.businessName ?? '-'}
                     </TableCell>
                     <TableCell>
                       {payment.invoice ? (
@@ -678,7 +679,7 @@ function PaymentHistoryTab({
                           {payment.invoice.invoiceNumber}
                         </Link>
                       ) : (
-                        '—'
+                        '-'
                       )}
                     </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
@@ -686,7 +687,7 @@ function PaymentHistoryTab({
                     </TableCell>
                     <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
                     <TableCell>{chequeStatusControl(payment)}</TableCell>
-                    <TableCell className="whitespace-normal">{chequeDetails(payment) ?? '—'}</TableCell>
+                    <TableCell className="whitespace-normal">{chequeDetails(payment) ?? '-'}</TableCell>
                     <TableCell className="text-right">{rowActions(payment)}</TableCell>
                   </TableRow>
                 ))}
@@ -698,7 +699,7 @@ function PaymentHistoryTab({
             {data.data.map((payment) => (
               <div key={payment.id} className="rounded-lg border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="break-words font-medium">{payment.dealer?.businessName ?? '—'}</span>
+                  <span className="break-words font-medium">{payment.dealer?.businessName ?? '-'}</span>
                   <span className="shrink-0 break-words font-semibold tabular-nums">
                     {formatCurrency(payment.amount)}
                   </span>
@@ -737,7 +738,7 @@ function PaymentHistoryTab({
             <AlertDialogTitle>Cheque pays more than is due</AlertDialogTitle>
             <AlertDialogDescription>
               The invoice was paid another way after this cheque was returned, so it&apos;s now more than the balance.
-              If the bank really cleared it, the extra goes to the dealer&apos;s wallet for their next purchase.
+              If the bank really cleared it, the extra goes to the customer&apos;s wallet for their next purchase.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -760,8 +761,8 @@ function PaymentHistoryTab({
             <AlertDialogTitle>Delete this payment?</AlertDialogTitle>
             <AlertDialogDescription>
               This removes the {deletePayment?.mode.replace('_', ' ').toLowerCase()} payment of{' '}
-              {deletePayment ? formatCurrency(deletePayment.amount) : ''} and restores the dealer&apos;s outstanding
-              balance and the invoice status. Nothing is lost — you can restore it any time from the Deleted tab.
+              {deletePayment ? formatCurrency(deletePayment.amount) : ''} and restores the customer&apos;s outstanding
+              balance and the invoice status. Nothing is lost; you can restore it any time from the Deleted tab.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -796,7 +797,7 @@ function DeletedPaymentsTab() {
     undoPayment.mutate(
       { id: paymentId },
       {
-        onSuccess: () => toast.success('Payment restored — dealer balance and invoice status updated'),
+        onSuccess: () => toast.success('Payment restored; customer balance and invoice status updated'),
         onError: (error) => toast.error(undoErrorMessage(error)),
       },
     );
@@ -806,7 +807,7 @@ function DeletedPaymentsTab() {
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <SectionHeader
         title="Deleted payments"
-        description="Kept here so they can be restored exactly as they were — dealer balance and invoice status are re-applied."
+        description="Kept here so they can be restored exactly as they were; customer balance and invoice status are re-applied."
         isFetching={isFetching && !isLoading}
         className="pb-4"
       />
@@ -825,7 +826,7 @@ function DeletedPaymentsTab() {
                 <TableRow>
                   <TableHead>Deleted</TableHead>
                   <TableHead>Payment Date</TableHead>
-                  <TableHead>Dealer</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>Invoice</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Mode</TableHead>
@@ -839,15 +840,15 @@ function DeletedPaymentsTab() {
                     <TableCell>{formatDate(payment.deletedAt)}</TableCell>
                     <TableCell>{formatDate(payment.paymentDate)}</TableCell>
                     <TableCell className="whitespace-normal break-words">
-                      {payment.dealer?.businessName ?? '—'}
+                      {payment.dealer?.businessName ?? '-'}
                     </TableCell>
-                    <TableCell>{payment.invoice?.invoiceNumber ?? '—'}</TableCell>
+                    <TableCell>{payment.invoice?.invoiceNumber ?? '-'}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
                       {formatCurrency(payment.amount)}
                     </TableCell>
                     <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
                     <TableCell>
-                      {payment.chequeStatus ? <ChequeStatusBadge status={payment.chequeStatus} /> : '—'}
+                      {payment.chequeStatus ? <ChequeStatusBadge status={payment.chequeStatus} /> : '-'}
                     </TableCell>
                     <TableCell>
                       <Button
@@ -870,7 +871,7 @@ function DeletedPaymentsTab() {
             {data.data.map((payment) => (
               <div key={payment.id} className="rounded-lg border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="break-words font-medium">{payment.dealer?.businessName ?? '—'}</span>
+                  <span className="break-words font-medium">{payment.dealer?.businessName ?? '-'}</span>
                   <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(payment.amount)}</span>
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">
@@ -904,7 +905,18 @@ function DeletedPaymentsTab() {
 }
 
 export default function PaymentsPage() {
-  const [tab, setTab] = useState('outstanding');
+  return (
+    <Suspense fallback={null}>
+      <PaymentsPageContent />
+    </Suspense>
+  );
+}
+
+/** Reads `?tab=` so links from elsewhere (e.g. Liquid Cash) can open straight to the right tab. */
+function PaymentsPageContent() {
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState(initialTab === 'history' || initialTab === 'deleted' ? initialTab : 'outstanding');
   const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilter | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const resetCounter = useResetSalesReturnCounter();
@@ -913,7 +925,7 @@ export default function PaymentsPage() {
     resetCounter.mutate(undefined, {
       onSuccess: (result) => {
         toast.success(
-          `Sales return counter reset — next return will be #${String(result.nextSerial).padStart(5, '0')}`,
+          `Sales return counter reset; next return will be #${String(result.nextSerial).padStart(5, '0')}`,
         );
         setResetOpen(false);
       },
@@ -928,7 +940,7 @@ export default function PaymentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Payments & Collections"
-        description="Track dues and record payments against invoices — edit, delete or undo them under Payment History."
+        description="Track dues and record payments against invoices; edit, delete or undo them under Payment History."
         actions={
           <Button variant="outline" onClick={() => setResetOpen(true)}>
             <RotateCcw />
@@ -964,8 +976,8 @@ export default function PaymentsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Reset the sales-return-number counter?</AlertDialogTitle>
             <AlertDialogDescription>
-              Realigns the next return number with what&apos;s actually in the table — one past the highest return
-              number still on record, or #00001 if there are no returns left (e.g. after clearing a dealer&apos;s data).
+              Realigns the next return number with what&apos;s actually in the table: one past the highest return
+              number still on record, or #00001 if there are no returns left (e.g. after clearing a customer&apos;s data).
               Existing return numbers are never changed.
             </AlertDialogDescription>
           </AlertDialogHeader>

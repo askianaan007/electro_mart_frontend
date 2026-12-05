@@ -228,11 +228,11 @@ export default function ProductsPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total Catalog SKUs" value={isLoading ? '—' : totalProducts} icon={Layers} tone="info" />
-        <StatCard label="Active Listings" value={isLoading ? '—' : activeProducts} icon={CheckCircle2} tone="success" />
+        <StatCard label="Total Catalog SKUs" value={isLoading ? '-' : totalProducts} icon={Layers} tone="info" />
+        <StatCard label="Active Listings" value={isLoading ? '-' : activeProducts} icon={CheckCircle2} tone="success" />
         <StatCard
           label="Out of Stock Alert"
-          value={isLoading ? '—' : outOfStockCount}
+          value={isLoading ? '-' : outOfStockCount}
           icon={AlertTriangle}
           tone="destructive"
         />
@@ -385,7 +385,7 @@ export default function ProductsPage() {
                         />
                       </TableCell>
                       <TableCell className="hidden text-muted-foreground md:table-cell">
-                        {product.category ?? '—'}
+                        {product.category ?? '-'}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {formatCurrency(product.wholesalePrice)}
@@ -511,7 +511,7 @@ export default function ProductsPage() {
             <AlertDialogTitle>Delete this product?</AlertDialogTitle>
             <AlertDialogDescription>
               &quot;{deletingProduct?.name}&quot; will be permanently removed. This only works if it has no order or
-              purchase history — otherwise deactivate it instead.
+              purchase history; otherwise deactivate it instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

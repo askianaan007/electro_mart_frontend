@@ -14,7 +14,7 @@ export function TimelineCard({ days, periodLabel }: { days: ChequeFlowTimelineDa
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <header className="border-b px-4 py-3">
-        <h3 className="text-sm font-semibold">Payment timing — {periodLabel}</h3>
+        <h3 className="text-sm font-semibold">Payment timing · {periodLabel}</h3>
         <p className="text-xs text-muted-foreground">
           Pending cheques by date, with the running net from the start of the month.
         </p>
@@ -22,7 +22,7 @@ export function TimelineCard({ days, periodLabel }: { days: ChequeFlowTimelineDa
           <p className="mt-2 flex items-start gap-1.5 rounded-md bg-destructive/[0.07] px-2.5 py-1.5 text-xs font-medium text-destructive">
             <TriangleAlert className="mt-px size-3.5 shrink-0" />
             Supplier payments fall before enough customer receipts on {shortfalls.length} day
-            {shortfalls.length === 1 ? '' : 's'} — first on {formatDay(shortfalls[0].date)}.
+            {shortfalls.length === 1 ? '' : 's'}; first on {formatDay(shortfalls[0].date)}.
           </p>
         )}
       </header>
@@ -51,10 +51,10 @@ export function TimelineCard({ days, periodLabel }: { days: ChequeFlowTimelineDa
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-success">
-                      {d.receipts ? formatCurrency(d.receipts) : '—'}
+                      {d.receipts ? formatCurrency(d.receipts) : '-'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-warning-foreground dark:text-warning">
-                      {d.payments ? formatCurrency(d.payments) : '—'}
+                      {d.payments ? formatCurrency(d.payments) : '-'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{signed(d.net)}</TableCell>
                     <TableCell
@@ -82,9 +82,9 @@ export function TimelineCard({ days, periodLabel }: { days: ChequeFlowTimelineDa
                   </span>
                 </div>
                 <div className="mt-0.5 flex justify-between gap-2 text-xs tabular-nums text-muted-foreground">
-                  <span className="text-success">In {d.receipts ? formatCurrency(d.receipts) : '—'}</span>
+                  <span className="text-success">In {d.receipts ? formatCurrency(d.receipts) : '-'}</span>
                   <span className="text-warning-foreground dark:text-warning">
-                    Out {d.payments ? formatCurrency(d.payments) : '—'}
+                    Out {d.payments ? formatCurrency(d.payments) : '-'}
                   </span>
                 </div>
                 {d.shortfall && (

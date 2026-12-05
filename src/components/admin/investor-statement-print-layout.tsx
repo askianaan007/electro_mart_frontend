@@ -18,7 +18,7 @@ export interface StatementWithdrawalLine {
   amount: number;
 }
 
-/** All-time (not period-scoped) — the investor's current position, exactly what /admin/equity shows today. */
+/** All-time (not period-scoped): the investor's current position, exactly what /admin/equity shows today. */
 export interface CurrentEquityPosition {
   profitSharePercentage: number;
   totalInvestment: number;
@@ -191,7 +191,7 @@ export function InvestorStatementPrintLayout({
 
       <SectionTitle>Current Equity Position</SectionTitle>
       <p className="mt-[1mm] text-[9pt] italic text-gray-600">
-        All-time figures as of {generatedDate} — not limited to the statement period above.
+        All-time figures as of {generatedDate}, not limited to the statement period above.
       </p>
       {currentPosition ? (
         <table className="mt-[3mm] w-full border-collapse text-[9.5pt]">

@@ -24,7 +24,7 @@ import { downloadCsv } from '@/lib/csv';
 import { PrintButton } from '@/components/print-button';
 
 // Pure string / UTC arithmetic: local-Date + toISOString shifts the day in
-// Sri Lanka (UTC+05:30) — the month end came out a day early and, just after
+// Sri Lanka (UTC+05:30); the month end came out a day early and, just after
 // midnight, "this month" could still be last month.
 function currentMonth() {
   return businessToday().slice(0, 7);
@@ -187,7 +187,7 @@ export default function InvestorStatementPage() {
 
     downloadCsv(
       `investor-statement-${investor.name.replace(/\s+/g, '-').toLowerCase()}-${fromMonth}-to-${toMonth}.csv`,
-      ['Electro Mart Tradings — Investor Statement'],
+      ['Electro Mart Tradings · Investor Statement'],
       rows,
     );
   }
@@ -205,7 +205,7 @@ export default function InvestorStatementPage() {
     <div className="space-y-6">
       <PageHeader
         className="print:hidden"
-        title={investor ? `${investor.name} — Statement` : 'Investor Statement'}
+        title={investor ? `${investor.name} · Statement` : 'Investor Statement'}
         description={`Capital contributions, withdrawals and current equity position for ${periodLabel}.`}
         backHref="/admin/investments"
         backLabel="Back to Investments"

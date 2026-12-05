@@ -99,7 +99,7 @@ export function RecordPaymentDialog({
   } | null>(null);
 
   // Net of returns, less what's paid (bounced cheques excluded) and any
-  // wallet credit used — editing a payment frees up its own amount.
+  // wallet credit used; editing a payment frees up its own amount.
   const money = effectiveInvoice ? invoiceMoney(effectiveInvoice) : null;
   const ownAmount = payment && paymentCounts(payment) ? Number(payment.amount) : 0;
   const remaining = money ? money.net - money.paid - money.credit + ownAmount : 0;
@@ -140,7 +140,7 @@ export function RecordPaymentDialog({
         ? `Only ${formatCurrency(Math.max(remaining, 0))} is due on this invoice`
         : null
     : null;
-  const dealerName = effectiveInvoice?.dealer?.businessName ?? payment?.dealer?.businessName ?? 'the dealer';
+  const dealerName = effectiveInvoice?.dealer?.businessName ?? payment?.dealer?.businessName ?? 'the customer';
 
   function submitCreate(body: Parameters<typeof createPayment.mutate>[0]) {
     createPayment.mutate(body, {
@@ -267,7 +267,7 @@ export function RecordPaymentDialog({
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         The invoice is marked paid and the extra is kept for their next purchase
-                        {mode === 'CHEQUE' ? ' — usable once this cheque clears' : ''}. You can pay it back from
+                        {mode === 'CHEQUE' ? ', usable once this cheque clears' : ''}. You can pay it back from
                         Refunds.
                       </p>
                     </div>
@@ -388,7 +388,7 @@ export function RecordPaymentDialog({
                   />
                 </div>
                 <FormDescription>
-                  The dealer&apos;s balance drops immediately; the amount only counts toward Liquid Cash once this
+                  The customer&apos;s balance drops immediately; the amount only counts toward Liquid Cash once this
                   cheque is marked cleared, and reverses if it&apos;s returned.
                 </FormDescription>
               </div>

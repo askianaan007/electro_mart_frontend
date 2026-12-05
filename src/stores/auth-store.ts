@@ -40,10 +40,10 @@ export const useAuthStore = create<AuthState>()(
 );
 
 /**
- * "Remember me" — call before setSession on login. Checked (the default)
+ * "Remember me": call before setSession on login. Checked (the default)
  * keeps the existing behavior: the session survives closing the browser.
  * Unchecked switches to sessionStorage instead, so it only survives page
- * reloads and clears once the tab/browser closes — same token lifetime
+ * reloads and clears once the tab/browser closes; same token lifetime
  * either way, just where it's allowed to outlive the tab.
  */
 export function setRememberMe(remember: boolean) {

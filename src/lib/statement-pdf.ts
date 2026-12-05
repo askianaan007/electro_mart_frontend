@@ -1,7 +1,7 @@
 import { formatCurrency } from '@/lib/utils';
 
 const PAGE_MARGIN = 14;
-// public/invoice-header_landscape.png is 2000x160px — kept in sync with the letterhead asset.
+// public/invoice-header_landscape.png is 2000x160px, kept in sync with the letterhead asset.
 const HEADER_IMAGE_RATIO = 2000 / 160;
 
 export const GOLD: [number, number, number] = [244, 196, 48];
@@ -14,12 +14,6 @@ export const AMBER: [number, number, number] = [217, 119, 6];
 export const BLUE: [number, number, number] = [37, 99, 235];
 
 export type ChequeLikeStatus = 'PENDING' | 'CLEARED' | 'RETURNED';
-
-const STATUS_COLOR: Record<ChequeLikeStatus, [number, number, number]> = {
-  CLEARED: GREEN,
-  PENDING: AMBER,
-  RETURNED: RED,
-};
 
 export function formatStatementDate(value: string) {
   return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -36,7 +30,7 @@ export async function loadImageDataUrl(url: string): Promise<string> {
   });
 }
 
-/** A single row on the ledger table — already display-ready strings/labels, domain-agnostic. */
+/** A single row on the ledger table: already display-ready strings/labels, domain-agnostic. */
 export interface LedgerStatementRow {
   date: string;
   typeLabel: string;
@@ -51,7 +45,6 @@ export interface LedgerStatementRow {
 export interface LedgerStatementSummaryItem {
   label: string;
   value: number;
-  color: [number, number, number];
 }
 
 export interface LedgerStatementOptions {
@@ -71,14 +64,14 @@ export interface LedgerStatementOptions {
 
 /**
  * Renders any of the "official statement" ledgers (Liquid Cash, Credit
- * Balance, …) as a branded, multi-page PDF — the company letterhead
+ * Balance, …) as a branded, multi-page PDF. The company letterhead
  * (public/invoice-header_landscape.png) and title repeat on every page via
  * autoTable's didDrawPage hook, a snapshot summary strip sits under the
  * letterhead on page 1 only, and a closing-balance bar + signature blocks
  * are appended after the table (spilling onto a fresh lettered page if the
  * table ends too close to the bottom). Domain-specific callers (see
  * liquid-cash-pdf.ts, credit-balance-pdf.ts) just map their rows/summary
- * into this shape — all the layout math lives here, once.
+ * into this shape; all the layout math lives here, once.
  */
 export async function downloadLedgerStatementPdf(options: LedgerStatementOptions) {
   const [{ default: jsPDF }, { default: autoTable }, headerImage] = await Promise.all([
@@ -93,7 +86,7 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
   const contentWidth = pageWidth - PAGE_MARGIN * 2;
 
   // Letterhead spans the full content width, edge to edge like a real letterhead
-  // banner — height follows from the asset's own aspect ratio so it never
+  // banner; height follows from the asset's own aspect ratio so it never
   // looks stretched or squashed.
   const headerTop = 8;
   const headerImgWidth = contentWidth;
@@ -106,11 +99,19 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
 
   const periodLabel =
     options.dateFrom || options.dateTo
-      ? `${options.dateFrom ? formatStatementDate(options.dateFrom) : 'Inception'} — ${options.dateTo ? formatStatementDate(options.dateTo) : 'Present'}`
+      ? `${options.dateFrom ? formatStatementDate(options.dateFrom) : 'Inception'} to ${options.dateTo ? formatStatementDate(options.dateTo) : 'Present'}`
       : 'All-Time';
   const generatedOn = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-  function drawLetterhead() {
+  // The full letterhead (logo, title, meta lines) only makes sense once; repeating it on
+  // every page - like the reference bank statement - would waste space, so later pages
+  // just get the thin brand stripe and go straight into the (repeating) table header.
+  function drawPageFurniture(pageNumber: number) {
+    doc.setFillColor(...GOLD);
+    doc.rect(0, 0, pageWidth, 2.2, 'F');
+
+    if (pageNumber !== 1) return;
+
     doc.addImage(headerImage, 'PNG', PAGE_MARGIN, headerTop, headerImgWidth, headerImgHeight);
 
     doc.setDrawColor(...SLATE_300);
@@ -150,7 +151,7 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9.5);
-      doc.setTextColor(...item.color);
+      doc.setTextColor(...SLATE_900);
       const sign = item.value < 0 ? '-' : '';
       doc.text(`${sign}${formatCurrency(Math.abs(item.value))}`, x + 3, y + 12.5);
     });
@@ -158,18 +159,21 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
 
   const SUMMARY_HEIGHT = 16;
   const TABLE_START_Y = SUMMARY_TOP + SUMMARY_HEIGHT + 6;
+  // Room reserved at the top of page 2+: just clears the thin brand stripe, since those
+  // pages don't repeat the full letterhead.
+  const CONTINUATION_TOP = 8;
 
   autoTable(doc, {
     startY: TABLE_START_Y,
-    margin: { top: SUMMARY_TOP, left: PAGE_MARGIN, right: PAGE_MARGIN, bottom: 20 },
+    margin: { top: CONTINUATION_TOP, left: PAGE_MARGIN, right: PAGE_MARGIN, bottom: 20 },
     theme: 'grid',
     head: [['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Amount', 'Balance After']],
     body: options.rows.map((row) => [
       formatStatementDate(row.date),
       row.typeLabel,
-      row.status ?? '—',
+      row.status ?? '-',
       row.description,
-      row.mode ? row.mode.replace('_', ' ') : '—',
+      row.mode ? row.mode.replace('_', ' ') : '-',
       formatCurrency(row.balanceBefore),
       `${Number(row.faceAmount) >= 0 ? '+' : ''}${formatCurrency(row.faceAmount)}`,
       formatCurrency(row.balanceAfter),
@@ -187,7 +191,6 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
       const row = options.rows[data.row.index];
       if (!row) return;
       if (data.column.index === 2 && row.status) {
-        data.cell.styles.textColor = STATUS_COLOR[row.status];
         data.cell.styles.fontStyle = 'bold';
       }
       if (data.column.index === 6) {
@@ -196,27 +199,28 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
       }
     },
     didDrawPage: (data) => {
-      drawLetterhead();
+      drawPageFurniture(data.pageNumber);
       if (data.pageNumber === 1) drawSummaryStrip(SUMMARY_TOP);
     },
   });
 
-  // Closing balance + signature blocks, appended after the table — on a fresh
-  // lettered page if the table ran out too close to the bottom to fit them.
+  // Closing balance + signature blocks, appended after the table, on a fresh
+  // page (stripe only, no repeated letterhead) if the table ran out too close
+  // to the bottom to fit them.
   const CLOSING_BLOCK_HEIGHT = 46;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let y = (doc as any).lastAutoTable.finalY + 8;
   if (y + CLOSING_BLOCK_HEIGHT > pageHeight - PAGE_MARGIN) {
     doc.addPage();
-    drawLetterhead();
-    y = SUMMARY_TOP;
+    drawPageFurniture(doc.getNumberOfPages());
+    y = CONTINUATION_TOP + 6;
   }
 
-  doc.setFillColor(...GOLD);
+  doc.setFillColor(...SLATE_900);
   doc.rect(PAGE_MARGIN, y, contentWidth, 10, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(...SLATE_900);
+  doc.setTextColor(255, 255, 255);
   doc.text(options.closingLabel.toUpperCase(), PAGE_MARGIN + 3, y + 6.8);
   doc.text(formatCurrency(options.closingValue), pageWidth - PAGE_MARGIN - 3, y + 6.8, { align: 'right' });
 
@@ -234,10 +238,13 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
   const totalPages = doc.getNumberOfPages();
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
+    doc.setDrawColor(...SLATE_300);
+    doc.setLineWidth(0.3);
+    doc.line(PAGE_MARGIN, pageHeight - 13, pageWidth - PAGE_MARGIN, pageHeight - 13);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...SLATE_500);
-    doc.text('Electro Mart Trading — Confidential Statement', PAGE_MARGIN, pageHeight - 8);
+    doc.text('Electro Mart Trading: Confidential Statement', PAGE_MARGIN, pageHeight - 8);
     doc.text(`Page ${i} of ${totalPages}`, pageWidth - PAGE_MARGIN, pageHeight - 8, { align: 'right' });
   }
 

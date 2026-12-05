@@ -75,7 +75,7 @@ export function AssignProductDialog({
           <DialogTitle>Assign a catalog scope</DialogTitle>
           <DialogDescription>
             Grant this representative visibility into a category, individual product, brand, or campaign. Their
-            catalog is opt-in — with no assignments, they see everything; the first assignment scopes them down.
+            catalog is opt-in: with no assignments, they see everything; the first assignment scopes them down.
           </DialogDescription>
         </DialogHeader>
 

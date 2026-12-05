@@ -130,7 +130,7 @@ function SourceTag({ entry }: { entry: ChequeFlowEntry }) {
   if (entry.duplicateOf) {
     return (
       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-        <Copy className="size-3" /> Also in {entry.duplicateOf.label} — not counted
+        <Copy className="size-3" /> Also in {entry.duplicateOf.label}, not counted
       </span>
     );
   }
@@ -248,8 +248,8 @@ export function ChequeSideTable({
                   >
                     <TableCell className="whitespace-nowrap align-top">
                       <p className="text-[13px] tabular-nums">{formatDay(e.chequeDate)}</p>
-                      <p className="font-mono text-xs">{e.chequeNumber ?? '—'}</p>
-                      <p className="text-xs text-muted-foreground">{e.bankName || '—'}</p>
+                      <p className="font-mono text-xs">{e.chequeNumber ?? '-'}</p>
+                      <p className="text-xs text-muted-foreground">{e.bankName || '-'}</p>
                     </TableCell>
                     <TableCell className="min-w-[120px] whitespace-normal break-words align-top">
                       <p className="text-[13px] font-medium">{e.partyName}</p>
@@ -343,7 +343,7 @@ export function ChequeSideTable({
       )}
       {filtered && entries.length > 0 && (
         <p className="border-t bg-warning/[0.06] px-4 py-1.5 text-[11px] font-medium text-warning-foreground dark:text-warning">
-          Filtered — totals cover the matching cheques only
+          Filtered: totals cover the matching cheques only
         </p>
       )}
     </section>
@@ -409,7 +409,7 @@ function TotalsRows({
             colSpan={colSpan + 2}
             className="whitespace-normal py-1.5 text-right text-[11px] text-muted-foreground"
           >
-            Not in totals — bounced {formatCurrency(totals.bounced)} · cancelled {formatCurrency(totals.cancelled)}
+            Not in totals: bounced {formatCurrency(totals.bounced)} · cancelled {formatCurrency(totals.cancelled)}
           </TableCell>
         </TableRow>
       )}

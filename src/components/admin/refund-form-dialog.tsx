@@ -96,7 +96,7 @@ function defaultValues(
   };
 }
 
-/** What a refund currently takes off its party's credit — 0 once cancelled or bounced. */
+/** What a refund currently takes off its party's credit, 0 once cancelled or bounced. */
 function countedAmount(refund: Refund) {
   if (refund.cancelledAt || (refund.mode === 'CHEQUE' && refund.chequeStatus === 'RETURNED')) return 0;
   return Number(refund.amount);
@@ -108,8 +108,8 @@ function countedAmount(refund: Refund) {
  * is capped at the party's current credit, fetched from the backend.
  *
  * Pass `supplier` (and optionally `purchase`) to record a supplier's refund
- * from their page or an order's page, or `refund` to correct an existing one
- * — its own amount counts toward what's available, since it is replaced.
+ * from their page or an order's page, or `refund` to correct an existing one;
+ * its own amount counts toward what's available, since it is replaced.
  */
 export function RefundFormDialog({
   open,
@@ -192,7 +192,7 @@ export function RefundFormDialog({
   const onSubmit = form.handleSubmit((values) => {
     const amount = Number(values.amount);
     if (availableCredit === null) {
-      toast.error('Still checking the available credit — try again in a moment');
+      toast.error('Still checking the available credit; try again in a moment');
       return;
     }
     if (amount > availableCredit) {
@@ -245,9 +245,9 @@ export function RefundFormDialog({
             </DialogTitle>
             <DialogDescription>
               {isEdit
-                ? 'Corrections are kept in the history — Liquid Cash shows the change as a dated correction.'
+                ? 'Corrections are kept in the history; Liquid Cash shows the change as a dated correction.'
                 : supplier
-                  ? 'Record money the supplier has actually paid back. Until it arrives, leave it as owed — nothing is added to Liquid Cash.'
+                  ? 'Record money the supplier has actually paid back. Until it arrives, leave it as owed; nothing is added to Liquid Cash.'
                   : 'Pay back a customer who holds a credit with you, or record a supplier paying back a credit they owe you.'}
             </DialogDescription>
           </DialogHeader>
@@ -341,7 +341,7 @@ export function RefundFormDialog({
                     <span className="text-destructive">{getErrorMessage(available.error)}</span>
                   ) : noCredit ? (
                     <span>
-                      No credit to refund —{' '}
+                      No credit to refund:{' '}
                       {isDealer ? 'this customer doesn’t hold a credit with you.' : 'this supplier doesn’t owe you a credit.'}
                     </span>
                   ) : (

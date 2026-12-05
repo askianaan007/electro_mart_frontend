@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowDownLeft, ArrowUpRight, Plus, RotateCcw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,7 +21,7 @@ import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { Refund, RefundParty } from '@/lib/api/types';
 
 function partyName(refund: Refund) {
-  return (refund.party === 'DEALER' ? refund.dealer?.businessName : refund.supplier?.name) ?? '—';
+  return (refund.party === 'DEALER' ? refund.dealer?.businessName : refund.supplier?.name) ?? '-';
 }
 
 /** Dealer refunds pay money out; supplier refunds bring money in. */
@@ -39,8 +40,22 @@ function Direction({ refund }: { refund: Refund }) {
 }
 
 export default function RefundsPage() {
+  return (
+    <Suspense fallback={null}>
+      <RefundsPageContent />
+    </Suspense>
+  );
+}
+
+/** Reads `?party=` so links from elsewhere (e.g. Liquid Cash) can open pre-filtered. */
+function RefundsPageContent() {
+  const searchParams = useSearchParams();
+  const initialParty = searchParams.get('party');
+
   const [page, setPage] = useState(1);
-  const [party, setParty] = useState<'all' | RefundParty>('all');
+  const [party, setParty] = useState<'all' | RefundParty>(
+    initialParty === 'DEALER' || initialParty === 'SUPPLIER' ? initialParty : 'all',
+  );
   const [formOpen, setFormOpen] = useState(false);
   const refundActions = useRefundRowActions();
   const filtersActive = party !== 'all';
@@ -69,7 +84,7 @@ export default function RefundsPage() {
     if (refund.mode !== 'CHEQUE') return null;
     return (
       <p className="text-xs text-muted-foreground">
-        {refund.bankName ?? '—'} {refund.chequeNumber ? `#${refund.chequeNumber}` : ''}
+        {refund.bankName ?? '-'} {refund.chequeNumber ? `#${refund.chequeNumber}` : ''}
         {refund.chequeDate ? ` · ${formatDate(refund.chequeDate)}` : ''}
       </p>
     );
@@ -80,7 +95,7 @@ export default function RefundsPage() {
     return (
       <p className="text-xs text-muted-foreground">
         Cancelled {formatDate(refund.cancelledAt)}
-        {refund.cancelReason ? ` — ${refund.cancelReason}` : ''}
+        {refund.cancelReason ? `: ${refund.cancelReason}` : ''}
       </p>
     );
   }

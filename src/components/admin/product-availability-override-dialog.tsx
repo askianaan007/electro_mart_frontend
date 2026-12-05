@@ -87,7 +87,7 @@ export function ProductAvailabilityOverrideDialog({
           <DialogTitle>Availability override for {product?.name}</DialogTitle>
           <DialogDescription>
             Force what representatives see as In Stock / Out of Stock for this product, independent of the real
-            stock count. Admin and Dealer views are never affected.
+            stock count. Admin and Customer views are never affected.
           </DialogDescription>
         </DialogHeader>
 

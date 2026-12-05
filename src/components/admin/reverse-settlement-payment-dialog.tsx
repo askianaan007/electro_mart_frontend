@@ -15,7 +15,7 @@ import { formatCurrency } from '@/lib/utils';
 
 const schema = z.object({ reason: z.string().trim().min(3, 'Please provide a short reason (at least 3 characters)') });
 
-/** Confirms reversing a PAID settlement's payout (controlled correction — nothing is deleted). */
+/** Confirms reversing a PAID settlement's payout (controlled correction, nothing is deleted). */
 export function ReverseSettlementPaymentDialog({
   open,
   onOpenChange,

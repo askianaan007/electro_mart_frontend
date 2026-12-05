@@ -4,7 +4,7 @@ import { getErrorMessage } from '@/lib/api/error';
 import { cn } from '@/lib/utils';
 
 /**
- * A failed query resolves to `isLoading: false, data: undefined` — the same
+ * A failed query resolves to `isLoading: false, data: undefined`, the same
  * shape as "genuinely empty" or (for a detail page) the same shape as
  * "still loading" if that's the only condition checked. Render this before
  * falling through to a loading/empty check so a fetch failure never gets

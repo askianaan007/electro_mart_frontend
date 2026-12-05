@@ -25,7 +25,7 @@ type FormValues = z.infer<typeof schema>;
 
 const EMPTY: FormValues = { reason: '', password: '' };
 
-/** Confirms reversing an opening balance or cash adjustment — posts an equal and opposite entry, nothing is deleted. */
+/** Confirms reversing an opening balance or cash adjustment: posts an equal and opposite entry, nothing is deleted. */
 export function ReverseCashAdjustmentDialog({
   open,
   onOpenChange,
@@ -57,7 +57,7 @@ export function ReverseCashAdjustmentDialog({
           onOpenChange(false);
         },
         onError: (error) => {
-          // A wrong password is a 403 — keep the dialog open and flag the field itself.
+          // A wrong password is a 403; keep the dialog open and flag the field itself.
           if (error instanceof ApiError && error.statusCode === 403) {
             form.setError('password', { message: error.message || 'Incorrect password' });
             form.setValue('password', '');

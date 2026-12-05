@@ -96,7 +96,7 @@ function downloadHistoryCsv(filename: string, rows: EquityHistoryEntry[]) {
       formatDate(row.date),
       TYPE_META[row.type].label,
       row.description,
-      row.investorName ?? '—',
+      row.investorName ?? '-',
       row.amount,
     ]),
   );
@@ -140,7 +140,7 @@ export default function EquityPage() {
     refetch: refetchHistory,
   } = useEquityHistory({ page: historyPage, limit: 20, ...historyFilters });
 
-  // Only used for the per-investor ledger breakdown dialog below — a bounded
+  // Only used for the per-investor ledger breakdown dialog below: a bounded
   // supplementary view, independent of the paginated History list above.
   const { data: investmentsForBreakdown } = useInvestments({ page: 1, limit: 100 });
   const investmentsByInvestor = new Map<string, Investment[]>();
@@ -183,7 +183,7 @@ export default function EquityPage() {
     <div className="space-y-6">
       <PageHeader
         title="Equity"
-        description="Investment + profit share − expense share, per investor. Profit is calculated automatically from every completed sale — no manual entry needed."
+        description="Investment + profit share − expense share, per investor. Profit is calculated automatically from every completed sale; no manual entry needed."
         actions={
           <Button variant="outline" onClick={handleExport} disabled={history.length === 0} loading={isExporting}>
             {!isExporting && <Download />}
@@ -636,7 +636,7 @@ export default function EquityPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="min-w-[12rem] whitespace-normal break-words">{row.description}</TableCell>
-                        <TableCell className="whitespace-normal break-words">{row.investorName ?? '—'}</TableCell>
+                        <TableCell className="whitespace-normal break-words">{row.investorName ?? '-'}</TableCell>
                         <TableCell
                           className={cn(
                             'text-right font-medium tabular-nums',
@@ -678,7 +678,7 @@ export default function EquityPage() {
                     <p className="mt-2 break-words text-sm font-medium">{row.description}</p>
                     <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="tabular-nums">{formatDate(row.date)}</span>
-                      <span className="break-words text-right">{row.investorName ?? '—'}</span>
+                      <span className="break-words text-right">{row.investorName ?? '-'}</span>
                     </div>
                   </div>
                 );

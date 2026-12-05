@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { MoreHorizontal, Plus, Search, Trash2, Truck, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +54,7 @@ function purchaseTotals(purchase: Purchase) {
     transportCharges,
     netValue,
     hasReturns: returnedValue > 0,
-    // "Fully Returned" must reflect actual returned value vs. gross —
+    // "Fully Returned" must reflect actual returned value vs. gross;
     // netValue can go negative from transportCharges alone even with only
     // a small partial return, which would otherwise mislabel it.
     isFullyReturned: returnedValue >= grossValue && grossValue > 0,
@@ -98,7 +99,18 @@ function ValueBreakdown({ purchase, className }: { purchase: Purchase; className
 }
 
 export default function PurchasesPage() {
-  const [tab, setTab] = useState('purchases');
+  return (
+    <Suspense fallback={null}>
+      <PurchasesPageContent />
+    </Suspense>
+  );
+}
+
+/** Reads `?tab=` so links from elsewhere (e.g. Credit Balance) can open straight to the right tab. */
+function PurchasesPageContent() {
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState(initialTab === 'returns' ? 'returns' : 'purchases');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('all');
@@ -132,7 +144,7 @@ export default function PurchasesPage() {
     if (!deletingPurchase) return;
     deletePurchase.mutate(deletingPurchase.id, {
       onSuccess: () => {
-        toast.success('Purchase deleted — stock reversed');
+        toast.success('Purchase deleted; stock reversed');
         setDeletingPurchase(null);
       },
       onError: (error) => {

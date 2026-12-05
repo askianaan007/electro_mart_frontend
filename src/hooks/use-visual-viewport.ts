@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 // The on-screen keyboard shrinks the *visual* viewport (on iOS the layout
-// viewport stays full height), so full-screen panels size themselves to it —
+// viewport stays full height), so full-screen panels size themselves to it:
 // their bottom (buttons, end of a list) is never hidden behind the keyboard.
 function subscribe(onChange: () => void) {
   const vv = window.visualViewport;

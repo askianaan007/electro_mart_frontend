@@ -69,7 +69,7 @@ export default function InvoicesPage() {
   function confirmResetCounter() {
     resetCounter.mutate(undefined, {
       onSuccess: (result) => {
-        toast.success(`Invoice counter reset — next invoice will be #${String(result.nextSerial).padStart(5, '0')}`);
+        toast.success(`Invoice counter reset; next invoice will be #${String(result.nextSerial).padStart(5, '0')}`);
         setResetOpen(false);
       },
       onError: (error) => {
@@ -198,7 +198,7 @@ export default function InvoicesPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Invoice #</TableHead>
-                    <TableHead>Dealer</TableHead>
+                    <TableHead>Customer</TableHead>
                     <TableHead className="hidden sm:table-cell">Date</TableHead>
                     <TableHead className="text-right">Grand Total</TableHead>
                     <TableHead>Status</TableHead>
@@ -215,7 +215,7 @@ export default function InvoicesPage() {
                           {invoice.invoiceNumber}
                         </Link>
                       </TableCell>
-                      <TableCell>{invoice.dealer?.businessName ?? '—'}</TableCell>
+                      <TableCell>{invoice.dealer?.businessName ?? '-'}</TableCell>
                       <TableCell className="hidden text-muted-foreground sm:table-cell">
                         {formatDate(invoice.createdAt)}
                       </TableCell>
@@ -242,7 +242,7 @@ export default function InvoicesPage() {
                       >
                         {invoice.invoiceNumber}
                       </Link>
-                      <div className="mt-0.5 break-words text-sm">{invoice.dealer?.businessName ?? '—'}</div>
+                      <div className="mt-0.5 break-words text-sm">{invoice.dealer?.businessName ?? '-'}</div>
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(invoice.grandTotal)}</span>
                   </div>
@@ -263,8 +263,8 @@ export default function InvoicesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Reset the invoice-number counter?</AlertDialogTitle>
             <AlertDialogDescription>
-              Realigns the next invoice number with what&apos;s actually in the table — one past the highest invoice
-              number still on record, or #00001 if there are no invoices left (e.g. after clearing a dealer&apos;s
+              Realigns the next invoice number with what&apos;s actually in the table: one past the highest invoice
+              number still on record, or #00001 if there are no invoices left (e.g. after clearing a customer&apos;s
               data). Existing invoice numbers are never changed.
             </AlertDialogDescription>
           </AlertDialogHeader>

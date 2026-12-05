@@ -80,7 +80,7 @@ function DealerRowActions({
   function toggleStatus() {
     const next = dealer.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     setStatus.mutate(next, {
-      onSuccess: () => toast.success(`Dealer ${next === 'ACTIVE' ? 'activated' : 'deactivated'}`),
+      onSuccess: () => toast.success(`Customer ${next === 'ACTIVE' ? 'activated' : 'deactivated'}`),
       onError: (error) => toast.error(getErrorMessage(error)),
     });
   }
@@ -187,7 +187,7 @@ export default function CustomerPage() {
     if (!deletingDealer) return;
     deleteDealer.mutate(deletingDealer.id, {
       onSuccess: () => {
-        toast.success('Dealer deleted');
+        toast.success('Customer deleted');
         setDeletingDealer(null);
       },
       onError: (error) => {
@@ -208,8 +208,8 @@ export default function CustomerPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dealers"
-        description="Manage authorized dealer accounts, assign credit limits, track balances, and issue credentials."
+        title="Customers"
+        description="Manage authorized customer accounts, assign credit limits, track balances, and issue credentials."
         actions={
           <>
             <Button variant="outline" onClick={() => setDuesOpen(true)}>
@@ -218,7 +218,7 @@ export default function CustomerPage() {
             </Button>
             <Button onClick={openCreate}>
               <Plus />
-              Add New Dealer
+              Add New Customer
             </Button>
           </>
         }
@@ -226,28 +226,28 @@ export default function CustomerPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
-          label="Registered Dealers"
-          value={isLoading ? '—' : totalDealersCount}
+          label="Registered Customers"
+          value={isLoading ? '-' : totalDealersCount}
           icon={Users}
           tone="info"
         />
         <StatCard
           label="Active Accounts"
-          value={isLoading ? '—' : activeDealersCount}
+          value={isLoading ? '-' : activeDealersCount}
           icon={CheckCircle2}
           tone="success"
         />
         <StatCard
           label="Total Outstanding Balance"
-          value={isLoading ? '—' : formatCurrency(totalOwed)}
+          value={isLoading ? '-' : formatCurrency(totalOwed)}
           icon={Wallet}
           tone="warning"
-          hint={totalCredit > 0 ? `${formatCurrency(totalCredit)} held as dealer credit` : undefined}
+          hint={totalCredit > 0 ? `${formatCurrency(totalCredit)} held as customer credit` : undefined}
         />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader title="Dealer directory" isFetching={isFetching && !isLoading} className="pb-3" />
+        <SectionHeader title="Customer directory" isFetching={isFetching && !isLoading} className="pb-3" />
 
         <FilterBar>
           <div className="relative flex-1 sm:max-w-xs">
@@ -296,7 +296,7 @@ export default function CustomerPage() {
           filtersActive ? (
             <EmptyState
               icon={Search}
-              title="No matching dealers"
+              title="No matching customers"
               description="Try adjusting or clearing your search term and status filters"
               action={
                 <Button variant="outline" size="sm" onClick={clearFilters}>
@@ -307,8 +307,8 @@ export default function CustomerPage() {
           ) : (
             <EmptyState
               icon={Users}
-              title="No dealers registered yet"
-              description="Add your first dealer account to get started with credit management"
+              title="No customers registered yet"
+              description="Add your first customer account to get started with credit management"
             />
           )
         ) : (
@@ -354,7 +354,7 @@ export default function CustomerPage() {
                             {dealer.ownerName}
                           </span>
                         ) : (
-                          '—'
+                          '-'
                         )}
                       </TableCell>
 
@@ -365,7 +365,7 @@ export default function CustomerPage() {
                             {dealer.phone}
                           </span>
                         ) : (
-                          '—'
+                          '-'
                         )}
                       </TableCell>
 
@@ -463,11 +463,11 @@ export default function CustomerPage() {
 
       {/* Credentials Dialog */}
       <Dialog open={!!credentials} onOpenChange={(open) => !open && setCredentials(null)}>
-        <DialogContent title="Dealer Login Credentials" className="sm:max-w-md">
+        <DialogContent title="Customer Login Credentials" className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Dealer Login Credentials</DialogTitle>
+            <DialogTitle>Customer Login Credentials</DialogTitle>
             <DialogDescription>
-              Provide these initial credentials to the dealer. The password cannot be retrieved again after closing.
+              Provide these initial credentials to the customer. The password cannot be retrieved again after closing.
             </DialogDescription>
           </DialogHeader>
 
@@ -511,15 +511,15 @@ export default function CustomerPage() {
       <AlertDialog open={!!deletingDealer} onOpenChange={(open) => !open && setDeletingDealer(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this dealer account?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this customer account?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes {deletingDealer?.businessName}&apos;s account. This is only permitted if the dealer has zero orders, invoices, or payment records.
+              This permanently deletes {deletingDealer?.businessName}&apos;s account. This is only permitted if the customer has zero orders, invoices, or payment records.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete} className={buttonVariants({ variant: 'destructive' })}>
-              Delete Dealer
+              Delete Customer
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -37,7 +37,7 @@ export function useInvestment(id: string | undefined) {
 }
 
 // Investment entries feed investor equity, Liquid Cash (cleared/non-cheque entries only),
-// the balance sheet and the dashboard — refresh all of them after any write.
+// the balance sheet and the dashboard; refresh all of them after any write.
 function invalidateInvestmentData(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: investmentKeys.all });
   queryClient.invalidateQueries({ queryKey: equityKeys.all });

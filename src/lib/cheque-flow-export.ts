@@ -27,7 +27,7 @@ function statusText(e: ChequeFlowEntry) {
   return STATUS_META[e.status].label;
 }
 
-/** Customer and supplier rows paired by position — the sheet's side-by-side layout, not a match. */
+/** Customer and supplier rows paired by position: the sheet's side-by-side layout, not a match. */
 function pairRows(entries: ChequeFlowEntry[]) {
   const customers = bySide(entries, 'RECEIVABLE');
   const suppliers = bySide(entries, 'PAYABLE');
@@ -50,7 +50,7 @@ function summaryLines(summary: ChequeFlowSummary) {
     ['Cleared supplier payments', summary.payable.cleared],
     ['Bounced supplier cheques', summary.payable.bounced],
     ['Cancelled supplier cheques', summary.payable.cancelled],
-    [net < 0 ? 'Net pending cheque flow — additional funds required' : 'Net pending cheque flow', net],
+    [net < 0 ? 'Net pending cheque flow: additional funds required' : 'Net pending cheque flow', net],
   ] as [string, number][];
 }
 
@@ -122,7 +122,7 @@ export async function downloadChequeFlowExcel(options: ChequeFlowExportOptions) 
   const data: Cell[][] = [];
   data.push([
     {
-      value: `CHEQUE FLOW — ${options.periodLabel.toUpperCase()}`,
+      value: `CHEQUE FLOW: ${options.periodLabel.toUpperCase()}`,
       fontWeight: 'bold',
       fontSize: 14,
       columnSpan: width,
@@ -132,7 +132,7 @@ export async function downloadChequeFlowExcel(options: ChequeFlowExportOptions) 
   data.push([
     {
       value: options.filterLabel
-        ? `Filtered: ${options.filterLabel} — totals cover the filtered cheques only`
+        ? `Filtered: ${options.filterLabel}, totals cover the filtered cheques only`
         : 'All cheques',
       fontStyle: 'italic',
       textColor: options.filterLabel ? ORANGE_HEX : '#64748B',
@@ -176,7 +176,7 @@ export async function downloadChequeFlowExcel(options: ChequeFlowExportOptions) 
   }
 
   const summaryData: Cell[][] = [
-    [{ value: `SUMMARY — ${options.periodLabel.toUpperCase()}`, fontWeight: 'bold', fontSize: 14 }, null],
+    [{ value: `SUMMARY: ${options.periodLabel.toUpperCase()}`, fontWeight: 'bold', fontSize: 14 }, null],
     [{ value: options.filterLabel ? `Filtered: ${options.filterLabel}` : 'All cheques', fontStyle: 'italic' }, null],
     [null, null],
     ...summaryLines(options.summary).map(([label, value], i, all): Cell[] => [
@@ -192,7 +192,7 @@ export async function downloadChequeFlowExcel(options: ChequeFlowExportOptions) 
     [null, null],
     [
       {
-        value: 'Net pending compares pending cheques only — it does not include the bank balance.',
+        value: 'Net pending compares pending cheques only; it does not include the bank balance.',
         fontStyle: 'italic',
         textColor: '#64748B',
       },
@@ -245,12 +245,12 @@ export async function downloadChequeFlowPdf(options: ChequeFlowExportOptions) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.setTextColor(...SLATE_900);
-    doc.text(`CHEQUE FLOW — ${options.periodLabel.toUpperCase()}`, M, y);
+    doc.text(`CHEQUE FLOW: ${options.periodLabel.toUpperCase()}`, M, y);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...(options.filterLabel ? ORANGE : SLATE_500));
     doc.text(
-      options.filterLabel ? `Filtered: ${options.filterLabel} — totals cover filtered cheques only` : 'All cheques',
+      options.filterLabel ? `Filtered: ${options.filterLabel}, totals cover filtered cheques only` : 'All cheques',
       M,
       y + 5,
     );
@@ -300,7 +300,7 @@ export async function downloadChequeFlowPdf(options: ChequeFlowExportOptions) {
   doc.setFontSize(7);
   doc.setTextColor(...SLATE_500);
   doc.text(
-    `Net pending compares pending cheques only — it does not include the bank balance.${bouncedNote ? `  Not in totals: ${bouncedNote}.` : ''}`,
+    `Net pending compares pending cheques only; it does not include the bank balance.${bouncedNote ? `  Not in totals: ${bouncedNote}.` : ''}`,
     M,
     top + 20,
   );
@@ -310,7 +310,7 @@ export async function downloadChequeFlowPdf(options: ChequeFlowExportOptions) {
     e
       ? [
           formatDay(e.chequeDate),
-          e.chequeNumber ?? '—',
+          e.chequeNumber ?? '-',
           e.bankName,
           e.partyName,
           e.invoiceRef ?? '',
@@ -352,9 +352,9 @@ export async function downloadChequeFlowPdf(options: ChequeFlowExportOptions) {
           },
         ],
         [
-          { content: 'CUSTOMER CHEQUES — to receive', colSpan: 7, styles: { fillColor: GREEN } },
+          { content: 'CUSTOMER CHEQUES: to receive', colSpan: 7, styles: { fillColor: GREEN } },
           { content: '', styles: { fillColor: [255, 255, 255] } },
-          { content: 'SUPPLIER CHEQUES — to pay', colSpan: 7, styles: { fillColor: ORANGE } },
+          { content: 'SUPPLIER CHEQUES: to pay', colSpan: 7, styles: { fillColor: ORANGE } },
         ],
         [...sideHead, '', ...sideHead],
       ],

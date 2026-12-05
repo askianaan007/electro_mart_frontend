@@ -23,7 +23,7 @@ import { businessToday } from '@/lib/utils';
 import { PrintButton } from '@/components/print-button';
 
 // Pure string / UTC arithmetic: local-Date + toISOString shifts the day in
-// Sri Lanka (UTC+05:30) — the month end came out a day early and, just after
+// Sri Lanka (UTC+05:30); the month end came out a day early and, just after
 // midnight, "this month" could still be last month.
 function currentMonth() {
   return businessToday().slice(0, 7);

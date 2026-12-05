@@ -53,7 +53,7 @@ export default function CreditsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Credits"
-        description="What we owe each supplier — increases with every purchase, decreases as you settle."
+        description="What we owe each supplier: increases with every purchase, decreases as you settle."
       />
 
       {isLoading ? (
@@ -179,12 +179,12 @@ export default function CreditsPage() {
                       </TableCell>
                       {showReplacements && (
                         <TableCell className="whitespace-normal break-words text-right tabular-nums text-muted-foreground">
-                          {Number(entry.totalReplacements ?? 0) > 0 ? `+${formatCurrency(entry.totalReplacements ?? 0)}` : '—'}
+                          {Number(entry.totalReplacements ?? 0) > 0 ? `+${formatCurrency(entry.totalReplacements ?? 0)}` : '-'}
                         </TableCell>
                       )}
                       {showTransport && (
                         <TableCell className="whitespace-normal break-words text-right tabular-nums text-muted-foreground">
-                          {Number(entry.totalTransportCharges) > 0 ? `−${formatCurrency(entry.totalTransportCharges)}` : '—'}
+                          {Number(entry.totalTransportCharges) > 0 ? `−${formatCurrency(entry.totalTransportCharges)}` : '-'}
                         </TableCell>
                       )}
                       <TableCell className="whitespace-normal break-words text-right tabular-nums text-muted-foreground">
@@ -194,7 +194,7 @@ export default function CreditsPage() {
                         <TableCell className="whitespace-normal break-words text-right tabular-nums text-muted-foreground">
                           {Number(entry.totalRefundsReceived ?? 0) > 0
                             ? `+${formatCurrency(entry.totalRefundsReceived ?? 0)}`
-                            : '—'}
+                            : '-'}
                         </TableCell>
                       )}
                       <TableCell className="whitespace-normal break-words text-right font-semibold tabular-nums">

@@ -1,4 +1,4 @@
-import { downloadLedgerStatementPdf, AMBER, BLUE, GREEN } from '@/lib/statement-pdf';
+import { downloadLedgerStatementPdf } from '@/lib/statement-pdf';
 import type { CreditBalanceEntryType, CreditBalanceHistoryEntry, CreditBalanceSummary } from '@/lib/api/types';
 
 const TYPE_LABEL: Record<CreditBalanceEntryType, string> = {
@@ -33,24 +33,24 @@ export async function downloadCreditBalanceStatementPdf(
     dateFrom: meta.dateFrom,
     dateTo: meta.dateTo,
     closingLabel: 'Closing Credit Balance',
-    // Suppliers + customer wallets — where the history's running balance ends.
+    // Suppliers + customer wallets: where the history's running balance ends.
     closingValue: meta.summary.totalOwed ?? meta.summary.balance,
     // Replacements / refunds received add back to the payable; shown only when non-zero.
     summaryItems: [
-      { label: 'Purchases', value: meta.summary.totalPurchases, color: BLUE },
-      { label: 'Transport Charges', value: -meta.summary.totalTransportCharges, color: GREEN },
-      { label: 'Purchase Returns', value: -meta.summary.totalReturns, color: GREEN },
+      { label: 'Purchases', value: meta.summary.totalPurchases },
+      { label: 'Transport Charges', value: -meta.summary.totalTransportCharges },
+      { label: 'Purchase Returns', value: -meta.summary.totalReturns },
       ...(meta.summary.totalReplacements
-        ? [{ label: 'Replacements', value: meta.summary.totalReplacements, color: BLUE }]
+        ? [{ label: 'Replacements', value: meta.summary.totalReplacements }]
         : []),
-      { label: 'Settlements Paid', value: -meta.summary.totalSettled, color: GREEN },
+      { label: 'Settlements Paid', value: -meta.summary.totalSettled },
       ...(meta.summary.totalRefundsReceived
-        ? [{ label: 'Refunds Received', value: meta.summary.totalRefundsReceived, color: BLUE }]
+        ? [{ label: 'Refunds Received', value: meta.summary.totalRefundsReceived }]
         : []),
       ...(meta.summary.customerWallets
-        ? [{ label: 'Customer Wallets', value: meta.summary.customerWallets, color: BLUE }]
+        ? [{ label: 'Customer Wallets', value: meta.summary.customerWallets }]
         : []),
-      { label: 'Pending Cheque Settlements', value: meta.summary.pendingChequeSettlements, color: AMBER },
+      { label: 'Pending Cheque Settlements', value: meta.summary.pendingChequeSettlements },
     ],
     rows: rows.map((row) => ({
       date: row.date,

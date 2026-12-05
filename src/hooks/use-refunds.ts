@@ -31,7 +31,7 @@ export function useRefunds(params: RefundParams) {
   });
 }
 
-/** The credit a dealer holds with us / a supplier owes us — the most that can be refunded. */
+/** The credit a dealer holds with us / a supplier owes us: the most that can be refunded. */
 export function useRefundAvailable(party: RefundParty, id: string | undefined) {
   return useQuery({
     queryKey: refundKeys.available(party, id ?? ''),

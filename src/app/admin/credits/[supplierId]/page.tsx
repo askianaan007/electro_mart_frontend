@@ -73,7 +73,7 @@ function canDeleteSettlement(payment: SupplierPayment) {
   return Date.now() - new Date(payment.createdAt).getTime() <= SETTLEMENT_DELETE_WINDOW_MS;
 }
 
-/** Which order a return was against — or a nudge that it isn't tied to one. */
+/** Which order a return was against, or a nudge that it isn't tied to one. */
 function returnOrder(purchaseReturn: PurchaseReturn) {
   if (!purchaseReturn.purchase) return <span className="text-muted-foreground">Not linked</span>;
   return (
@@ -211,7 +211,7 @@ export default function SupplierCreditDetailPage() {
   const hasReplacements = Number(data.totalReplacements ?? 0) > 0;
   const hasRefunds = Number(data.totalRefundsReceived ?? 0) > 0;
   const statCount = (4 + Number(hasTransport) + Number(hasReplacements) + Number(hasRefunds)) as 4 | 5 | 6 | 7;
-  // Negative: we've paid more than we now owe (returns, a cancelled order's advance) — the supplier owes us.
+  // Negative: we've paid more than we now owe (returns, a cancelled order's advance); the supplier owes us.
   const owedToUs = Number(data.creditBalance) < 0 ? -Number(data.creditBalance) : 0;
   const showRefunds = owedToUs > 0 || (refunds?.meta.total ?? 0) > 0;
 
@@ -221,11 +221,11 @@ export default function SupplierCreditDetailPage() {
    * of the status change. CLEARED ↔ RETURNED directly is never allowed.
    */
   function settlementStatusControl(payment: SupplierPayment) {
-    if (!payment.chequeStatus) return <span className="text-muted-foreground">—</span>;
+    if (!payment.chequeStatus) return <span className="text-muted-foreground">-</span>;
     if (payment.mode === 'CHEQUE' && payment.chequeStatus !== 'PENDING' && !canRevertToPending(payment)) {
-      // Locked — say why instead of showing a dead control.
+      // Locked: say why instead of showing a dead control.
       return (
-        <span title="Status is final — it can only be reverted to pending within 1 day of the last status change">
+        <span title="Status is final; it can only be reverted to pending within 1 day of the last status change">
           <ChequeStatusBadge status={payment.chequeStatus} />
         </span>
       );
@@ -276,7 +276,7 @@ export default function SupplierCreditDetailPage() {
       {
         onSuccess: () => {
           if (status === 'CLEARED') toast.success('Cheque marked cleared');
-          else if (status === 'RETURNED') toast.success('Cheque marked returned — credit restored');
+          else if (status === 'RETURNED') toast.success('Cheque marked returned; credit restored');
           else toast.success('Cheque reverted to pending');
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -540,7 +540,7 @@ export default function SupplierCreditDetailPage() {
                       <TableCell className="whitespace-normal break-words">{formatDate(payment.paymentDate)}</TableCell>
                       <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {payment.reference ?? '—'}
+                        {payment.reference ?? '-'}
                         {payment.bankName && <span className="block text-xs">{payment.bankName}</span>}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-right font-medium tabular-nums">
@@ -548,7 +548,7 @@ export default function SupplierCreditDetailPage() {
                       </TableCell>
                       <TableCell>{settlementStatusControl(payment)}</TableCell>
                       <TableCell className="text-muted-foreground">
-                        {payment.chequeDepositDate ? formatDate(payment.chequeDepositDate) : '—'}
+                        {payment.chequeDepositDate ? formatDate(payment.chequeDepositDate) : '-'}
                       </TableCell>
                       <TableCell className="text-right">{settlementActions(payment)}</TableCell>
                     </TableRow>
@@ -569,7 +569,7 @@ export default function SupplierCreditDetailPage() {
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{formatDate(payment.paymentDate)}</span>
                     <span className="break-words text-right">
-                      {payment.reference ?? '—'}
+                      {payment.reference ?? '-'}
                       {payment.bankName ? ` · ${payment.bankName}` : ''}
                     </span>
                   </div>
@@ -689,7 +689,7 @@ export default function SupplierCreditDetailPage() {
                             −{formatCurrency(purchase.transportCharges)}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">-</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -895,7 +895,7 @@ export default function SupplierCreditDetailPage() {
                               #{refund.purchase.invoiceNumber}
                             </Link>
                           ) : (
-                            <span className="text-muted-foreground">—</span>
+                            <span className="text-muted-foreground">-</span>
                           )}
                         </TableCell>
                         <TableCell className="whitespace-normal">

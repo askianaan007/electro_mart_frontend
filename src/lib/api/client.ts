@@ -27,7 +27,7 @@ export class ApiError extends Error {
 
 // A request that already went through a successful token refresh (fresh,
 // valid-looking tokens) but STILL 401s means the token itself isn't the
-// problem — the account was deactivated server-side since the tokens were
+// problem: the account was deactivated server-side since the tokens were
 // issued. The local session has to be torn down explicitly; nothing else
 // will ever detect this on its own (isLoading/data alone can't tell "auth
 // failed" apart from "genuinely no data").
@@ -46,7 +46,7 @@ function forceLogout(message: string) {
 
 // Trailing slash stripped so raw axios.post URL concatenation below (which,
 // unlike axios's own baseURL joining, does no de-duplication) can't produce
-// a double slash — Vercel 308-redirects those, and the redirect response
+// a double slash; Vercel 308-redirects those, and the redirect response
 // carries no CORS headers, so cross-origin browsers block it outright.
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 
@@ -68,8 +68,8 @@ apiClient.interceptors.request.use((config) => {
 });
 
 // Refresh tokens rotate server-side (a new one is issued and the old one
-// revoked every time), so two near-simultaneous refreshes — e.g. this app
-// open in two tabs — must never both fire: whichever loses the race would
+// revoked every time), so two near-simultaneous refreshes (e.g. this app
+// open in two tabs) must never both fire: whichever loses the race would
 // present an already-revoked token and get wrongly logged out. Zustand's
 // `persist` only writes to localStorage, it doesn't push updates to other
 // open tabs on its own, so each tab also needs to pull in whatever the
@@ -94,8 +94,8 @@ async function performRefresh(): Promise<string | null> {
     useAuthStore.getState().setTokens(response.data.accessToken, response.data.refreshToken);
     return response.data.accessToken;
   } catch (err) {
-    // Only a genuine rejection from the server — the refresh token is
-    // invalid, revoked, or actually expired — means the session is really
+    // Only a genuine rejection from the server (the refresh token is
+    // invalid, revoked, or actually expired) means the session is really
     // over. A network blip or the API being briefly unreachable must not
     // log the user out; the next request (or the background scheduler)
     // just tries again on its own.
@@ -110,7 +110,7 @@ let refreshPromise: Promise<string | null> | null = null;
 
 /**
  * Cross-tab-safe token refresh. `staleToken` is whatever access token the
- * caller believed was dead when it decided to refresh — if another tab (or
+ * caller believed was dead when it decided to refresh; if another tab (or
  * an earlier call in this one) has already rotated past it by the time we
  * actually get to run, we reuse that instead of rotating again.
  */
@@ -130,7 +130,7 @@ export async function refreshAccessToken(staleToken: string | null): Promise<str
     });
   }
 
-  // Browsers without the Web Locks API only get same-tab deduplication —
+  // Browsers without the Web Locks API only get same-tab deduplication;
   // the cross-tab race is rarer than the single-tab one this still covers.
   refreshPromise ??= performRefresh().finally(() => {
     refreshPromise = null;
@@ -158,7 +158,7 @@ apiClient.interceptors.response.use(
           // By this point the retried request has already been through this
           // same interceptor once (its own _retry is already true, so it
           // skipped the refresh branch above and was converted straight to
-          // an ApiError) — a fresh, valid-looking token that still 401s
+          // an ApiError): a fresh, valid-looking token that still 401s
           // means the account itself was rejected, not the token.
           if (retryError instanceof ApiError && retryError.statusCode === 401) {
             forceLogout('Your account is no longer active. Please contact your administrator.');

@@ -34,7 +34,7 @@ export function DuplicateConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>This looks like a duplicate</AlertDialogTitle>
           <AlertDialogDescription>
-            {message} If this really is a separate entry, record it anyway — otherwise cancel and nothing is recorded.
+            {message} If this really is a separate entry, record it anyway; otherwise cancel and nothing is recorded.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

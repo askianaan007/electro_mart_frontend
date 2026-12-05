@@ -297,12 +297,12 @@ export default function ReportsPage() {
             query={returnedCheques}
             columns={[
               { header: 'Customer', render: (r) => r.customerName },
-              { header: 'Invoice', render: (r) => r.invoiceNumber ?? '—' },
-              { header: 'Representative', render: (r) => r.representativeName ?? '—' },
-              { header: 'Cheque #', render: (r) => r.chequeNumber ?? '—' },
-              { header: 'Bank', render: (r) => r.bankName ?? '—' },
+              { header: 'Invoice', render: (r) => r.invoiceNumber ?? '-' },
+              { header: 'Representative', render: (r) => r.representativeName ?? '-' },
+              { header: 'Cheque #', render: (r) => r.chequeNumber ?? '-' },
+              { header: 'Bank', render: (r) => r.bankName ?? '-' },
               { header: 'Amount', render: (r) => formatCurrency(r.amount), align: 'right', headline: true },
-              { header: 'Returned On', render: (r) => (r.chequeStatusUpdatedAt ? formatDate(r.chequeStatusUpdatedAt) : '—') },
+              { header: 'Returned On', render: (r) => (r.chequeStatusUpdatedAt ? formatDate(r.chequeStatusUpdatedAt) : '-') },
             ]}
           />
         </TabsContent>

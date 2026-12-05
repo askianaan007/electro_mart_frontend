@@ -193,7 +193,7 @@ export function PurchaseReturnFormDialog({
         { purchaseId: purchase.id, reason: values.reason, returnDate: values.returnDate, items },
         {
           onSuccess: () => {
-            toast.success('Purchase return recorded — stock updated');
+            toast.success('Purchase return recorded; stock updated');
             onOpenChange(false);
           },
           onError: (error) => toast.error(getErrorMessage(error)),

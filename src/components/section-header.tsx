@@ -7,12 +7,15 @@ export function SectionHeader({
   description,
   isFetching = false,
   actions,
+  meta,
   className,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   isFetching?: boolean;
   actions?: React.ReactNode;
+  /** Small inline content next to the title, e.g. an info popover button. */
+  meta?: React.ReactNode;
   className?: string;
 }) {
   return (
@@ -23,6 +26,7 @@ export function SectionHeader({
           {isFetching && (
             <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label="Refreshing" />
           )}
+          {meta}
         </div>
         {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>

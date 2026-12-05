@@ -1,6 +1,6 @@
 // Reads barcodes from the phone/laptop camera. Chrome on Android has a
 // native BarcodeDetector; iOS Safari (and Firefox) don't, so they get the
-// zxing WebAssembly reader instead — loaded only when the camera opens.
+// zxing WebAssembly reader instead, loaded only when the camera opens.
 
 export interface DetectedCode {
   rawValue: string;

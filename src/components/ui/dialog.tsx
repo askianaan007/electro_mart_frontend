@@ -32,7 +32,7 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   title?: string;
-  /** On phones, fill the screen above the keyboard instead of floating in the middle — for forms with typing. */
+  /** On phones, fill the screen above the keyboard instead of floating in the middle; for forms with typing. */
   mobileFullScreen?: boolean;
 }) {
   const viewport = useVisualViewport();

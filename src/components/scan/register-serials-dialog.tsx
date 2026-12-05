@@ -28,7 +28,7 @@ type Props = {
 };
 
 /**
- * Attach serials to units that are already in stock — either the goods of a
+ * Attach serials to units that are already in stock: either the goods of a
  * purchase ("scan later") or stock that was on the shelf before tracking
  * started. Never changes stock: the server refuses more serials than units.
  */

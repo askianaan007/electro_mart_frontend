@@ -141,7 +141,7 @@ export default function AdminDashboardPage() {
               icon={Landmark}
               gradient="teal"
               mask="PAID"
-              subtitle="Money received from dealers"
+              subtitle="Money received from customers"
               href="/admin/payments"
             />
 
@@ -149,7 +149,7 @@ export default function AdminDashboardPage() {
 
           <Rise step={6} className="h-full">
             <HeroKpiCard
-              label="Pending Dealer Cheques"
+              label="Pending Customer Cheques"
               value={data.pendingDealerCheques}
               formatValue={(n) => formatCurrency(n)}
               icon={Clock}

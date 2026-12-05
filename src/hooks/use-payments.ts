@@ -78,7 +78,7 @@ export function useCreatePayment() {
 export function useUpdatePayment() {
   const queryClient = useQueryClient();
   return useMutation({
-    // The id goes in the URL only — the backend rejects unknown body fields.
+    // The id goes in the URL only; the backend rejects unknown body fields.
     mutationFn: ({ id, ...data }: { id: string } & PaymentInput) => api.payments.update(id, data),
     onSuccess: () => invalidatePaymentRelated(queryClient),
   });
@@ -98,7 +98,7 @@ function isStaleUndo(error: unknown) {
 }
 
 export function undoErrorMessage(error: unknown) {
-  return isStaleUndo(error) ? 'That change has already been undone — the list has been refreshed.' : getErrorMessage(error);
+  return isStaleUndo(error) ? 'That change has already been undone. The list has been refreshed.' : getErrorMessage(error);
 }
 
 /**

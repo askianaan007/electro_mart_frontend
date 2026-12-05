@@ -45,7 +45,7 @@ export function initials(name: string): string {
 }
 
 /**
- * Today's business date (Sri Lanka, UTC+05:30) as YYYY-MM-DD — for a date
+ * Today's business date (Sri Lanka, UTC+05:30) as YYYY-MM-DD, for a date
  * input's `max` and default value. `new Date().toISOString().slice(0, 10)`
  * is the UTC date, which is still yesterday between 00:00 and 05:30 here.
  */

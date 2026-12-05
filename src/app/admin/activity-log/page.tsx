@@ -35,7 +35,7 @@ const ACTION_CATALOG: { module: string; actions: { value: string; label: string 
   {
     module: 'Orders',
     actions: [
-      { value: 'ADMIN_CREATED_ORDER', label: 'Created order for dealer' },
+      { value: 'ADMIN_CREATED_ORDER', label: 'Created order for customer' },
       { value: 'UPDATED_ORDER_ITEMS', label: 'Updated order items' },
       { value: 'DELETED_ORDER', label: 'Deleted order' },
       { value: 'APPROVED_ORDER', label: 'Approved order' },
@@ -101,10 +101,10 @@ const ACTION_CATALOG: { module: string; actions: { value: string; label: string 
   {
     module: 'Customer',
     actions: [
-      { value: 'CREATED_DEALER', label: 'Created dealer' },
-      { value: 'UPDATED_DEALER', label: 'Updated dealer' },
-      { value: 'DEALER_ACTIVE', label: 'Activated dealer' },
-      { value: 'DEALER_INACTIVE', label: 'Deactivated dealer' },
+      { value: 'CREATED_DEALER', label: 'Created customer' },
+      { value: 'UPDATED_DEALER', label: 'Updated customer' },
+      { value: 'DEALER_ACTIVE', label: 'Activated customer' },
+      { value: 'DEALER_INACTIVE', label: 'Deactivated customer' },
     ],
   },
   {
@@ -400,7 +400,7 @@ export default function ActivityLogPage() {
                         <ActionBadge action={log.action} />
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {log.details ?? '—'}
+                        {log.details ?? '-'}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -420,7 +420,7 @@ export default function ActivityLogPage() {
                     <ActionBadge action={log.action} />
                     <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
                   </div>
-                  <p className="mt-2 break-words text-sm">{log.details ?? '—'}</p>
+                  <p className="mt-2 break-words text-sm">{log.details ?? '-'}</p>
                   <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <User className="size-3.5" />
                     {log.admin.name}
@@ -456,7 +456,7 @@ export default function ActivityLogPage() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">Details</p>
-                  <p className="whitespace-pre-wrap break-words">{selectedLog.details ?? '—'}</p>
+                  <p className="whitespace-pre-wrap break-words">{selectedLog.details ?? '-'}</p>
                 </div>
                 {selectedLog.targetId && (
                   <div>
@@ -481,7 +481,7 @@ export default function ActivityLogPage() {
           <DialogHeader>
             <DialogTitle>Clear the entire activity log?</DialogTitle>
             <DialogDescription>
-              This permanently deletes every audit log entry — across all admins, actions, and dates, regardless of the
+              This permanently deletes every audit log entry, across all admins, actions, and dates, regardless of the
               filters above. A single new entry recording this clear will be added afterward.
             </DialogDescription>
           </DialogHeader>

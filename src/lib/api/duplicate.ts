@@ -2,7 +2,7 @@ import { ApiError } from './client';
 
 /**
  * The backend refuses an entry identical to one recorded in the last few
- * minutes (same party, amount, mode and day) with 409 POSSIBLE_DUPLICATE —
+ * minutes (same party, amount, mode and day) with 409 POSSIBLE_DUPLICATE:
  * most likely a double click or a retried request. The UI should show the
  * message and, only if the user confirms it really is a second entry,
  * resend the same body with `confirmDuplicate: true`.

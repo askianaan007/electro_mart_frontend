@@ -9,11 +9,11 @@ import { getTokenExpiryMs } from '@/lib/jwt';
 // happens invisibly in the background instead of the user ever hitting a
 // live 401 first. As long as this keeps succeeding, the refresh token's
 // sliding expiry (renewed on every rotation) keeps pushing the session
-// forward indefinitely — the account only ever gets signed out once it
+// forward indefinitely; the account only ever gets signed out once it
 // truly goes unused for that whole window.
 const REFRESH_MARGIN_MS = 60_000;
 // However short the token's lifetime is configured to be, never schedule
-// back-to-back refreshes faster than this — without a floor, a token whose
+// back-to-back refreshes faster than this; without a floor, a token whose
 // entire lifetime is shorter than REFRESH_MARGIN_MS would compute a delay of
 // 0 forever and refresh in a tight loop.
 const MIN_DELAY_MS = 10_000;

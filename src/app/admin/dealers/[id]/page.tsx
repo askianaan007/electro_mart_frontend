@@ -102,7 +102,7 @@ export default function DealerDetailPage() {
   if (isError) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Dealer" onBack={() => router.back()} />
+        <PageHeader title="Customer" onBack={() => router.back()} />
         <div className="rounded-xl border border-border bg-card shadow-xs">
           <QueryErrorState error={error} onRetry={() => refetch()} />
         </div>
@@ -132,7 +132,7 @@ export default function DealerDetailPage() {
   function confirmDelete() {
     deleteDealer.mutate(dealer!.id, {
       onSuccess: () => {
-        toast.success('Dealer account deleted');
+        toast.success('Customer account deleted');
         router.push('/admin/dealers');
       },
       onError: (error) => {
@@ -220,14 +220,14 @@ export default function DealerDetailPage() {
         )}
         <StatCard
           label={owed !== null && owed < 0 ? 'Credit Balance' : 'Outstanding Balance'}
-          value={owed === null ? '—' : formatCurrency(Math.abs(owed))}
+          value={owed === null ? '-' : formatCurrency(Math.abs(owed))}
           icon={Wallet}
           tone={owed === null || owed === 0 ? 'default' : owed < 0 ? 'success' : 'warning'}
           hint={
             owed !== null && owed > 0 && pendingInvoices > 0
               ? `Includes invoices of orders not completed yet`
               : owed === 0 && (wallet?.balance ?? 0) > 0
-                ? 'Nothing owed — the extra paid is in the Wallet'
+                ? 'Nothing owed; the extra paid is in the Wallet'
                 : undefined
           }
         />
@@ -238,7 +238,7 @@ export default function DealerDetailPage() {
           tone={(wallet?.balance ?? 0) < 0 ? 'destructive' : (wallet?.balance ?? 0) > 0 ? 'success' : 'default'}
           hint={
             (wallet?.balance ?? 0) < 0
-              ? 'A cheque that funded spent credit bounced — the dealer owes this'
+              ? 'A cheque that funded spent credit bounced; the customer owes this'
               : (wallet?.pending ?? 0) > 0
                 ? `${formatCurrency(wallet?.available ?? 0)} usable · ${formatCurrency(wallet?.pending ?? 0)} waiting for a cheque`
                 : (wallet?.balance ?? 0) > 0
@@ -267,7 +267,7 @@ export default function DealerDetailPage() {
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             <SectionHeader
               title="Order history"
-              description="Latest 10 orders placed by this dealer."
+              description="Latest 10 orders placed by this customer."
               isFetching={ordersFetching && !ordersLoading}
               className="pb-3"
             />
@@ -276,7 +276,7 @@ export default function DealerDetailPage() {
             ) : ordersIsError ? (
               <QueryErrorState error={ordersError} onRetry={() => refetchOrders()} />
             ) : !orders || orders.data.length === 0 ? (
-              <EmptyState icon={ShoppingCart} title="No orders recorded yet" description="Orders placed by this dealer will display here" />
+              <EmptyState icon={ShoppingCart} title="No orders recorded yet" description="Orders placed by this customer will display here" />
             ) : (
               <div className={cn('border-t border-border', ordersFetching && 'opacity-60 transition-opacity')}>
                 <div className="hidden lg:block">
@@ -355,7 +355,7 @@ export default function DealerDetailPage() {
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             <SectionHeader
               title="Invoices"
-              description="Latest 10 invoices issued to this dealer."
+              description="Latest 10 invoices issued to this customer."
               isFetching={invoicesFetching && !invoicesLoading}
               className="pb-3"
             />
@@ -445,7 +445,7 @@ export default function DealerDetailPage() {
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             <SectionHeader
               title="Payment history"
-              description="Latest 10 payments received from this dealer."
+              description="Latest 10 payments received from this customer."
               isFetching={paymentsFetching && !paymentsLoading}
               className="pb-3"
             />
@@ -454,7 +454,7 @@ export default function DealerDetailPage() {
             ) : paymentsIsError ? (
               <QueryErrorState error={paymentsError} onRetry={() => refetchPayments()} />
             ) : !payments || payments.data.length === 0 ? (
-              <EmptyState icon={Wallet} title="No payments recorded yet" description="Payments submitted by this dealer will display here" />
+              <EmptyState icon={Wallet} title="No payments recorded yet" description="Payments submitted by this customer will display here" />
             ) : (
               <div className={cn('border-t border-border', paymentsFetching && 'opacity-60 transition-opacity')}>
                 <div className="hidden lg:block">
@@ -476,7 +476,7 @@ export default function DealerDetailPage() {
                           </TableCell>
                           <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
                           <TableCell className="text-muted-foreground">
-                            {payment.reference ?? payment.chequeNumber ?? '—'}
+                            {payment.reference ?? payment.chequeNumber ?? '-'}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -489,7 +489,7 @@ export default function DealerDetailPage() {
                       <div className="min-w-0">
                         <div className="text-sm font-medium">{formatDate(payment.paymentDate)}</div>
                         <div className="mt-0.5 break-words text-xs text-muted-foreground">
-                          {payment.mode.replace('_', ' ')} &middot; {payment.reference ?? payment.chequeNumber ?? '—'}
+                          {payment.mode.replace('_', ' ')} &middot; {payment.reference ?? payment.chequeNumber ?? '-'}
                         </div>
                       </div>
                       <span className="shrink-0 font-semibold tabular-nums text-success">
@@ -516,7 +516,7 @@ export default function DealerDetailPage() {
               <EmptyState
                 icon={PiggyBank}
                 title="Nothing in the wallet"
-                description="When this dealer pays more than an invoice, the extra is kept here for their next purchase"
+                description="When this customer pays more than an invoice, the extra is kept here for their next purchase"
               />
             ) : (
               <ul className="divide-y divide-border border-t border-border">
@@ -568,7 +568,7 @@ export default function DealerDetailPage() {
                 ))}
                 {wallet.refunded > 0 && (
                   <li className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                    <p className="text-sm text-foreground">Refunded to the dealer</p>
+                    <p className="text-sm text-foreground">Refunded to the customer</p>
                     <span className="shrink-0 font-semibold tabular-nums text-foreground">
                       −{formatCurrency(wallet.refunded)}
                     </span>
@@ -595,11 +595,11 @@ export default function DealerDetailPage() {
 
       {/* Credentials Dialog */}
       <Dialog open={!!credentials} onOpenChange={(open) => !open && setCredentials(null)}>
-        <DialogContent title="Dealer Login Credentials" className="sm:max-w-md">
+        <DialogContent title="Customer Login Credentials" className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Dealer Login Credentials</DialogTitle>
+            <DialogTitle>Customer Login Credentials</DialogTitle>
             <DialogDescription>
-              Provide these initial credentials to the dealer. The password cannot be retrieved again after closing.
+              Provide these initial credentials to the customer. The password cannot be retrieved again after closing.
             </DialogDescription>
           </DialogHeader>
 
@@ -643,9 +643,9 @@ export default function DealerDetailPage() {
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this dealer account?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this customer account?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes {dealer.businessName}&apos;s account. This is only permitted if the dealer has zero orders, invoices, or payment records.
+              This permanently deletes {dealer.businessName}&apos;s account. This is only permitted if the customer has zero orders, invoices, or payment records.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -655,7 +655,7 @@ export default function DealerDetailPage() {
               disabled={deleteDealer.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete Dealer
+              Delete Customer
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -669,11 +669,11 @@ export default function DealerDetailPage() {
           if (!open) setClearPassword('');
         }}
       >
-        <DialogContent title="Clear Dealer Data" className="sm:max-w-md">
+        <DialogContent title="Clear Customer Data" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Clear all data for {dealer.businessName}?</DialogTitle>
             <DialogDescription>
-              This permanently wipes every order, invoice, payment, and return record for this dealer, reversing stock reservations. The dealer&apos;s account profile remains intact.
+              This permanently wipes every order, invoice, payment, and return record for this customer, reversing stock reservations. The customer&apos;s account profile remains intact.
             </DialogDescription>
           </DialogHeader>
 

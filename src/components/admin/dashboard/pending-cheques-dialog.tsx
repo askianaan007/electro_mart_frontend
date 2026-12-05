@@ -157,7 +157,7 @@ export function PendingChequesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Pending dealer cheques breakdown"
+        title="Pending customer cheques breakdown"
         className="flex max-h-[90vh] flex-col gap-4 overflow-hidden sm:max-w-3xl"
       >
         <DialogHeader className="shrink-0">
@@ -165,7 +165,7 @@ export function PendingChequesDialog({
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Clock className="size-4" />
             </div>
-            <DialogTitle>Pending Dealer Cheques Deposit Heatmap</DialogTitle>
+            <DialogTitle>Pending Customer Cheques Deposit Heatmap</DialogTitle>
           </div>
           <DialogDescription>
             Green means upcoming, red means overdue
@@ -219,7 +219,7 @@ export function PendingChequesDialog({
             <EmptyState
               icon={CheckCircle2}
               title="No Pending Cheques"
-              description="Every dealer cheque on record has already cleared."
+              description="Every customer cheque on record has already cleared."
               className="py-10"
             />
           ) : (
@@ -230,7 +230,7 @@ export function PendingChequesDialog({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Deposit Status</TableHead>
-                      <TableHead>Dealer / Owner</TableHead>
+                      <TableHead>Customer / Owner</TableHead>
                       <TableHead>Cheque / Bank</TableHead>
                       <TableHead>Deposit Date</TableHead>
                       <TableHead className="text-right">Amount</TableHead>

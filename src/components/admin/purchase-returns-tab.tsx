@@ -57,7 +57,7 @@ export function PurchaseReturnsTab() {
 
   const { data: suppliers } = useAllSuppliers();
   const deletePurchaseReturn = useDeletePurchaseReturn();
-  // The list endpoint only shallow-includes `purchase` (no line items) —
+  // The list endpoint only shallow-includes `purchase` (no line items);
   // fetch the full purchase on demand so the edit dialog has what it needs
   // to compute remaining-returnable quantities.
   const { data: editingPurchase } = usePurchase(editingReturn?.purchase?.id);
@@ -83,7 +83,7 @@ export function PurchaseReturnsTab() {
     if (!deletingReturn) return;
     deletePurchaseReturn.mutate(deletingReturn.id, {
       onSuccess: () => {
-        toast.success('Return deleted — stock reversed');
+        toast.success('Return deleted; stock reversed');
         setDeletingReturn(null);
       },
       onError: (error) => toast.error(getErrorMessage(error)),
@@ -202,7 +202,7 @@ export function PurchaseReturnsTab() {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-normal break-words">
-                      {purchaseReturn.supplier?.name ?? '—'}
+                      {purchaseReturn.supplier?.name ?? '-'}
                     </TableCell>
                     <TableCell>
                       {purchaseReturn.purchase ? (
@@ -268,7 +268,7 @@ export function PurchaseReturnsTab() {
                 </div>
                 <p className="mt-1 break-words text-sm text-muted-foreground">{purchaseReturn.reason}</p>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{purchaseReturn.supplier?.name ?? '—'}</span>
+                  <span>{purchaseReturn.supplier?.name ?? '-'}</span>
                   {purchaseReturn.purchase ? (
                     <Link
                       href={`/admin/purchases/${purchaseReturn.purchase.id}`}
@@ -327,7 +327,7 @@ export function PurchaseReturnsTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this return?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently reverses return {deletingReturn?.returnNumber} — removes the{' '}
+              This permanently reverses return {deletingReturn?.returnNumber}, removing the{' '}
               {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''} restocked units and the supplier credit
               it applied. This cannot be undone.
             </AlertDialogDescription>

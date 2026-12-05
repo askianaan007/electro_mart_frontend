@@ -340,8 +340,8 @@ export default function RepresentativeDetailPage() {
               <DetailField label="Full name" value={rep.name} />
               <DetailField label="Email / Username" value={rep.email} />
               <DetailField label="Phone" value={<span className="tabular-nums">{rep.phone}</span>} />
-              <DetailField label="NIC / Employee ID" value={rep.nicOrEmployeeId ?? '—'} />
-              <DetailField label="Address" value={rep.address ?? '—'} />
+              <DetailField label="NIC / Employee ID" value={rep.nicOrEmployeeId ?? '-'} />
+              <DetailField label="Address" value={rep.address ?? '-'} />
               <DetailField label="Joining date" value={formatDate(rep.joiningDate)} />
               <DetailField label="Last login" value={rep.lastLoginAt ? formatDate(rep.lastLoginAt) : 'Never'} />
               <DetailField
@@ -356,7 +356,7 @@ export default function RepresentativeDetailPage() {
           <div className={PANEL}>
             <SectionHeader
               title="Assigned products"
-              description="Opt-in catalog scope — with no assignments, this representative sees every active product."
+              description="Opt-in catalog scope: with no assignments, this representative sees every active product."
               isFetching={assignedProductsFetching && !assignedProductsLoading}
               className="pb-3"
               actions={
@@ -746,9 +746,9 @@ export default function RepresentativeDetailPage() {
                                 <Badge variant="destructive">{entry.failureReason ?? 'Failed'}</Badge>
                               )}
                             </TableCell>
-                            <TableCell className="font-mono text-xs">{entry.ipAddress ?? '—'}</TableCell>
+                            <TableCell className="font-mono text-xs">{entry.ipAddress ?? '-'}</TableCell>
                             <TableCell className="hidden max-w-xs truncate text-xs text-muted-foreground lg:table-cell">
-                              {entry.userAgent ?? '—'}
+                              {entry.userAgent ?? '-'}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -769,9 +769,9 @@ export default function RepresentativeDetailPage() {
                           </span>
                         </div>
                         <div className="mt-2 break-all font-mono text-xs text-muted-foreground">
-                          {entry.ipAddress ?? '—'}
+                          {entry.ipAddress ?? '-'}
                         </div>
-                        <div className="mt-1 break-words text-xs text-muted-foreground">{entry.userAgent ?? '—'}</div>
+                        <div className="mt-1 break-words text-xs text-muted-foreground">{entry.userAgent ?? '-'}</div>
                       </div>
                     ))}
                   </div>
@@ -825,9 +825,9 @@ export default function RepresentativeDetailPage() {
                             <TableCell className="tabular-nums">{formatDate(entry.createdAt)}</TableCell>
                             <TableCell className="font-medium">{entry.action.replaceAll('_', ' ')}</TableCell>
                             <TableCell className="hidden max-w-xs truncate text-muted-foreground lg:table-cell">
-                              {entry.details ?? '—'}
+                              {entry.details ?? '-'}
                             </TableCell>
-                            <TableCell className="hidden font-mono text-xs lg:table-cell">{entry.ipAddress ?? '—'}</TableCell>
+                            <TableCell className="hidden font-mono text-xs lg:table-cell">{entry.ipAddress ?? '-'}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -842,9 +842,9 @@ export default function RepresentativeDetailPage() {
                             {formatDate(entry.createdAt)}
                           </span>
                         </div>
-                        <div className="mt-2 break-words text-xs text-muted-foreground">{entry.details ?? '—'}</div>
+                        <div className="mt-2 break-words text-xs text-muted-foreground">{entry.details ?? '-'}</div>
                         <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                          {entry.ipAddress ?? '—'}
+                          {entry.ipAddress ?? '-'}
                         </div>
                       </div>
                     ))}
@@ -910,7 +910,7 @@ export default function RepresentativeDetailPage() {
             <AlertDialogTitle>Delete this representative?</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently deletes {rep.name}&apos;s account. This only works if the representative has no
-              customers, orders, or other related records — otherwise block the account instead.
+              customers, orders, or other related records; otherwise block the account instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

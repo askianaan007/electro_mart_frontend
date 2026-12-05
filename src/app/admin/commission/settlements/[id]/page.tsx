@@ -78,7 +78,7 @@ export default function SettlementDetailPage() {
   }
 
   // A cheque payout leaves the settlement APPROVED until the cheque clears (then PAID). While
-  // it's pending the settlement can't be rejected or paid again — the cheque must be marked
+  // it's pending the settlement can't be rejected or paid again; the cheque must be marked
   // returned first. A returned cheque is final; the settlement can then be paid again.
   // Settlement cheques only move forward: PENDING → CLEARED / RETURNED.
   const chequePending = settlement.chequeStatus === 'PENDING';
@@ -196,7 +196,7 @@ export default function SettlementDetailPage() {
         >
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            A payout cheque is pending. Mark it cleared once the bank honours it — that records the commission
+            A payout cheque is pending. Mark it cleared once the bank honours it; that records the commission
             expense and marks the settlement paid. To reject this settlement or pay it another way, mark the cheque
             returned first.
           </span>
@@ -226,7 +226,7 @@ export default function SettlementDetailPage() {
             <span className="font-medium">
               Payment reversed{settlement.reversedAt ? ` on ${formatDateTime(settlement.reversedAt)}` : ''}:
             </span>{' '}
-            {settlement.reversalReason ?? '—'}. The payout expense was kept and a matching reversal was posted to
+            {settlement.reversalReason ?? '-'}. The payout expense was kept and a matching reversal was posted to
             Liquid Cash; the commission lines were released back to pending.
           </span>
         </div>

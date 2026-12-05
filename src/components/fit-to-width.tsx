@@ -46,7 +46,7 @@ export function FitToWidth({ children, className }: { children: React.ReactNode;
       {!fits && (
         <div className="mb-2 flex items-center justify-between gap-2 print:hidden">
           <p className="text-xs text-muted-foreground">
-            {zoomed ? 'Actual size — swipe to move around' : 'Scaled to fit your screen'}
+            {zoomed ? 'Actual size, swipe to move around' : 'Scaled to fit your screen'}
           </p>
           <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setZoomed((z) => !z)}>
             {zoomed ? <ZoomOut className="size-3.5" /> : <ZoomIn className="size-3.5" />}

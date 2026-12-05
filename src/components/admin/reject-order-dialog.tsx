@@ -55,7 +55,7 @@ export function RejectOrderDialog({
       <DialogContent title="Reject order">
         <DialogHeader>
           <DialogTitle>Reject this order</DialogTitle>
-          <DialogDescription>The dealer will be notified with this reason.</DialogDescription>
+          <DialogDescription>The customer will be notified with this reason.</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={onSubmit} className="space-y-4">

@@ -186,7 +186,7 @@ export default function CommissionPage() {
                           {settlement.settlementNumber}
                         </Link>
                       </TableCell>
-                      <TableCell>{settlement.representative?.name ?? '—'}</TableCell>
+                      <TableCell>{settlement.representative?.name ?? '-'}</TableCell>
                       <TableCell className="tabular-nums text-muted-foreground">
                         {formatDate(settlement.periodStart)} – {formatDate(settlement.periodEnd)}
                       </TableCell>

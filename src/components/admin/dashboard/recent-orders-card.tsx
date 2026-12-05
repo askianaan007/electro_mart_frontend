@@ -21,7 +21,7 @@ export function RecentOrdersCard({ orders }: { orders: Order[] }) {
             Recent Orders
           </PanelTitle>
         }
-        description={<span className="sm:pl-[42px]">Latest dealer orders and fulfillment state</span>}
+        description={<span className="sm:pl-[42px]">Latest customer orders and fulfillment state</span>}
         className="pb-3"
         actions={
           <Button variant="ghost" size="sm" asChild className="text-primary hover:text-primary">
@@ -34,7 +34,7 @@ export function RecentOrdersCard({ orders }: { orders: Order[] }) {
       />
 
       {orders.length === 0 ? (
-        <EmptyState icon={PackageSearch} title="No orders recorded yet" description="Dealer orders will display here automatically" />
+        <EmptyState icon={PackageSearch} title="No orders recorded yet" description="Customer orders will display here automatically" />
       ) : (
         <>
           {/* Desktop table */}
@@ -43,7 +43,7 @@ export function RecentOrdersCard({ orders }: { orders: Order[] }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Order #</TableHead>
-                  <TableHead>Dealer</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="w-10" />

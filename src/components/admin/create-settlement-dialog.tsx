@@ -127,7 +127,7 @@ export function CreateSettlementDialog({
             </div>
             <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
               Batches every pending commission line for this representative created within the period into a new
-              settlement. Both dates are inclusive — the end date covers that whole day.
+              settlement. Both dates are inclusive; the end date covers that whole day.
             </p>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

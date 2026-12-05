@@ -59,7 +59,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-/** Fields inside the folded "Rep Portal" section — an error there unfolds it. */
+/** Fields inside the folded "Rep Portal" section; an error there unfolds it. */
 const PORTAL_FIELDS = ['retailPrice', 'compareAtPrice'] as const;
 
 function defaultValuesFor(product?: Product): FormValues {

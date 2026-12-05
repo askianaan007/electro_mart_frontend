@@ -107,7 +107,7 @@ export default function CartPage() {
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-destructive">No longer available</p>
                           <p className="text-sm text-muted-foreground">
-                            This product could not be found — remove it to continue.
+                            This product could not be found, remove it to continue.
                           </p>
                         </div>
                         <Button
@@ -154,7 +154,7 @@ export default function CartPage() {
                             </p>
                           </div>
                           <div className="shrink-0 text-right text-sm font-semibold tabular-nums text-foreground">
-                            {row.product ? formatCurrency(Number(row.product.wholesalePrice) * row.quantity) : '—'}
+                            {row.product ? formatCurrency(Number(row.product.wholesalePrice) * row.quantity) : '-'}
                           </div>
                         </div>
                         {inactive && (
@@ -166,7 +166,7 @@ export default function CartPage() {
                         {!inactive && overStock && (
                           <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-warning-foreground dark:text-warning">
                             <AlertTriangle className="size-3.5" />
-                            Only {row.product?.currentStock} in stock — reduce quantity
+                            Only {row.product?.currentStock} in stock, reduce quantity
                           </p>
                         )}
                         <div className="mt-2.5 flex items-center gap-2">

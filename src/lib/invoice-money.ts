@@ -1,6 +1,6 @@
 import type { Invoice, Payment } from '@/lib/api/types';
 
-/** A RETURNED (bounced) cheque never paid anything — mirrors isEffectivePayment on the backend. */
+/** A RETURNED (bounced) cheque never paid anything; mirrors isEffectivePayment on the backend. */
 export function paymentCounts(p: Pick<Payment, 'mode' | 'chequeStatus'>) {
   return !(p.mode === 'CHEQUE' && p.chequeStatus === 'RETURNED');
 }
@@ -8,7 +8,7 @@ export function paymentCounts(p: Pick<Payment, 'mode' | 'chequeStatus'>) {
 /**
  * What an invoice is owed and paid, the same way the backend works it out:
  * net = grand total − returns; paid = effective payments; credit = wallet
- * credit used on it. `excess` is what was paid above net — it sits in the
+ * credit used on it. `excess` is what was paid above net: it sits in the
  * dealer's wallet.
  */
 export function invoiceMoney(invoice: Pick<Invoice, 'grandTotal' | 'netGrandTotal' | 'payments' | 'creditUses'>) {

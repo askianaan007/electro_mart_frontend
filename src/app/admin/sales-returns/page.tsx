@@ -53,7 +53,7 @@ function ItemsBreakdown({ salesReturn }: { salesReturn: SalesReturn }) {
                     Number(item.allocatedDiscount) > 0 ? 'text-destructive' : 'text-muted-foreground',
                   )}
                 >
-                  {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '—'}
+                  {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
                 </TableCell>
                 <TableCell className="text-right font-medium tabular-nums text-destructive">
                   {formatCurrency(item.lineTotal)}
@@ -129,20 +129,20 @@ export default function SalesReturnsPage() {
     <div className="space-y-6 select-none">
       <PageHeader
         title="Sales Returns"
-        description="Product returns from dealers, with automatic restocking and dealer credit adjustments."
+        description="Product returns from customers, with automatic restocking and customer credit adjustments."
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Total Returns Value"
-          value={isLoading ? '—' : formatCurrency(totalReturnedValue)}
+          value={isLoading ? '-' : formatCurrency(totalReturnedValue)}
           icon={DollarSign}
           tone="destructive"
         />
-        <StatCard label="Return Records" value={isLoading ? '—' : totalReturnCases} icon={Undo2} tone="warning" />
+        <StatCard label="Return Records" value={isLoading ? '-' : totalReturnCases} icon={Undo2} tone="warning" />
         <StatCard
           label="Avg Refund Per Return"
-          value={isLoading ? '—' : formatCurrency(avgReturnValue)}
+          value={isLoading ? '-' : formatCurrency(avgReturnValue)}
           icon={Receipt}
           tone="info"
         />
@@ -160,7 +160,7 @@ export default function SalesReturnsPage() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search return # or dealer..."
+              placeholder="Search return # or customer..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -198,7 +198,7 @@ export default function SalesReturnsPage() {
             <EmptyState
               icon={Undo2}
               title="No sales returns recorded yet"
-              description="Returned dealer items will display here with full line item breakdowns"
+              description="Returned customer items will display here with full line item breakdowns"
             />
           )
         ) : (
@@ -212,7 +212,7 @@ export default function SalesReturnsPage() {
                     <TableHead>Return Date</TableHead>
                     <TableHead>Return #</TableHead>
                     <TableHead>Original Order</TableHead>
-                    <TableHead>Dealer</TableHead>
+                    <TableHead>Customer</TableHead>
                     <TableHead>Reason / Notes</TableHead>
                     <TableHead className="text-right">Items</TableHead>
                     <TableHead className="text-right">Total Refund</TableHead>
@@ -246,11 +246,11 @@ export default function SalesReturnsPage() {
                                 {salesReturn.order.orderNumber}
                               </Link>
                             ) : (
-                              '—'
+                              '-'
                             )}
                           </TableCell>
                           <TableCell className="max-w-[14rem] truncate">
-                            {salesReturn.dealer?.businessName ?? '—'}
+                            {salesReturn.dealer?.businessName ?? '-'}
                           </TableCell>
                           <TableCell className="max-w-xs whitespace-normal break-words text-muted-foreground">
                             {salesReturn.reason}
@@ -308,7 +308,7 @@ export default function SalesReturnsPage() {
 
                     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="truncate font-medium text-foreground">
-                        {salesReturn.dealer?.businessName ?? '—'}
+                        {salesReturn.dealer?.businessName ?? '-'}
                       </span>
                       <span className="shrink-0 tabular-nums">
                         {formatDate(salesReturn.returnDate)} &middot; {salesReturn.items.length} item

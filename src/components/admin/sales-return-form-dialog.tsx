@@ -39,7 +39,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 /**
- * The refund is never the original unit price — if the order had a
+ * The refund is never the original unit price: if the order had a
  * discount, the customer already paid less than that. This spells out the
  * math (original price, this line's share of the discount, and the actual
  * refund) so it's clear why the number is lower than the sale price.
@@ -213,7 +213,7 @@ export function SalesReturnFormDialog({
       if (!rule) continue;
       if (chosen.length < rule.min) {
         form.setError(`items.${rowIndex}.quantity`, {
-          message: `Scan at least ${rule.min} serial(s) — those units were sold with serials`,
+          message: `Scan at least ${rule.min} serial(s): those units were sold with serials`,
         });
         return;
       }
@@ -278,7 +278,7 @@ export function SalesReturnFormDialog({
         { orderId: order.id, reason: values.reason, returnDate: values.returnDate, items },
         {
           onSuccess: () => {
-            toast.success('Return recorded — stock restored and dealer credited');
+            toast.success('Return recorded; stock restored and customer credited');
             onOpenChange(false);
           },
           onError: (error) => toast.error(getErrorMessage(error)),

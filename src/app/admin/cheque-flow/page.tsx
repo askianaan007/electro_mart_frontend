@@ -241,7 +241,7 @@ function ChequeFlow() {
     setExporting(kind);
     try {
       const fileBase = `cheque-flow-${month ?? 'all-months'}`;
-      // Manual copies of linked cheques are left out — the linked cheque is exported once.
+      // Manual copies of linked cheques are left out; the linked cheque is exported once.
       const entries = data.entries.filter((e) => !e.duplicateOf);
       const opts = { periodLabel, filterLabel, entries, summary: data.summary, fileBase };
       if (kind === 'excel') {
@@ -430,7 +430,7 @@ function ChequeFlow() {
       </div>
       {isFiltered && (
         <p className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground print:hidden">
-          <Badge variant="warning">Filtered</Badge> {filterParts.join(' · ')} — totals below cover only matching
+          <Badge variant="warning">Filtered</Badge> {filterParts.join(' · ')}: totals below cover only matching
           cheques.
         </p>
       )}
@@ -444,7 +444,7 @@ function ChequeFlow() {
           {data?.truncated && (
             <p className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-foreground dark:text-warning">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-              Showing the first 5,000 cheques only. Pick a single month or add a filter to see the rest — the totals
+              Showing the first 5,000 cheques only. Pick a single month or add a filter to see the rest; the totals
               still cover every matching cheque.
             </p>
           )}
@@ -455,7 +455,7 @@ function ChequeFlow() {
               {data.duplicates === 1
                 ? '1 cheque you added by hand is also recorded in Payments/Credits/Refunds.'
                 : `${data.duplicates} cheques you added by hand are also recorded in Payments/Credits/Refunds.`}{' '}
-              They&apos;re shown greyed and not counted — remove the manual copy from its menu when convenient.
+              They&apos;re shown greyed and not counted; remove the manual copy from its menu when convenient.
             </p>
           )}
 
@@ -552,7 +552,7 @@ function ChequeFlow() {
             <AlertDialogDescription>
               {deleting && (
                 <>
-                  {SIDE_META[deleting.direction].short} cheque {deleting.chequeNumber ?? '(no number)'} —{' '}
+                  {SIDE_META[deleting.direction].short} cheque {deleting.chequeNumber ?? '(no number)'}:{' '}
                   {deleting.partyName}, {formatCurrency(deleting.amount)} on {formatDay(deleting.chequeDate)}. You can
                   undo straight after.
                 </>
@@ -631,7 +631,7 @@ function SidePair({
             actions={actions}
             onAdd={() => onAdd({ direction: d })}
             filtered={filtered}
-            title={titleSuffix ? `${SIDE_META[d].title} — ${titleSuffix}` : undefined}
+            title={titleSuffix ? `${SIDE_META[d].title} · ${titleSuffix}` : undefined}
           />
         </div>
       ))}
@@ -749,7 +749,7 @@ function ClearForm({
       <DialogHeader>
         <DialogTitle>Mark cheque cleared</DialogTitle>
         <DialogDescription>
-          {SIDE_META[entry.direction].short} cheque {entry.chequeNumber ?? '(no number)'} — {entry.partyName},{' '}
+          {SIDE_META[entry.direction].short} cheque {entry.chequeNumber ?? '(no number)'}: {entry.partyName},{' '}
           {formatCurrency(entry.amount)}, dated {formatDay(entry.chequeDate)}.
         </DialogDescription>
       </DialogHeader>
@@ -766,7 +766,7 @@ function ClearForm({
         />
         {future ? (
           <p className="text-xs text-destructive">
-            This cheque is dated {formatDay(entry.chequeDate)} — it can&apos;t be cleared before then.
+            This cheque is dated {formatDay(entry.chequeDate)}; it can&apos;t be cleared before then.
           </p>
         ) : (
           error && date && <p className="text-xs text-destructive">{error}</p>

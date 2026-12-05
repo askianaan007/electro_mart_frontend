@@ -21,7 +21,7 @@ import type { Purchase, PurchaseReturn } from '@/lib/api/types';
 
 /**
  * Standalone returns to this order's supplier whose every item fits what's
- * still returnable on this order — likely recorded from the supplier's page
+ * still returnable on this order, likely recorded from the supplier's page
  * for goods that came on this invoice. Linking moves no money or stock; it
  * makes the order count them, so the same units can't be returned twice.
  */
@@ -63,7 +63,7 @@ export function UnlinkedReturnsNotice({ purchase, returns }: { purchase: Purchas
         to any order
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        If these goods came on this order, link the return here. Nothing changes in stock or money — this order just
+        If these goods came on this order, link the return here. Nothing changes in stock or money; this order just
         starts counting it, so the same units can&apos;t be returned twice.
       </p>
       <ul className="mt-3 space-y-2">

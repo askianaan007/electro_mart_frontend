@@ -115,7 +115,7 @@ export default function OrdersPage() {
   function confirmResetCounter() {
     resetCounter.mutate(undefined, {
       onSuccess: (result) => {
-        toast.success(`Order counter reset — next order will be #${String(result.nextSerial).padStart(5, '0')}`);
+        toast.success(`Order counter reset; next order will be #${String(result.nextSerial).padStart(5, '0')}`);
         setResetOpen(false);
       },
       onError: (error) => {
@@ -135,7 +135,7 @@ export default function OrdersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Orders"
-        description="Review dealer orders, approve incoming requests, track delivery status and handle returns."
+        description="Review customer orders, approve incoming requests, track delivery status and handle returns."
         actions={
           <>
             <Button variant="outline" onClick={() => setResetOpen(true)}>
@@ -200,7 +200,7 @@ export default function OrdersPage() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search order #, dealer..."
+              placeholder="Search order #, customer..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -282,7 +282,7 @@ export default function OrdersPage() {
             <EmptyState
               icon={ShoppingCart}
               title="No orders recorded"
-              description="Dealer orders submitted to the system will display here"
+              description="Customer orders submitted to the system will display here"
             />
           )
         ) : (
@@ -293,7 +293,7 @@ export default function OrdersPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Order #</TableHead>
-                    <TableHead>Customer / Dealer</TableHead>
+                    <TableHead>Customer</TableHead>
                     <TableHead>Order Date</TableHead>
                     <TableHead className="text-right">Total Amount</TableHead>
                     <TableHead>Status</TableHead>
@@ -400,7 +400,7 @@ export default function OrdersPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Reset the order-number counter?</AlertDialogTitle>
             <AlertDialogDescription>
-              Realigns the next order number with what&apos;s actually in the table — one past the highest order number
+              Realigns the next order number with what&apos;s actually in the table: one past the highest order number
               still on record, or #00001 if there are no orders left. Existing order numbers are never changed.
             </AlertDialogDescription>
           </AlertDialogHeader>

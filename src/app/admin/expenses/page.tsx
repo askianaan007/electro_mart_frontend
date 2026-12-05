@@ -43,7 +43,7 @@ import type { Expense } from '@/lib/api/types';
 function PayoutBadge({ expense, className }: { expense: Expense; className?: string }) {
   if (!expense.representativeSettlement) return null;
   return (
-    <Badge variant="info" className={className} title="Commission settlement payout — reverse the settlement's payment to correct it">
+    <Badge variant="info" className={className} title="Commission settlement payout; reverse the settlement's payment to correct it">
       Commission payout · {expense.representativeSettlement.settlementNumber}
     </Badge>
   );
@@ -249,7 +249,7 @@ export default function ExpensesPage() {
                         {formatCurrency(expense.amount)}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {expense.remarks ?? '—'}
+                        {expense.remarks ?? '-'}
                       </TableCell>
                       <TableCell>
                         {expenseActions(expense)}
@@ -275,7 +275,7 @@ export default function ExpensesPage() {
                   </p>
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{formatDate(expense.expenseDate)}</span>
-                    <span className="break-words text-right">{expense.remarks ?? '—'}</span>
+                    <span className="break-words text-right">{expense.remarks ?? '-'}</span>
                   </div>
                 </div>
               ))}

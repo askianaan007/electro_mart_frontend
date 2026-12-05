@@ -27,7 +27,7 @@ interface RecentScan {
   at: number;
 }
 
-// Per-browser list of recent scans (a convenience only — storage may be unavailable).
+// Per-browser list of recent scans (a convenience only; storage may be unavailable).
 const RECENT_EVENT = 'electromart-recent-scans-changed';
 
 function readRecentRaw(): string {
@@ -110,7 +110,7 @@ export default function ScanPage() {
           remember({ code: value, label: `${data.units.length} products share this serial`, href: null });
         } else if (data.kind === 'PRODUCT') {
           scanBeep(false);
-          remember({ code: value, label: `Model barcode — ${data.product?.name ?? 'product'}`, href: null });
+          remember({ code: value, label: `Model barcode: ${data.product?.name ?? 'product'}`, href: null });
         } else {
           scanBeep(false);
           remember({ code: value, label: 'Not registered', href: null });
@@ -131,7 +131,7 @@ export default function ScanPage() {
     <div className="space-y-6">
       <PageHeader
         title="Scan a unit"
-        description="Scan a serial number to open its full history — sale, warranty, customer and supplier returns."
+        description="Scan a serial number to open its full history: sale, warranty, customer and supplier returns."
         actions={
           <Button variant="outline" asChild>
             <Link href="/admin/units">
@@ -173,8 +173,8 @@ export default function ScanPage() {
             </Button>
           </form>
           <p className="text-xs text-muted-foreground">
-            On a phone, tap Camera and point it at the S/N label. A USB or Bluetooth scanner works anywhere on this page
-            — no need to click the box first.
+            On a phone, tap Camera and point it at the S/N label. A USB or Bluetooth scanner works anywhere on this page,
+            so there&apos;s no need to click the box first.
           </p>
         </CardContent>
       </Card>

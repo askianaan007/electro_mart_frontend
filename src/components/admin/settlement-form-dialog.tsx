@@ -96,7 +96,7 @@ export function SettlementFormDialog({
     createSettlement.mutate(body, {
       onSuccess: () => {
         setDuplicate(null);
-        toast.success(body.mode === 'CHEQUE' ? 'Cheque recorded — pending until it clears' : 'Settlement recorded');
+        toast.success(body.mode === 'CHEQUE' ? 'Cheque recorded; pending until it clears' : 'Settlement recorded');
         onOpenChange(false);
       },
       onError: (error) => {

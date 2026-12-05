@@ -8,7 +8,7 @@ import { cameraErrorMessage, cameraUnavailableReason, getCodeDetector } from '@/
 import { cleanSerial, scanBeep, serialKey } from '@/lib/serial';
 
 const SCAN_INTERVAL_MS = 120;
-// A code must show up in two frames in a row before it counts — cuts misreads.
+// A code must show up in two frames in a row before it counts; cuts misreads.
 const STABLE_FRAMES = 2;
 // In multi mode, the same label staying in view isn't scanned again.
 const REPEAT_COOLDOWN_MS = 2500;
@@ -19,12 +19,12 @@ type Props = {
   /** single: close after the first code. multi: keep scanning, one code per label. */
   mode: 'single' | 'multi';
   onDetect: (code: string) => void;
-  /** Codes already taken (e.g. serials in the list) — skipped without a beep. */
+  /** Codes already taken (e.g. serials in the list), skipped without a beep. */
   ignore?: string[];
 };
 
 /**
- * Scan barcodes with the device camera — made for an iPhone/Android held over
+ * Scan barcodes with the device camera, made for an iPhone/Android held over
  * the S/N label. Content unmounts on close, which stops the camera.
  */
 export function CameraScanDialog({
@@ -124,7 +124,7 @@ function CameraScanBody({
                 else offerChoice(codes);
               }
             } catch {
-              // A bad frame — keep going.
+              // A bad frame, keep going.
             }
           }
           if (!cancelled) timer = setTimeout(tick, SCAN_INTERVAL_MS);
@@ -209,7 +209,7 @@ function CameraScanBody({
       {choices.length > 0 ? (
         <div className="space-y-2 rounded-md border border-warning/40 bg-warning/5 p-2">
           <p className="text-xs text-foreground">
-            {choices.length} barcodes in view — tap the serial number (usually marked S/N):
+            {choices.length} barcodes in view, tap the serial number (usually marked S/N):
           </p>
           <div className="flex flex-wrap gap-2">
             {choices.map((code) => (

@@ -59,7 +59,7 @@ export function CategoryManagerDialog({
       { id: editingId, name: trimmed },
       {
         onSuccess: () => {
-          toast.success('Category renamed — matching products were updated too');
+          toast.success('Category renamed; matching products were updated too');
           cancelEdit();
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -208,7 +208,7 @@ export function CategoryManagerDialog({
             <AlertDialogTitle>Delete this category?</AlertDialogTitle>
             <AlertDialogDescription>
               &quot;{deletingCategory?.name}&quot; will be removed. This only works if no product currently uses this
-              category — reassign or update those products first.
+              category; reassign or update those products first.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

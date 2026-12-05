@@ -47,7 +47,7 @@ function ConfirmCollectionDialog({
       { id: submission.id, invoiceId: submission.invoiceId ?? (invoiceId || undefined) },
       {
         onSuccess: () => {
-          toast.success('Collection confirmed — payment recorded');
+          toast.success('Collection confirmed; payment recorded');
           setInvoiceId('');
           onOpenChange(false);
         },

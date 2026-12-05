@@ -155,7 +155,7 @@ export default function DealerOrderDetailPage() {
                     >
                       <span className="font-mono text-foreground">{serial.serialNumber}</span>
                       <span className="text-muted-foreground">
-                        {serial.warrantyExpiresAt ? `Warranty until ${formatDate(serial.warrantyExpiresAt)}` : '—'}
+                        {serial.warrantyExpiresAt ? `Warranty until ${formatDate(serial.warrantyExpiresAt)}` : '-'}
                       </span>
                     </li>
                   ))}

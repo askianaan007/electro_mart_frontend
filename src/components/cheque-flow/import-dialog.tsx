@@ -147,7 +147,7 @@ function ImportWizard({ close }: { close: () => void }) {
       return;
     }
     if (nextRows.length > 2000) {
-      toast.error(`The file has ${nextRows.length} cheques — import at most 2,000 at a time.`);
+      toast.error(`The file has ${nextRows.length} cheques; import at most 2,000 at a time.`);
       return;
     }
     previewMutation.mutate(
@@ -197,7 +197,7 @@ function ImportWizard({ close }: { close: () => void }) {
                 label: 'Undo',
                 onClick: () =>
                   undo.mutate(result.importId, {
-                    onSuccess: (r) => toast.success(`Import undone — ${r.removed} cheques removed`),
+                    onSuccess: (r) => toast.success(`Import undone; ${r.removed} cheques removed`),
                     onError: (e) => toast.error(getErrorMessage(e)),
                   }),
               },
@@ -217,9 +217,9 @@ function ImportWizard({ close }: { close: () => void }) {
           <FileSpreadsheet className="size-5 text-success" /> Import cheques from Excel
         </DialogTitle>
         <DialogDescription>
-          {step === 'file' && 'Step 1 of 3 — choose your cheque sheet (.xlsx).'}
-          {step === 'map' && 'Step 2 of 3 — check which column holds what.'}
-          {step === 'preview' && 'Step 3 of 3 — review before saving. Nothing is saved until you press Save.'}
+          {step === 'file' && 'Step 1 of 3: choose your cheque sheet (.xlsx).'}
+          {step === 'map' && 'Step 2 of 3: check which column holds what.'}
+          {step === 'preview' && 'Step 3 of 3: review before saving. Nothing is saved until you press Save.'}
         </DialogDescription>
       </DialogHeader>
 
@@ -379,7 +379,7 @@ function FileStep({
             {reading ? 'Reading…' : fileName || 'Choose or drop an .xlsx file'}
           </span>
           <span className="text-xs text-muted-foreground">
-            Customer and supplier blocks side by side, like your CHEQUE FLOW sheet. Read on this device — nothing is
+            Customer and supplier blocks side by side, like your CHEQUE FLOW sheet. Read on this device; nothing is
             uploaded until you save.
           </span>
         </button>
@@ -481,7 +481,7 @@ function BlockMapping({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>— not in sheet —</SelectItem>
+                    <SelectItem value={NONE}>(not in sheet)</SelectItem>
                     {headers.map((h, i) => (
                       <SelectItem key={i} value={String(i)}>
                         {columnName(i)}
@@ -545,12 +545,12 @@ function PreviewStep({
       </div>
       {skippedSubtotals > 0 && (
         <p className="text-xs text-muted-foreground">
-          {`${skippedSubtotals} month heading / subtotal row${skippedSubtotals === 1 ? ' was' : 's were'} left out — they aren't cheques.`}
+          {`${skippedSubtotals} month heading / subtotal row${skippedSubtotals === 1 ? ' was' : 's were'} left out; they aren't cheques.`}
         </p>
       )}
       {stale && (
         <p className="rounded-md bg-warning/10 px-3 py-2 text-xs font-medium text-warning-foreground dark:text-warning">
-          You changed some cheque numbers — re-check the rows before saving.
+          You changed some cheque numbers; re-check the rows before saving.
         </p>
       )}
       <ul className="max-h-[55dvh] divide-y overflow-y-auto rounded-lg border border-border scrollbar-thin">
@@ -593,10 +593,10 @@ function PreviewStep({
                 </span>
               </div>
               <div className="min-w-0">
-                <p className="break-words font-medium">{e?.partyName ?? String(raw.partyName ?? '—')}</p>
+                <p className="break-words font-medium">{e?.partyName ?? String(raw.partyName ?? '-')}</p>
                 <p className="text-xs text-muted-foreground">
-                  {e ? formatDay(e.chequeDate) : String(raw.chequeDate ?? '—')} ·{' '}
-                  {e?.bankName ?? String(raw.bankName ?? '—')}
+                  {e ? formatDay(e.chequeDate) : String(raw.chequeDate ?? '-')} ·{' '}
+                  {e?.bankName ?? String(raw.bankName ?? '-')}
                   {e?.invoiceRef ? ` · ${e.invoiceRef}` : ''}
                   {e ? ` · ${STATUS_META[e.status].label}` : ''}
                   {e?.clearedDate ? ` ${formatDay(e.clearedDate)}` : ''}
@@ -622,7 +622,7 @@ function PreviewStep({
                   className="h-8 w-32 font-mono text-xs"
                 />
                 <span className="font-semibold tabular-nums">
-                  {e ? formatCurrency(e.amount) : String(raw.amount ?? '—')}
+                  {e ? formatCurrency(e.amount) : String(raw.amount ?? '-')}
                 </span>
               </div>
             </li>
@@ -677,7 +677,7 @@ function RecentImports() {
               onClick={() =>
                 confirmId &&
                 undo.mutate(confirmId, {
-                  onSuccess: (r) => toast.success(`Import undone — ${r.removed} cheques removed`),
+                  onSuccess: (r) => toast.success(`Import undone; ${r.removed} cheques removed`),
                   onError: (e) => toast.error(getErrorMessage(e)),
                 })
               }

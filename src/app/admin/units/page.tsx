@@ -202,7 +202,7 @@ function UnitsTab() {
                           </span>
                         </Link>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -371,7 +371,7 @@ function ProductCell({ product }: { product: ProductUnitListRow['product'] }) {
 
 // `now` is when the list was fetched, so days-left stays stable across re-renders.
 function WarrantyCell({ expiresAt, now, inline }: { expiresAt: string | null; now: number; inline?: boolean }) {
-  if (!expiresAt) return <span className="text-muted-foreground">—</span>;
+  if (!expiresAt) return <span className="text-muted-foreground">-</span>;
   const days = Math.ceil((new Date(expiresAt).getTime() - now) / 86_400_000);
   const hint = days < 0 ? 'Expired' : days <= 30 ? `${days}d left` : null;
   const tone =

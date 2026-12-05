@@ -38,15 +38,15 @@ import { businessToday, cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { SalesAnalysisRow } from '@/lib/api/types';
 
 function downloadSalesAnalysisCsv(filename: string, rows: SalesAnalysisRow[]) {
-  const header = ['Order #', 'Invoice #', 'Dealer', 'Date', 'Selling Price', 'Buying Price', 'Profit'];
+  const header = ['Order #', 'Invoice #', 'Customer', 'Date', 'Selling Price', 'Buying Price', 'Profit'];
   downloadCsv(
     filename,
     header,
     rows.map((row) => [
       row.orderNumber,
-      row.invoiceNumber ?? '—',
+      row.invoiceNumber ?? '-',
       row.dealerName,
-      row.date ? formatDate(row.date) : '—',
+      row.date ? formatDate(row.date) : '-',
       row.sellingPrice,
       row.buyingPrice,
       row.profit,
@@ -118,7 +118,7 @@ export default function SalesAnalysisPage() {
     <div className="space-y-6 select-none">
       <PageHeader
         title="Sales Analysis & Profitability"
-        description="Net profit breakdown per delivered order — selling price minus buying price, minus operating expenses."
+        description="Net profit breakdown per delivered order: selling price minus buying price, minus operating expenses."
         actions={
           <Button
             variant="outline"
@@ -170,7 +170,7 @@ export default function SalesAnalysisPage() {
             />
             <StatCard
               label="Total expenses"
-              value={expensesExcluded ? '—' : formatCurrency(summary.totalExpenses)}
+              value={expensesExcluded ? '-' : formatCurrency(summary.totalExpenses)}
               icon={Receipt}
               tone="warning"
               hint={expensesExcluded ? 'Not applied while filtered' : undefined}
@@ -187,7 +187,7 @@ export default function SalesAnalysisPage() {
             {expensesExcluded && (
               <p className="flex items-start gap-1.5 text-xs text-muted-foreground sm:col-span-2 lg:col-span-3 xl:col-span-5">
                 <Info className="mt-px size-3.5 shrink-0" />
-                Expenses aren&apos;t attributed to dealers, so they&apos;re excluded while a dealer or search filter is
+                Expenses aren&apos;t attributed to customers, so they&apos;re excluded while a customer or search filter is
                 applied.
               </p>
             )}
@@ -207,7 +207,7 @@ export default function SalesAnalysisPage() {
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search order #, invoice, dealer..."
+              placeholder="Search order #, invoice, customer..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -301,7 +301,7 @@ export default function SalesAnalysisPage() {
                   <TableRow>
                     <TableHead>Order #</TableHead>
                     <TableHead>Invoice #</TableHead>
-                    <TableHead>Customer / Dealer</TableHead>
+                    <TableHead>Customer</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead className="text-right">Selling Price</TableHead>
                     <TableHead className="text-right">Buying Cost</TableHead>
@@ -322,10 +322,10 @@ export default function SalesAnalysisPage() {
                           </Link>
                         </TableCell>
                         <TableCell className="font-mono text-xs text-muted-foreground">
-                          {row.invoiceNumber ? `#${row.invoiceNumber}` : '—'}
+                          {row.invoiceNumber ? `#${row.invoiceNumber}` : '-'}
                         </TableCell>
                         <TableCell className="font-medium">{row.dealerName}</TableCell>
-                        <TableCell className="text-muted-foreground">{row.date ? formatDate(row.date) : '—'}</TableCell>
+                        <TableCell className="text-muted-foreground">{row.date ? formatDate(row.date) : '-'}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums">
                           {formatCurrency(row.sellingPrice)}
                         </TableCell>
@@ -362,7 +362,7 @@ export default function SalesAnalysisPage() {
                       </Link>
                       <span className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Calendar className="size-3" />
-                        {row.date ? formatDate(row.date) : '—'}
+                        {row.date ? formatDate(row.date) : '-'}
                       </span>
                     </div>
 

@@ -17,7 +17,7 @@ export interface AuthShellProps {
 
 const FEATURES: { icon: LucideIcon; title: string; description: string }[] = [
   { icon: Boxes, title: 'Smart Inventory', description: 'Real-time stock and product tracking' },
-  { icon: TrendingUp, title: 'Business Insights', description: 'Sales, collections and dealer performance' },
+  { icon: TrendingUp, title: 'Business Insights', description: 'Sales, collections and customer performance' },
   { icon: ShieldCheck, title: 'Secure & Reliable', description: 'Role-based access, encrypted sessions' },
 ];
 
@@ -82,12 +82,12 @@ export function AuthShell({
       <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-gradient-to-t from-black/50 to-transparent" />
 
       <div className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_460px] lg:gap-16 lg:px-12 xl:px-16">
-        {/* Brand story — desktop */}
+        {/* Brand story: desktop */}
         <section className="hidden flex-col text-white lg:flex">
           <h2 className="text-5xl font-bold leading-[1.05] tracking-tight xl:text-6xl">
             Electro <span className="text-brand-red">Mart</span>
           </h2>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-white/95 xl:text-4xl">ERP &amp; Dealer Portal</p>
+          <p className="mt-3 text-3xl font-semibold tracking-tight text-white/95 xl:text-4xl">ERP &amp; Customer Portal</p>
 
           <div className="mt-7 flex h-[3px] w-24 overflow-hidden rounded-full" aria-hidden>
             <span className="w-1/3 bg-white/40" />
@@ -96,7 +96,7 @@ export function AuthShell({
           </div>
 
           <p className="mt-7 max-w-md text-lg leading-relaxed text-white/80">
-            Powering your business with smart ERP solutions and seamless dealer management.
+            Powering your business with smart ERP solutions and seamless customer management.
           </p>
 
           <ul className="mt-14 grid max-w-2xl grid-cols-3 gap-6">
@@ -133,7 +133,7 @@ export function AuthShell({
                 {(
                   [
                     { value: 'ADMIN', label: 'Admin Portal', icon: ShieldCheck },
-                    { value: 'DEALER', label: 'Dealer Portal', icon: Store },
+                    { value: 'DEALER', label: 'Customer Portal', icon: Store },
                   ] as const
                 ).map((option) => {
                   const active = (option.value === 'ADMIN') === isAdmin;
@@ -167,7 +167,7 @@ export function AuthShell({
           {/* Mobile tagline under the card */}
           <p className="mt-6 text-center text-sm text-white/75 lg:hidden">
             Electro <span className="font-semibold text-brand-red">Mart</span>{' '}
-            · ERP &amp; Dealer Portal
+            · ERP &amp; Customer Portal
           </p>
         </main>
       </div>

@@ -17,7 +17,7 @@ export function Brand({
   className?: string;
 }) {
   const large = Boolean(subtitle);
-  const SubtitleIcon = subtitle?.toLowerCase().includes('dealer') ? Store : ShieldCheck;
+  const SubtitleIcon = subtitle?.toLowerCase().includes('customer') ? Store : ShieldCheck;
 
   const content = (
     <>
@@ -61,7 +61,7 @@ export function Brand({
     return (
       <Link
         href={href}
-        aria-label="Electro Mart — go to dashboard"
+        aria-label="Electro Mart, go to dashboard"
         className={cn(
           'group/brand -m-1.5 flex min-w-0 items-center gap-3 rounded-xl p-1.5 outline-none transition-colors hover:bg-muted/70 focus-visible:ring-[3px] focus-visible:ring-ring/30',
           className,
