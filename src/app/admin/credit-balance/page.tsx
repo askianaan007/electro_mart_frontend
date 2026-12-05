@@ -451,7 +451,7 @@ export default function CreditBalancePage() {
           )}
         >
           {Array.from({ length: hasWallets ? 4 : 2 }).map((_, i) => (
-            <Skeleton key={i} className="h-[136px] w-[170px] shrink-0 rounded-xl sm:w-auto" />
+            <Skeleton key={i} className="h-[136px] w-full shrink-0 rounded-xl sm:w-auto" />
           ))}
         </div>
       ) : summaryError ? (
@@ -464,7 +464,7 @@ export default function CreditBalancePage() {
               hasWallets ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2',
             )}
           >
-            <Rise step={1} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+            <Rise step={1} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
               <HeroKpiCard
                 label="Credit Balance"
                 value={summary.totalOwed ?? summary.balance}
@@ -476,7 +476,7 @@ export default function CreditBalancePage() {
               />
             </Rise>
             {hasWallets && (
-              <Rise step={2} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={2} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Suppliers"
                   value={summary.balance}
@@ -489,7 +489,7 @@ export default function CreditBalancePage() {
               </Rise>
             )}
             {hasWallets && (
-              <Rise step={3} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={3} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Customer Wallets"
                   value={customerWallets}
@@ -501,7 +501,7 @@ export default function CreditBalancePage() {
                 />
               </Rise>
             )}
-            <Rise step={hasWallets ? 4 : 2} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+            <Rise step={hasWallets ? 4 : 2} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
               <HeroKpiCard
                 label="Pending Settlements"
                 value={summary.pendingChequeSettlements}

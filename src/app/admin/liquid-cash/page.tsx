@@ -351,7 +351,7 @@ export default function LiquidCashPage() {
         <>
           <div className="flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-[136px] w-[170px] shrink-0 rounded-xl sm:w-auto" />
+              <Skeleton key={i} className="h-[136px] w-full shrink-0 rounded-xl sm:w-auto" />
             ))}
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
@@ -374,7 +374,7 @@ export default function LiquidCashPage() {
                 meaning: navy/red for the health of the balance itself, blue matches investments in the History
                 table below, green is money coming in, amber is money going out. */}
             <div className="flex gap-3 overflow-x-auto pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
-              <Rise step={1} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={1} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Cash Position"
                   value={summary.balance}
@@ -385,7 +385,7 @@ export default function LiquidCashPage() {
                   subtitle="All cleared cash, right now"
                 />
               </Rise>
-              <Rise step={2} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={2} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Net Capital"
                   value={summary.totalInvestments}
@@ -396,7 +396,7 @@ export default function LiquidCashPage() {
                 />
               </Rise>
               {/* Incoming and outgoing are deliberately kept apart; adding them together means nothing. */}
-              <Rise step={3} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={3} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Incoming"
                   value={summary.pendingIn}
@@ -406,7 +406,7 @@ export default function LiquidCashPage() {
                   subtitle="Cheques waiting to clear"
                 />
               </Rise>
-              <Rise step={4} className="h-full w-[170px] shrink-0 snap-start sm:w-auto">
+              <Rise step={4} className="h-[136px] w-full shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
                   label="Outgoing"
                   value={summary.pendingOut}
