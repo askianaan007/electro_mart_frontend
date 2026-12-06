@@ -463,7 +463,7 @@ function SalesAnalysisContent() {
                           <p className="text-xs text-muted-foreground">Sales</p>
                           <p className="font-medium tabular-nums">{formatCurrency(row.sellingPrice)}</p>
                         </div>
-                        <div>
+                        <div className="min-w-0 text-right">
                           <p className="text-xs text-muted-foreground">Cost of goods</p>
                           <p className="tabular-nums text-muted-foreground">{formatCurrency(row.buyingPrice)}</p>
                         </div>
