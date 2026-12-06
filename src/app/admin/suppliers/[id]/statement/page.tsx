@@ -17,6 +17,9 @@ import {
   type StatementTransportLine,
 } from '@/components/admin/supplier-statement-print-layout';
 import { useSupplier } from '@/hooks/use-suppliers';
+import { purchaseKeys } from '@/hooks/use-purchases';
+import { purchaseReturnKeys } from '@/hooks/use-purchase-returns';
+import { creditKeys } from '@/hooks/use-credits';
 import { api } from '@/lib/api/endpoints';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { businessToday } from '@/lib/utils';
@@ -61,6 +64,7 @@ export default function SupplierStatementPage() {
   const {
     data: supplier,
     isLoading: supplierLoading,
+    isFetching: supplierFetching,
     isError: supplierIsError,
     error: supplierError,
     refetch: refetchSupplier,
@@ -69,11 +73,12 @@ export default function SupplierStatementPage() {
   const {
     data: purchaseRows,
     isLoading: purchasesLoading,
+    isFetching: purchasesFetching,
     isError: purchasesIsError,
     error: purchasesError,
     refetch: refetchPurchases,
   } = useQuery({
-    queryKey: ['supplier-statement', 'purchases', id, dateFrom, dateTo],
+    queryKey: [...purchaseKeys.all, 'statement', id, dateFrom, dateTo],
     queryFn: () =>
       fetchAllPages((page, limit) => api.purchases.list({ supplierId: id, dateFrom, dateTo, page, limit })),
     enabled: !!id,
@@ -81,11 +86,12 @@ export default function SupplierStatementPage() {
   const {
     data: returnRows,
     isLoading: returnsLoading,
+    isFetching: returnsFetching,
     isError: returnsIsError,
     error: returnsError,
     refetch: refetchReturns,
   } = useQuery({
-    queryKey: ['supplier-statement', 'returns', id, dateFrom, dateTo],
+    queryKey: [...purchaseReturnKeys.all, 'statement', id, dateFrom, dateTo],
     queryFn: () =>
       fetchAllPages((page, limit) => api.purchaseReturns.list({ supplierId: id, dateFrom, dateTo, page, limit })),
     enabled: !!id,
@@ -93,16 +99,18 @@ export default function SupplierStatementPage() {
   const {
     data: settlementRows,
     isLoading: settlementsLoading,
+    isFetching: settlementsFetching,
     isError: settlementsIsError,
     error: settlementsError,
     refetch: refetchSettlements,
   } = useQuery({
-    queryKey: ['supplier-statement', 'settlements', id, dateFrom, dateTo],
+    queryKey: [...creditKeys.all, 'statement', id, dateFrom, dateTo],
     queryFn: () => fetchAllPages((page, limit) => api.credits.settlements(id, { dateFrom, dateTo, page, limit })),
     enabled: !!id,
   });
 
   const isLoading = supplierLoading || purchasesLoading || returnsLoading || settlementsLoading;
+  const isRefreshing = supplierFetching || purchasesFetching || returnsFetching || settlementsFetching;
   const isError = supplierIsError || purchasesIsError || returnsIsError || settlementsIsError;
   const firstError = supplierError ?? purchasesError ?? returnsError ?? settlementsError;
   function retryAll() {
@@ -209,7 +217,7 @@ export default function SupplierStatementPage() {
             <Button variant="outline" onClick={applyPeriod}>
               Update
             </Button>
-            <PrintButton variant="default" disabled={isLoading || isError || !supplier} />
+            <PrintButton variant="default" disabled={isRefreshing || isLoading || isError || !supplier} />
           </>
         }
       />

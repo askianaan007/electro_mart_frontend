@@ -280,7 +280,10 @@ export function SupplierStatementPrintLayout({
       )}
 
       <div className="mt-[8mm] break-inside-avoid border-t-2 border-black pt-[4mm] text-[12pt] font-bold">
-        Balance For This Period: {formatCurrency(balanceForPeriod)}
+        Net Movement from Listed Entries: {formatCurrency(balanceForPeriod)}
+        <p className="mt-1 text-[9pt] font-normal">
+          Opening balances, supplier refunds, and replacement receipts are outside this statement.
+        </p>
       </div>
 
       <div className="mb-[6mm] mt-[16mm] flex break-inside-avoid justify-between text-[10pt]">

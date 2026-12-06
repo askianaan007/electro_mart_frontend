@@ -38,6 +38,7 @@ export interface LedgerStatementRow {
   description: string;
   mode: string | null;
   faceAmount: string | number;
+  balanceImpact?: string | number;
   balanceBefore: string | number;
   balanceAfter: string | number;
 }
@@ -157,7 +158,8 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
     });
   }
 
-  const SUMMARY_HEIGHT = 16;
+  const showBalanceImpact = options.rows.some((row) => row.balanceImpact !== undefined);
+  const SUMMARY_HEIGHT = options.summaryItems.length ? 16 : 0;
   const TABLE_START_Y = SUMMARY_TOP + SUMMARY_HEIGHT + 6;
   // Room reserved at the top of page 2+: just clears the thin brand stripe, since those
   // pages don't repeat the full letterhead.
@@ -167,7 +169,7 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
     startY: TABLE_START_Y,
     margin: { top: CONTINUATION_TOP, left: PAGE_MARGIN, right: PAGE_MARGIN, bottom: 20 },
     theme: 'grid',
-    head: [['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Amount', 'Balance After']],
+    head: [['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', showBalanceImpact ? 'Face Amount' : 'Amount', ...(showBalanceImpact ? ['Balance Impact'] : []), 'Balance After']],
     body: options.rows.map((row) => [
       formatStatementDate(row.date),
       row.typeLabel,
@@ -176,6 +178,7 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
       row.mode ? row.mode.replace('_', ' ') : '-',
       formatCurrency(row.balanceBefore),
       `${Number(row.faceAmount) >= 0 ? '+' : ''}${formatCurrency(row.faceAmount)}`,
+      ...(showBalanceImpact ? [row.balanceImpact === undefined ? '-' : formatCurrency(row.balanceImpact)] : []),
       formatCurrency(row.balanceAfter),
     ]),
     styles: { fontSize: 8, cellPadding: 2.5, lineColor: SLATE_300, lineWidth: 0.2 },
@@ -185,6 +188,7 @@ export async function downloadLedgerStatementPdf(options: LedgerStatementOptions
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
       7: { halign: 'right', fontStyle: 'bold' },
+      ...(showBalanceImpact ? { 8: { halign: 'right', fontStyle: 'bold' } } : {}),
     },
     didParseCell: (data) => {
       if (data.section !== 'body') return;

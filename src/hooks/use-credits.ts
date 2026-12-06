@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/endpoints';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
+import { liquidCashKeys } from './use-liquid-cash';
 import type { ChequeStatus, PaymentMode, PaginationParams } from '@/lib/api/types';
 
 export type CreditsSummaryParams = PaginationParams & { onlyOutstanding?: boolean };
@@ -62,6 +65,9 @@ export function useCreateSettlement(supplierId: string) {
     }) => api.credits.createSettlement(supplierId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
+      queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
@@ -74,6 +80,9 @@ export function useUpdateChequeStatus() {
       api.credits.updateChequeStatus(vars.paymentId, vars.status),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
+      queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
@@ -85,6 +94,9 @@ export function useDeleteSettlement() {
     mutationFn: (paymentId: string) => api.credits.deleteSettlement(paymentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
+      queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });

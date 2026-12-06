@@ -5,6 +5,9 @@ import { invoiceKeys } from './use-invoices';
 import { orderKeys } from './use-orders';
 import { paymentKeys } from './use-payments';
 import { refundKeys } from './use-refunds';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
+import { dashboardKeys } from './use-dashboard';
 
 // Under dealerKeys.all, so anything that refreshes dealers (payments, returns) refreshes the wallet too.
 export const walletKeys = {
@@ -25,6 +28,9 @@ function invalidateWalletRelated(queryClient: ReturnType<typeof useQueryClient>)
   queryClient.invalidateQueries({ queryKey: orderKeys.all });
   queryClient.invalidateQueries({ queryKey: paymentKeys.all });
   queryClient.invalidateQueries({ queryKey: refundKeys.all });
+  queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+  queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
+  queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
 }
 
 export function useUseWalletCredit() {

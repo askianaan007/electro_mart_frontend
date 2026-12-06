@@ -3,6 +3,8 @@ import { api } from '@/lib/api/endpoints';
 import { purchaseKeys } from './use-purchases';
 import { inventoryKeys } from './use-inventory';
 import { creditKeys } from './use-credits';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
 import type { PaginationParams } from '@/lib/api/types';
 
 export type PurchaseReturnParams = PaginationParams & {
@@ -47,6 +49,8 @@ function invalidatePurchaseReturnRelated(queryClient: ReturnType<typeof useQuery
   queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
   queryClient.invalidateQueries({ queryKey: ['product-units'] });
   queryClient.invalidateQueries({ queryKey: creditKeys.all });
+  queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+  queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
   queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 }
 

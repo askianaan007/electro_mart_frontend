@@ -1,21 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Banknote, BanknoteArrowDown, FileCheck, Landmark, Wallet } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { DuplicateConfirmDialog } from '@/components/admin/duplicate-confirm-dialog';
 import { undoErrorMessage, useCreatePayment, useUndoPayment, useUpdatePayment } from '@/hooks/use-payments';
 import { useDealerWallet, useUseWalletCredit } from '@/hooks/use-dealer-wallet';
 import { isPossibleDuplicate } from '@/lib/api/duplicate';
 import { getErrorMessage } from '@/lib/api/error';
-import { businessToday, formatCurrency } from '@/lib/utils';
+import { businessToday, cn, formatCurrency } from '@/lib/utils';
 import { invoiceMoney, paymentCounts } from '@/lib/invoice-money';
 import type { Invoice, Payment } from '@/lib/api/types';
 
@@ -59,6 +60,13 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>;
 
+const PAYMENT_METHODS = [
+  { value: 'CASH', label: 'Cash', icon: Banknote },
+  { value: 'CHEQUE', label: 'Cheque', icon: FileCheck },
+  { value: 'BANK_TRANSFER', label: 'Bank transfer', icon: Landmark },
+  { value: 'WALLET', label: 'Wallet', icon: Wallet },
+] as const;
+
 function defaultValuesFor(payment?: Payment | null): FormValues {
   return {
     amount: payment ? String(payment.amount) : '',
@@ -85,6 +93,7 @@ export function RecordPaymentDialog({
   payment?: Payment | null;
 }) {
   const isEdit = !!payment;
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const effectiveInvoice = payment?.invoice ?? invoice ?? null;
   const createPayment = useCreatePayment();
   const useWalletCredit = useUseWalletCredit();
@@ -221,33 +230,93 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={isEdit ? 'Edit payment' : 'Record payment'}>
+      <DialogContent
+        title={isEdit ? 'Edit payment' : 'Record payment'}
+        mobileFullScreen
+        className="gap-4 scroll-pb-24 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"
+        onInteractOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          if (titleRef.current) {
+            event.preventDefault();
+            titleRef.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit payment' : 'Record a payment'}</DialogTitle>
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-800 text-white">
+              <BanknoteArrowDown aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg focus:outline-none">
+                {isEdit ? 'Edit payment' : 'Record a payment'}
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {isEdit ? 'Update the payment details.' : 'Choose how the customer paid.'}
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
         {effectiveInvoice && (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-xl border border-border bg-muted/40 px-4 py-3 [overflow-wrap:anywhere]">
+            <div className="min-w-0 flex-1 basis-28">
               <p className="text-xs text-muted-foreground">Invoice</p>
-              <p className="truncate font-medium">{effectiveInvoice.invoiceNumber}</p>
+              <p className="font-semibold">{effectiveInvoice.invoiceNumber}</p>
+              {(effectiveInvoice.dealer?.businessName || payment?.dealer?.businessName) && (
+                <p className="text-xs text-muted-foreground">{dealerName}</p>
+              )}
             </div>
-            <div className="text-right">
+            <div className="min-w-0">
               <p className="text-xs text-muted-foreground">Remaining balance</p>
-              <p className="font-semibold tabular-nums">{formatCurrency(Math.max(remaining, 0))}</p>
+              <p className="text-lg font-semibold leading-tight tabular-nums">LKR {formatCurrency(Math.max(remaining, 0))}</p>
             </div>
           </div>
         )}
         <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="min-w-0 space-y-4">
+            <FormField
+              control={form.control}
+              name="mode"
+              render={({ field }) => (
+                <FormItem>
+                  <fieldset className="min-w-0">
+                    <legend className="mb-2 text-sm font-medium">Payment method</legend>
+                    <div className={cn('grid grid-cols-2 gap-2', canPayFromWallet || isWallet ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+                      {PAYMENT_METHODS.filter(({ value }) => value !== 'WALLET' || canPayFromWallet || isWallet).map((method) => (
+                        <label key={method.value} className="relative min-w-0 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={field.name}
+                            value={method.value}
+                            checked={field.value === method.value}
+                            onChange={() => field.onChange(method.value)}
+                            onBlur={field.onBlur}
+                            className="peer sr-only"
+                          />
+                          <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 peer-checked:border-primary/50 peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                            <method.icon aria-hidden="true" className="size-4 shrink-0" />
+                            {method.label}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField
               control={form.control}
               name="amount"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>{isWallet ? 'Amount from wallet' : 'Amount received'}</FormLabel>
-                  <FormControl>
-                    <Input type="number" min={0.01} step="0.01" inputMode="decimal" {...field} />
-                  </FormControl>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs font-semibold text-muted-foreground">LKR</span>
+                    <FormControl>
+                      <Input type="number" min={0.01} step="0.01" inputMode="decimal" className="h-12 pl-12 text-lg font-semibold tabular-nums sm:text-lg" {...field} />
+                    </FormControl>
+                  </div>
                   <FormMessage />
                   {isWallet && (
                     <p className={`text-xs ${walletError ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -263,75 +332,54 @@ export function RecordPaymentDialog({
                   {excess > 0 && (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm">
                       <p className="font-medium text-foreground">
-                        {formatCurrency(excess)} more than the balance → {dealerName}&apos;s wallet
+                        LKR {formatCurrency(excess)} goes to {dealerName}&apos;s wallet
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        The invoice is marked paid and the extra is kept for their next purchase
-                        {mode === 'CHEQUE' ? ', usable once this cheque clears' : ''}. You can pay it back from
-                        Refunds.
+                        {mode === 'CHEQUE' ? 'The extra becomes available when the cheque clears.' : 'The extra is available for a future purchase or refund.'}
                       </p>
                     </div>
                   )}
                 </FormItem>
               )}
             />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="mode"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Payment mode</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
+            {!isWallet && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="paymentDate"
+                  render={({ field }) => (
+                    <FormItem className="min-w-0">
+                      <FormLabel>Payment date</FormLabel>
                       <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
+                        <Input type="date" max={businessToday()} className="max-sm:h-11" {...field} />
                       </FormControl>
-                      <SelectContent>
-                        <SelectItem value="CASH">Cash</SelectItem>
-                        <SelectItem value="CHEQUE">Cheque</SelectItem>
-                        <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
-                        {canPayFromWallet && (
-                          <SelectItem value="WALLET">Wallet ({formatCurrency(walletAvailable)})</SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </FormItem>
-                )}
-              />
-              {!isWallet && <FormField
-                control={form.control}
-                name="paymentDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Payment date</FormLabel>
-                    <FormControl>
-                      <Input type="date" max={businessToday()} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />}
-            </div>
-            {!isWallet && <FormField
-              control={form.control}
-              name="reference"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Reference (optional)</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="reference"
+                  render={({ field }) => (
+                    <FormItem className="min-w-0">
+                      <FormLabel>Reference <span className="font-normal text-muted-foreground">(optional)</span></FormLabel>
+                      <FormControl>
+                        <Input placeholder="Receipt or transfer reference" className="max-sm:h-11" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            )}
 
             {mode === 'CHEQUE' && (
-              <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
-                <p className="text-sm font-semibold">Cheque details</p>
-                <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-3 rounded-xl border border-primary/15 bg-primary/5 p-3.5 sm:p-4">
+                <div className="flex items-center gap-2">
+                  <FileCheck aria-hidden="true" className="size-4 text-primary" />
+                  <p className="text-sm font-semibold">Cheque details</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="bankName"
@@ -339,7 +387,7 @@ export function RecordPaymentDialog({
                       <FormItem>
                         <FormLabel>Bank name</FormLabel>
                         <FormControl>
-                          <Input placeholder="Commercial Bank" {...field} />
+                          <Input placeholder="Enter bank name" className="max-sm:h-11" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -352,14 +400,14 @@ export function RecordPaymentDialog({
                       <FormItem>
                         <FormLabel>Cheque number</FormLabel>
                         <FormControl>
-                          <Input {...field} />
+                          <Input className="max-sm:h-11" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="collectedDate"
@@ -367,7 +415,7 @@ export function RecordPaymentDialog({
                       <FormItem>
                         <FormLabel>Collected date</FormLabel>
                         <FormControl>
-                          <Input type="date" max={businessToday()} {...field} />
+                          <Input type="date" max={businessToday()} className="max-sm:h-11" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -380,17 +428,16 @@ export function RecordPaymentDialog({
                       <FormItem>
                         <FormLabel>Cheque date</FormLabel>
                         <FormControl>
-                          <Input type="date" {...field} />
+                          <Input type="date" className="max-sm:h-11" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
                 </div>
-                <FormDescription>
-                  The customer&apos;s balance drops immediately; the amount only counts toward Liquid Cash once this
-                  cheque is marked cleared, and reverses if it&apos;s returned.
-                </FormDescription>
+                <p className="text-xs text-muted-foreground">
+                  The invoice balance drops now. Liquid Cash changes when the cheque clears. A returned cheque restores the invoice balance.
+                </p>
               </div>
             )}
 
@@ -399,21 +446,26 @@ export function RecordPaymentDialog({
               name="remarks"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Remarks (optional)</FormLabel>
+                  <FormLabel>Notes <span className="font-normal text-muted-foreground">(optional)</span></FormLabel>
                   <FormControl>
-                    <Input {...field} />
+                    <Textarea rows={2} className="min-h-16" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <DialogFooter className="border-t border-border bg-card py-3 max-sm:sticky max-sm:-bottom-px max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)]">
+              <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" loading={pending} disabled={isWallet && (!!walletError || amount <= 0)}>
-                {isEdit ? 'Save changes' : isWallet ? 'Pay from wallet' : excess > 0 ? 'Save & add to wallet' : 'Save payment'}
+              <Button
+                type="submit"
+                loading={pending}
+                disabled={isWallet && (!!walletError || amount <= 0)}
+                className="bg-emerald-800 text-white hover:bg-emerald-900 max-sm:h-11 max-sm:whitespace-normal"
+              >
+                {isEdit ? 'Save changes' : isWallet ? 'Pay from wallet' : excess > 0 ? 'Save & add to wallet' : 'Record payment'}
               </Button>
             </DialogFooter>
           </form>

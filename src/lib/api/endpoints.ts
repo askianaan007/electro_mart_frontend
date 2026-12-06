@@ -170,7 +170,7 @@ export const api = {
     clearData: (id: string, password: string) =>
       apiClient
         .post<{ message: string; orders: number; invoices: number; payments: number; salesReturns: number }>(
-          `/dealers/${id}/clear-data`,
+          `/dealers/${id}/confirm-empty`,
           { password },
         )
         .then((r) => r.data),

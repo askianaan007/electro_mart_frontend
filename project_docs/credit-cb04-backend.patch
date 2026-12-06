@@ -1,0 +1,355 @@
+--- a/src/common/utils/supplier-balance.ts
++++ b/src/common/utils/supplier-balance.ts
+@@ -86,3 +86,33 @@
+   };
+   return { ...components, balance: supplierBalance(components) };
+ }
++
++/** Preserve each counterparty's position before splitting assets and liabilities. */
++export async function computeGrossSupplierPosition(
++  client: Prisma.TransactionClient,
++) {
++  const [row] = await client.$queryRaw<
++    Array<{ payables: Prisma.Decimal; receivables: Prisma.Decimal }>
++  >`
++    WITH movements AS (
++      SELECT "supplierId", SUM("totalValue" - "transportCharges") AS amount FROM "Purchase" GROUP BY "supplierId"
++      UNION ALL
++      SELECT "supplierId", -SUM("totalAmount") FROM "PurchaseReturn" GROUP BY "supplierId"
++      UNION ALL
++      SELECT "supplierId", SUM("totalAmount") FROM "PurchaseReturnReplacement" GROUP BY "supplierId"
++      UNION ALL
++      SELECT "supplierId", -SUM(amount) FROM "SupplierPayment"
++      WHERE NOT (mode = 'CHEQUE' AND "chequeStatus" = 'RETURNED') GROUP BY "supplierId"
++      UNION ALL
++      SELECT "supplierId", SUM(amount) FROM "Refund"
++      WHERE party = 'SUPPLIER' AND "cancelledAt" IS NULL
++        AND NOT (mode = 'CHEQUE' AND "chequeStatus" = 'RETURNED') GROUP BY "supplierId"
++    ), balances AS (
++      SELECT SUM(amount) AS balance FROM movements GROUP BY "supplierId"
++    )
++    SELECT COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0) AS payables,
++           COALESCE(SUM(-balance) FILTER (WHERE balance < 0), 0) AS receivables
++    FROM balances
++  `;
++  return row;
++}
+--- a/src/credit-balance/credit-balance.service.ts
++++ b/src/credit-balance/credit-balance.service.ts
+@@ -4,7 +4,10 @@
+ import { paginate } from '../common/utils/paginate';
+ import { likeContains } from '../common/utils/like-pattern';
+ import { QueryCreditBalanceHistoryDto } from './dto/query-credit-balance-history.dto';
+-import { computeSupplierBalance } from '../common/utils/supplier-balance';
++import {
++  computeGrossSupplierPosition,
++  computeSupplierBalance,
++} from '../common/utils/supplier-balance';
+ import {
+   startOfBusinessDay,
+   startOfNextBusinessDay,
+@@ -59,8 +62,8 @@
+    * to suppliers) — the same supplierBalance() formula CreditsService uses
+    * per supplier, summed globally.
+    */
+-  private async computeBalanceBreakdown() {
+-    const c = await computeSupplierBalance(this.prisma);
++  private async computeBalanceBreakdown(client: Prisma.TransactionClient) {
++    const c = await computeSupplierBalance(client);
+     return {
+       balance: toNumber(c.balance),
+       totalPurchases: toNumber(c.purchases),
+@@ -72,43 +75,34 @@
+     };
+   }
+ 
+-  /**
+-   * Single source of truth for the dashboard's "Credit Balance" figure —
+-   * also consumed by DashboardService so the two can never drift apart.
+-   * Everything the business owes: suppliers plus customers' wallet money.
+-   */
+-  async getCurrentBalance(): Promise<number> {
+-    const [{ balance }, wallets] = await Promise.all([
+-      this.computeBalanceBreakdown(),
+-      totalDealerWallets(this.prisma),
+-    ]);
+-    return balance + toNumber(wallets.total);
+-  }
+-
+   async getSummary() {
+-    const [breakdown, pendingChequeAgg, wallets] = await Promise.all([
+-      this.computeBalanceBreakdown(),
+-      this.prisma.supplierPayment.aggregate({
+-        where: { mode: 'CHEQUE', chequeStatus: 'PENDING' },
+-        _sum: { amount: true },
+-      }),
+-      totalDealerWallets(this.prisma),
+-    ]);
+-    const customerWallets = toNumber(wallets.total);
+-
+-    return {
+-      // `balance` stays the supplier payable — the balance sheet reads it as
+-      // Accounts Payable, and its receivables already net customer credit.
+-      ...breakdown,
+-      // Extra money customers paid, kept in their wallets — also owed back.
+-      customerWallets,
+-      customerWalletDealers: wallets.dealers,
+-      totalOwed: breakdown.balance + customerWallets,
+-      // Already included in `balance` above (pending cheques reduce what's
+-      // owed immediately) — informational only, flagging what would bounce
+-      // back onto the balance if any of these cheques are later returned.
+-      pendingChequeSettlements: toNumber(pendingChequeAgg._sum.amount),
+-    };
++    return this.prisma.$transaction(
++      async (tx) => {
++        const [breakdown, pendingChequeAgg, wallets, supplierPosition] =
++          await Promise.all([
++            this.computeBalanceBreakdown(tx),
++            tx.supplierPayment.aggregate({
++              where: { mode: 'CHEQUE', chequeStatus: 'PENDING' },
++              _sum: { amount: true },
++            }),
++            totalDealerWallets(tx),
++            computeGrossSupplierPosition(tx),
++          ]);
++        const customerWallets = toNumber(wallets.total);
++
++        return {
++          ...breakdown,
++          supplierPayables: toNumber(supplierPosition.payables),
++          supplierReceivables: toNumber(supplierPosition.receivables),
++          netSupplierPosition: breakdown.balance,
++          customerWallets,
++          customerWalletDealers: wallets.dealers,
++          totalOwed: breakdown.balance + customerWallets,
++          pendingChequeSettlements: toNumber(pendingChequeAgg._sum.amount),
++        };
++      },
++      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
++    );
+   }
+ 
+   /**
+--- a/src/dashboard/dashboard.service.ts
++++ b/src/dashboard/dashboard.service.ts
+@@ -239,7 +239,7 @@
+       returnedQtyGrouped,
+       monthlyKpis,
+       liquidCashSummary,
+-      creditBalance,
++      creditPosition,
+       upcomingCheques,
+     ] = await Promise.all([
+       this.prisma.order.aggregate({
+@@ -302,7 +302,7 @@
+       }),
+       this.getMonthlyKpis(),
+       this.liquidCashService.getSummary(),
+-      this.creditBalanceService.getCurrentBalance(),
++      this.creditBalanceService.getSummary(),
+       this.creditsService.getUpcomingCheques(),
+     ]);
+ 
+@@ -370,7 +370,11 @@
+       // Outstanding Payments) but not yet cleared by the bank, so not yet
+       // counted in Total Collected either — see LiquidCashService.getSummary.
+       pendingDealerCheques: liquidCashSummary.pendingDealerCheques,
+-      creditBalance,
++      creditBalance: creditPosition.totalOwed,
++      supplierPayables: creditPosition.supplierPayables,
++      supplierReceivables: creditPosition.supplierReceivables,
++      netSupplierPosition: creditPosition.netSupplierPosition,
++      customerWallets: creditPosition.customerWallets,
+       upcomingCheques: upcomingCheques.cheques,
+       chequesDueCount: upcomingCheques.dueCount,
+       chequesDueTotal: upcomingCheques.dueTotal,
+--- a/src/balance-sheet/balance-sheet.service.ts
++++ b/src/balance-sheet/balance-sheet.service.ts
+@@ -112,16 +112,20 @@
+       customerAdvances,
+     );
+     const inventory = inventoryRows[0]?.value ?? ZERO;
++    const supplierAdvances = new Prisma.Decimal(
++      creditBalance.supplierReceivables,
++    );
+     const totalCurrentAssets = cashAndBank
+       .add(accountsReceivable)
+       .add(chequesInHand)
+       .add(refundChequesReceivable)
++      .add(supplierAdvances)
+       .add(inventory);
+     const totalNonCurrentAssets = ZERO; // §14 — Fixed Assets unsupported, not summed in as 0-with-data
+     const totalAssets = totalCurrentAssets.add(totalNonCurrentAssets);
+ 
+     // ---- Liabilities (§7) — commissionPayable deliberately excluded, see memorandum below ----
+-    const accountsPayable = new Prisma.Decimal(creditBalance.balance);
++    const accountsPayable = new Prisma.Decimal(creditBalance.supplierPayables);
+     const supplierChequesIssued = new Prisma.Decimal(
+       creditBalance.pendingChequeSettlements,
+     );
+@@ -240,7 +244,7 @@
+           chequesInHand: money(chequesInHand),
+           refundChequesReceivable: money(refundChequesReceivable),
+           inventory: money(inventory),
+-          supplierAdvances: null,
++          supplierAdvances: money(supplierAdvances),
+           prepaidExpenses: null,
+           otherCurrentAssets: null,
+           totalCurrentAssets: money(totalCurrentAssets),
+@@ -304,7 +308,6 @@
+       },
+       accountingWarnings,
+       unsupported: [
+-        'assets.current.supplierAdvances',
+         'assets.current.prepaidExpenses',
+         'assets.current.otherCurrentAssets',
+         'assets.nonCurrent.fixedAssets',
+--- a/src/balance-sheet/balance-sheet.service.spec.ts
++++ b/src/balance-sheet/balance-sheet.service.spec.ts
+@@ -172,6 +172,8 @@
+     });
+     creditBalanceService.getSummary.mockResolvedValue({
+       balance: 120_000,
++      supplierPayables: 120_000,
++      supplierReceivables: 0,
+       totalPurchases: 200_000,
+       totalTransportCharges: 0,
+       totalReturns: 10_000,
+@@ -396,6 +398,8 @@
+       });
+       creditBalanceService.getSummary.mockResolvedValue({
+         balance: 40_000,
++        supplierPayables: 40_000,
++        supplierReceivables: 0,
+         totalPurchases: 40_000,
+         totalTransportCharges: 0,
+         totalReturns: 0,
+@@ -540,6 +544,8 @@
+       wireCleanFixture();
+       creditBalanceService.getSummary.mockResolvedValue({
+         balance: 120_000,
++        supplierPayables: 120_000,
++        supplierReceivables: 0,
+         totalPurchases: 200_000,
+         totalTransportCharges: 5_000,
+         totalReturns: 10_000,
+@@ -575,6 +581,8 @@
+       wireCleanFixture();
+       creditBalanceService.getSummary.mockResolvedValue({
+         balance: 120_000,
++        supplierPayables: 120_000,
++        supplierReceivables: 0,
+         totalTransportCharges: 80_000,
+         pendingChequeSettlements: 0,
+       });
+@@ -628,6 +636,8 @@
+       const before = await service.getSummary();
+       creditBalanceService.getSummary.mockResolvedValue({
+         balance: 120_000,
++        supplierPayables: 120_000,
++        supplierReceivables: 0,
+         totalPurchases: 200_000,
+         totalTransportCharges: 0,
+         totalReturns: 10_000,
+@@ -654,11 +664,29 @@
+     });
+   });
+ 
++  it('presents recoverable supplier balances and payables separately', async () => {
++    wireCleanFixture();
++    const baseline = await service.getSummary();
++    wireCleanFixture();
++    creditBalanceService.getSummary.mockResolvedValue({
++      balance: 120_000,
++      supplierPayables: 160_000,
++      supplierReceivables: 40_000,
++      pendingChequeSettlements: 0,
++      totalTransportCharges: 0,
++    });
++
++    const result = await service.getSummary();
++    expect(result.liabilities.current.accountsPayable).toBe('160000.00');
++    expect(result.assets.current.supplierAdvances).toBe('40000.00');
++    expect(result.summary.rawDifference).toBe(baseline.summary.rawDifference);
++  });
++
+   describe('unsupported categories', () => {
+     it('reports every unsupported category as null, never as a summed 0', async () => {
+       wireCleanFixture();
+       const result = await service.getSummary();
+-      expect(result.assets.current.supplierAdvances).toBeNull();
++      expect(result.assets.current.supplierAdvances).toBe('0.00');
+       expect(result.assets.current.prepaidExpenses).toBeNull();
+       expect(result.assets.nonCurrent.fixedAssets).toBeNull();
+       expect(result.assets.nonCurrent.accumulatedDepreciation).toBeNull();
+@@ -666,10 +694,7 @@
+       expect(result.liabilities.current.accruedExpenses).toBeNull();
+       expect(result.liabilities.nonCurrent.loans).toBeNull();
+       expect(result.unsupported).toEqual(
+-        expect.arrayContaining([
+-          'assets.current.supplierAdvances',
+-          'liabilities.nonCurrent.loans',
+-        ]),
++        expect.arrayContaining(['liabilities.nonCurrent.loans']),
+       );
+     });
+   });
+--- a/src/balance-sheet/dto/balance-sheet-response.dto.ts
++++ b/src/balance-sheet/dto/balance-sheet-response.dto.ts
+@@ -23,7 +23,7 @@
+       /** Supplier refund cheques received, not yet cleared. */
+       refundChequesReceivable: string;
+       inventory: string;
+-      supplierAdvances: null;
++      supplierAdvances: string;
+       prepaidExpenses: null;
+       otherCurrentAssets: null;
+       totalCurrentAssets: string;
+--- a/test/integration/supplier-credits.int-spec.ts
++++ b/test/integration/supplier-credits.int-spec.ts
+@@ -48,6 +48,45 @@
+       paymentDate: today(),
+       ...body,
+     });
++
++  it('keeps positive and negative supplier balances separate across finance reports', async () => {
++    const payable = await supplierWithPurchase(10, 100);
++    const receivable = await supplierWithPurchase(4, 100);
++    const zero = await supplierWithPurchase(2, 100);
++
++    await settle(receivable.supplier.id, { amount: 400, mode: 'CASH' }).expect(
++      201,
++    );
++    await ctx
++      .post(`/purchases/${receivable.purchase.id}/cancel`, {
++        reason: 'Supplier to refund the payment',
++        cancelDate: today(),
++      })
++      .expect(201);
++    await settle(zero.supplier.id, { amount: 200, mode: 'CASH' }).expect(201);
++
++    expect(await balance(payable.supplier.id)).toBe(1000);
++    expect(await balance(receivable.supplier.id)).toBe(-400);
++    expect(await balance(zero.supplier.id)).toBe(0);
++    const summary = (await ctx.get('/credit-balance/summary').expect(200)).body;
++    expect(summary).toMatchObject({
++      supplierPayables: 1000,
++      supplierReceivables: 400,
++      netSupplierPosition: 600,
++      balance: 600,
++    });
++
++    const dashboard = (await ctx.get('/dashboard/admin').expect(200)).body;
++    expect(dashboard).toMatchObject({
++      supplierPayables: 1000,
++      supplierReceivables: 400,
++      netSupplierPosition: 600,
++      creditBalance: 600,
++    });
++    const sheet = (await ctx.get('/balance-sheet').expect(200)).body;
++    expect(sheet.liabilities.current.accountsPayable).toBe('1000.00');
++    expect(sheet.assets.current.supplierAdvances).toBe('400.00');
++  });
+ 
+   it('LC-08 rule: transport charges are deducted from the payable (supplier-borne), not a cash movement', async () => {
+     const { supplier } = await supplierWithPurchase(10, 100, 150);

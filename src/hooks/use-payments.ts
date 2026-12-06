@@ -6,6 +6,9 @@ import { invoiceKeys } from './use-invoices';
 import { dealerKeys } from './use-dealers';
 import { dashboardKeys } from './use-dashboard';
 import { refundKeys } from './use-refunds';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
+import { liquidCashKeys } from './use-liquid-cash';
 import type { ChequeStatus, PaginationParams, PaymentMode } from '@/lib/api/types';
 
 type PaymentParams = PaginationParams & {
@@ -42,11 +45,14 @@ export function usePayment(id: string | undefined) {
   });
 }
 
-function invalidatePaymentRelated(queryClient: ReturnType<typeof useQueryClient>) {
+export function invalidatePaymentRelated(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: paymentKeys.all });
   queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
   queryClient.invalidateQueries({ queryKey: dealerKeys.all });
   queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+  queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+  queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
+  queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
   // What a dealer can be refunded follows their wallet.
   queryClient.invalidateQueries({ queryKey: refundKeys.all });
 }

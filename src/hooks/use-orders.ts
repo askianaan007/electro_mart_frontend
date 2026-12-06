@@ -5,6 +5,8 @@ import { inventoryKeys } from './use-inventory';
 import { dealerKeys } from './use-dealers';
 import { invoiceKeys } from './use-invoices';
 import { dashboardKeys } from './use-dashboard';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
 import type { OrderStatus, PaginationParams } from '@/lib/api/types';
 
 type OrderParams = PaginationParams & {
@@ -55,6 +57,8 @@ function invalidateOrderRelated(queryClient: ReturnType<typeof useQueryClient>, 
   queryClient.invalidateQueries({ queryKey: dealerKeys.all });
   queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
   queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+  queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+  queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
 }
 
 export function useCreateOrder() {

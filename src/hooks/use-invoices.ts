@@ -16,10 +16,11 @@ export const invoiceKeys = {
   detail: (id: string) => [...invoiceKeys.all, 'detail', id] as const,
 };
 
-export function useInvoices(params: InvoiceParams) {
+export function useInvoices(params: InvoiceParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: invoiceKeys.list(params),
     queryFn: () => api.invoices.list(params),
+    enabled: options?.enabled,
     placeholderData: (prev) => prev,
   });
 }

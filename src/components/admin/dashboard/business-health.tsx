@@ -200,7 +200,7 @@ export function BusinessHealth({ data }: { data: AdminDashboardSummary }) {
           <QuickLink
             href="/admin/credit-balance"
             title="Open full Credit Balance history in a new tab"
-            label="Supplier Debt"
+            label="Net Credit Balance"
             value={formatCurrency(data.creditBalance)}
             icon={HandCoins}
             iconClassName="bg-destructive/10 text-destructive"

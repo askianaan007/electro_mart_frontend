@@ -43,7 +43,7 @@ import { TableSkeleton } from '@/components/loading-state';
 import { useCreditBalanceSummary, useCreditBalanceHistory } from '@/hooks/use-credit-balance';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { api } from '@/lib/api/endpoints';
-import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { fetchAllPages, PaginationConsistencyError } from '@/lib/api/fetch-all-pages';
 import { downloadCsvLines } from '@/lib/csv';
 import { formatStatementDate } from '@/lib/statement-pdf';
 import { downloadCreditBalanceStatementPdf } from '@/lib/credit-balance-pdf';
@@ -276,7 +276,7 @@ interface HistoryCsvMeta {
   filterSummary: string;
   dateFrom?: string;
   dateTo?: string;
-  closingValue?: number;
+  currentBalance?: number;
 }
 
 function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[], meta: HistoryCsvMeta) {
@@ -299,7 +299,7 @@ function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[],
     [`Generated On: ${generatedOn}`],
     ['Currency: LKR'],
     [],
-    ['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Amount', 'Balance After'],
+    ['Date', 'Type', 'Status', 'Description', 'Mode', 'Previous Balance', 'Face Amount', 'Balance Impact', 'Balance After'],
     ...rows.map((row) => [
       formatDate(row.date),
       TYPE_META[row.type].label,
@@ -308,9 +308,10 @@ function downloadHistoryCsv(filename: string, rows: CreditBalanceHistoryEntry[],
       row.mode ? row.mode.replace('_', ' ') : '',
       Number(row.balanceBefore),
       Number(row.faceAmount),
+      Number(row.amount),
       Number(row.balanceAfter),
     ]),
-    ...(meta.closingValue !== undefined ? [[], ['Closing Credit Balance', meta.closingValue]] : []),
+    ...(meta.currentBalance !== undefined ? [[], ['Current Credit Balance (All Activity)', meta.currentBalance]] : []),
   ]);
 }
 
@@ -353,6 +354,8 @@ export default function CreditBalancePage() {
   } = useCreditBalanceHistory({ page, limit: 20, ...historyFilters });
 
   const history = historyResult?.data ?? [];
+  const canExport = history.length > 0 && !historyError && !historyFetching &&
+    search === debouncedSearch && !isExportingCsv && !isExportingPdf;
   const customerWallets = summary?.customerWallets ?? 0;
   const hasWallets = customerWallets > 0;
 
@@ -379,8 +382,15 @@ export default function CreditBalancePage() {
     return parts.length > 0 ? parts.join(' · ') : 'All transactions';
   }
 
+  function fetchHistoryForExport() {
+    return fetchAllPages(
+      (page, limit) => api.creditBalance.history({ ...historyFilters, page, limit }),
+      { rowKey: (row) => `${row.type}:${row.id}`, maxRows: EXPORT_CAP },
+    );
+  }
+
   async function handleExportCsv() {
-    if (!historyResult) return;
+    if (!historyResult || !canExport) return;
     if (historyResult.meta.total > EXPORT_CAP) {
       setExportError(
         `This filter matches ${historyResult.meta.total.toLocaleString()} rows. Narrow the date range to under ${EXPORT_CAP.toLocaleString()} before exporting.`,
@@ -390,22 +400,22 @@ export default function CreditBalancePage() {
     setExportError(null);
     setIsExportingCsv(true);
     try {
-      const allRows = await fetchAllPages((p, limit) =>
-        api.creditBalance.history({ ...historyFilters, page: p, limit }),
-      );
+      const allRows = await fetchHistoryForExport();
       downloadHistoryCsv(`credit-balance-history-${new Date().toISOString().slice(0, 10)}.csv`, allRows, {
         filterSummary: filterSummaryLabel(),
         dateFrom,
         dateTo,
-        closingValue: summary?.totalOwed ?? summary?.balance,
+        currentBalance: summary?.totalOwed ?? summary?.balance,
       });
+    } catch (error) {
+      setExportError(error instanceof PaginationConsistencyError ? error.message : 'Could not download the CSV. Try again.');
     } finally {
       setIsExportingCsv(false);
     }
   }
 
   async function handleExportPdf() {
-    if (!historyResult || !summary) return;
+    if (!historyResult || !summary || !canExport) return;
     if (historyResult.meta.total > EXPORT_CAP) {
       setExportError(
         `This filter matches ${historyResult.meta.total.toLocaleString()} rows. Narrow the date range to under ${EXPORT_CAP.toLocaleString()} before exporting.`,
@@ -415,9 +425,7 @@ export default function CreditBalancePage() {
     setExportError(null);
     setIsExportingPdf(true);
     try {
-      const allRows = await fetchAllPages((p, limit) =>
-        api.creditBalance.history({ ...historyFilters, page: p, limit }),
-      );
+      const allRows = await fetchHistoryForExport();
       await downloadCreditBalanceStatementPdf(
         `credit-balance-statement-${new Date().toISOString().slice(0, 10)}.pdf`,
         allRows,
@@ -425,9 +433,12 @@ export default function CreditBalancePage() {
           filterSummary: filterSummaryLabel(),
           dateFrom,
           dateTo,
+          filtered: filtersActive,
           summary,
         },
       );
+    } catch (error) {
+      setExportError(error instanceof PaginationConsistencyError ? error.message : 'Could not download the PDF. Try again.');
     } finally {
       setIsExportingPdf(false);
     }
@@ -472,18 +483,18 @@ export default function CreditBalancePage() {
                 icon={Landmark}
                 gradient="red"
                 solid
-                subtitle={hasWallets ? 'Suppliers plus customer wallets' : 'What you owe suppliers'}
+                subtitle={hasWallets ? 'Net supplier position plus customer wallets' : 'Net supplier position'}
               />
             </Rise>
             {hasWallets && (
               <Rise step={2} className="h-[136px] w-[calc(100vw-2rem)] shrink-0 snap-center sm:h-full sm:w-auto">
                 <HeroKpiCard
-                  label="Suppliers"
+                  label="Net Supplier Position"
                   value={summary.balance}
                   formatValue={formatCurrency}
                   icon={Truck}
                   gradient="red"
-                  subtitle="Owed to suppliers only"
+                  subtitle="Payables less supplier credits"
                   href="/admin/credits"
                 />
               </Rise>
@@ -514,6 +525,23 @@ export default function CreditBalancePage() {
             </Rise>
           </div>
         )
+      )}
+
+      {summary?.supplierPayables !== undefined && summary.supplierReceivables !== undefined && (
+        <dl className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-muted-foreground">Supplier payables</dt>
+            <dd className="font-semibold tabular-nums">{formatCurrency(summary.supplierPayables)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Supplier receivables</dt>
+            <dd className="font-semibold tabular-nums">{formatCurrency(summary.supplierReceivables)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Customer wallets</dt>
+            <dd className="font-semibold tabular-nums">{formatCurrency(customerWallets)}</dd>
+          </div>
+        </dl>
       )}
 
       {/* Breakdown */}
@@ -625,7 +653,7 @@ export default function CreditBalancePage() {
                 variant="outline"
                 size="sm"
                 onClick={handleExportCsv}
-                disabled={history.length === 0 || isExportingCsv}
+                disabled={!canExport}
               >
                 {isExportingCsv ? <Loader2 className="animate-spin" /> : <Download />}
                 CSV
@@ -634,7 +662,7 @@ export default function CreditBalancePage() {
                 variant="outline"
                 size="sm"
                 onClick={handleExportPdf}
-                disabled={history.length === 0 || !summary || isExportingPdf}
+                disabled={!canExport || !summary}
               >
                 {isExportingPdf ? <Loader2 className="animate-spin" /> : <FileDown />}
                 PDF

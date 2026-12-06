@@ -620,6 +620,9 @@ export type CreditBalanceEntryType =
 
 export interface CreditBalanceSummary {
   balance: number;
+  supplierPayables?: number;
+  supplierReceivables?: number;
+  netSupplierPosition?: number;
   totalPurchases: number;
   totalTransportCharges: number;
   totalReturns: number;
@@ -673,7 +676,7 @@ export interface BalanceSheetResponse {
       /** Supplier refund cheques received, not yet cleared. */
       refundChequesReceivable?: string;
       inventory: string;
-      supplierAdvances: null;
+      supplierAdvances: string | null;
       prepaidExpenses: null;
       otherCurrentAssets: null;
       totalCurrentAssets: string;
@@ -788,6 +791,7 @@ export interface ActivityLog {
 export interface SalesAnalysisRow {
   orderId: string;
   orderNumber: string;
+  invoiceId: string | null;
   invoiceNumber: string | null;
   dealerId: string;
   dealerName: string;

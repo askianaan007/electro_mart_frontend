@@ -46,7 +46,10 @@ export interface AdminNavGroup {
 
 export const adminNavGroups: AdminNavGroup[] = [
   {
-    items: [{ label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard }],
+    items: [
+      { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+      { label: 'Sales Analysis', href: '/admin/sales-analysis', icon: LineChart },
+    ],
   },
    {
     label: 'Products',
@@ -60,7 +63,6 @@ export const adminNavGroups: AdminNavGroup[] = [
   {
     label: 'Sales',
     items: [
-      { label: 'Sales Analysis', href: '/admin/sales-analysis', icon: LineChart },
       { label: 'Orders', href: '/admin/orders', icon: ShoppingCart },
       { label: 'Sales Returns', href: '/admin/sales-returns', icon: Undo2 },
     ],

@@ -6,6 +6,8 @@ import { paymentKeys } from './use-payments';
 import { productKeys } from './use-products';
 import { inventoryKeys } from './use-inventory';
 import { dealerKeys } from './use-dealers';
+import { creditBalanceKeys } from './use-credit-balance';
+import { balanceSheetKeys } from './use-balance-sheet';
 import type { PaginationParams } from '@/lib/api/types';
 import type { SalesReturnItemInput } from '@/lib/api/endpoints';
 
@@ -52,6 +54,8 @@ function invalidateSalesReturnRelated(
   queryClient.invalidateQueries({ queryKey: ['product-units'] });
   queryClient.invalidateQueries({ queryKey: dealerKeys.all });
   queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+  queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+  queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
 }
 
 export function useCreateSalesReturn() {

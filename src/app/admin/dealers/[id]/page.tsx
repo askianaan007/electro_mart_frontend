@@ -145,9 +145,7 @@ export default function DealerDetailPage() {
   function confirmClearData() {
     clearDealerData.mutate(clearPassword, {
       onSuccess: (result) => {
-        toast.success(
-          `Cleared ${result.orders} order(s), ${result.invoices} invoice(s), ${result.payments} payment(s), ${result.salesReturns} return(s)`,
-        );
+        toast.success(result.message);
         setClearDataOpen(false);
         setClearPassword('');
       },
@@ -194,7 +192,7 @@ export default function DealerDetailPage() {
               className="border-warning/30 text-warning-foreground hover:bg-warning/10 dark:text-warning"
             >
               <Eraser />
-              Clear All Data
+              Check for Transactions
             </Button>
             <Button
               variant="outline"
@@ -661,7 +659,7 @@ export default function DealerDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Clear All Data Confirmation Dialog */}
+      {/* Empty account confirmation */}
       <Dialog
         open={clearDataOpen}
         onOpenChange={(open) => {
@@ -669,17 +667,17 @@ export default function DealerDetailPage() {
           if (!open) setClearPassword('');
         }}
       >
-        <DialogContent title="Clear Customer Data" className="sm:max-w-md">
+        <DialogContent title="Check customer transactions" className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Clear all data for {dealer.businessName}?</DialogTitle>
+            <DialogTitle>Check transactions for {dealer.businessName}</DialogTitle>
             <DialogDescription>
-              This permanently wipes every order, invoice, payment, and return record for this customer, reversing stock reservations. The customer&apos;s account profile remains intact.
+              Only customers with no transaction history or balance can pass this check. Use the relevant correction or reversal for existing transactions.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex items-center gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm font-medium text-destructive">
             <AlertTriangle className="size-4 shrink-0" />
-            <span>This action is irreversible. Enter your admin password to confirm.</span>
+            <span>Enter your admin password to confirm the check.</span>
           </div>
 
           <div className="space-y-2">
@@ -711,7 +709,7 @@ export default function DealerDetailPage() {
               disabled={!clearPassword || clearDealerData.isPending}
               loading={clearDealerData.isPending}
             >
-              Clear All Data
+              Confirm Check
             </Button>
           </DialogFooter>
         </DialogContent>

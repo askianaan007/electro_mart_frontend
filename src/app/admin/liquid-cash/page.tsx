@@ -9,12 +9,14 @@ import {
   ArrowUpCircle,
   ArrowUpRight,
   Banknote,
+  ChevronDown,
   ChevronRight,
   Download,
   FileDown,
   HandCoins,
   Info,
   Landmark,
+  Loader2,
   MinusCircle,
   PiggyBank,
   Plus,
@@ -1052,6 +1054,7 @@ const ADJUSTMENTS_PAGE_SIZE = 20;
 
 /** Opening balance and evidenced cash corrections: the only way to change Liquid Cash without a source record. */
 function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | undefined }) {
+  const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [dialogKind, setDialogKind] = useState<CashAdjustmentKind>('ADJUSTMENT');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -1086,28 +1089,45 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
 
   return (
     <div id="cash-adjustments" className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-      <SectionHeader
-        title="Opening balance & adjustments"
-        description="Record starting cash or correct a mistake by reversing an entry."
-        isFetching={isFetching && !isLoading}
-        className="flex-col items-stretch pb-4 sm:flex-row sm:items-center"
-        actions={
-          <>
-            {!hasActiveOpening && openingBalance !== undefined && (
-              <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" variant="outline" size="sm" onClick={() => openCreate('OPENING_BALANCE')}>
-                <Landmark />
-                Set opening balance
-              </Button>
-            )}
-            <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" size="sm" onClick={() => openCreate('ADJUSTMENT')}>
-              <Plus />
-              Add adjustment
-            </Button>
-          </>
-        }
-      />
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="cash-adjustments-panel"
+        className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-muted/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+            <Scale aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="text-[15px] font-semibold tracking-tight">Opening balance & adjustments</p>
+              {isFetching && !isLoading && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label="Refreshing" />}
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">Record starting cash or correct a mistake by reversing an entry.</p>
+          </div>
+        </div>
+        <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
+          <ChevronDown aria-hidden="true" className={cn('size-4 motion-safe:transition-transform', open && 'rotate-180')} />
+        </span>
+      </button>
 
-      {isLoading ? (
+      <div id="cash-adjustments-panel" hidden={!open} className="border-t border-border">
+        <div className="flex flex-wrap items-center justify-end gap-2 p-3 sm:px-4">
+          {!hasActiveOpening && openingBalance !== undefined && (
+            <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" variant="outline" size="sm" onClick={() => openCreate('OPENING_BALANCE')}>
+              <Landmark />
+              Set opening balance
+            </Button>
+          )}
+          <Button className="min-h-10 w-full sm:min-h-0 sm:w-auto" size="sm" onClick={() => openCreate('ADJUSTMENT')}>
+            <Plus />
+            Add adjustment
+          </Button>
+        </div>
+
+        {isLoading ? (
         <TableSkeleton rows={3} />
       ) : isError ? (
         <QueryErrorState error={error} onRetry={() => refetch()} />
@@ -1204,6 +1224,7 @@ function CashAdjustmentsSection({ openingBalance }: { openingBalance: number | u
           <PaginationBar meta={data?.meta} onPageChange={setPage} />
         </>
       )}
+      </div>
 
       <CashAdjustmentDialog open={dialogOpen} onOpenChange={setDialogOpen} kind={dialogKind} />
       <ReverseCashAdjustmentDialog open={reverseOpen} onOpenChange={setReverseOpen} adjustment={reverseTarget} />

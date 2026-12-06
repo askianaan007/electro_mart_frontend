@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Pencil, PiggyBank, Trash2, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -54,8 +54,18 @@ function SummaryRow({ label, value, className }: { label: string; value: string;
 }
 
 export default function InvoiceDetailPage() {
+  return (
+    <Suspense fallback={<PageSkeleton cards={0} />}>
+      <InvoiceDetailPageContent />
+    </Suspense>
+  );
+}
+
+function InvoiceDetailPageContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const viewOnly = searchParams.get('view') === 'invoice';
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [returnFormOpen, setReturnFormOpen] = useState(false);
   const [editingReturn, setEditingReturn] = useState<SalesReturn | null>(null);
@@ -119,11 +129,11 @@ export default function InvoiceDetailPage() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => router.back()}
+          onClick={() => (viewOnly ? window.close() : router.back())}
           className="-ml-2 h-7 px-2 text-[13px] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft />
-          Back
+          {viewOnly ? 'Close' : 'Back'}
         </Button>
         <PageHeader
           title={invoice.invoiceNumber}
@@ -135,20 +145,20 @@ export default function InvoiceDetailPage() {
           meta={<PaymentStatusBadge status={invoice.paymentStatus} />}
           actions={
             <>
-              {invoice.order?.status === 'COMPLETED' && (
+              {!viewOnly && invoice.order?.status === 'COMPLETED' && (
                 <Button variant="outline" onClick={() => setReturnFormOpen(true)}>
                   <Undo2 />
                   Record Return
                 </Button>
               )}
               <PrintButton />
-              {canUseWallet && (
+              {!viewOnly && canUseWallet && (
                 <Button variant="outline" onClick={() => setWalletOpen(true)}>
                   <PiggyBank />
                   Use wallet ({formatCurrency(wallet?.available ?? 0)})
                 </Button>
               )}
-              {!isFullyPaid && (
+              {!viewOnly && !isFullyPaid && (
                 <Button onClick={() => setPaymentOpen(true)}>
                   <Wallet />
                   Record Payment
@@ -165,7 +175,7 @@ export default function InvoiceDetailPage() {
         </FitToWidth>
       </div>
 
-      {(hasReturns || hasHistory) && (
+      {!viewOnly && (hasReturns || hasHistory) && (
         <Card className="print:hidden">
           <CardHeader>
             <CardTitle>Payment summary</CardTitle>
@@ -203,7 +213,7 @@ export default function InvoiceDetailPage() {
         </Card>
       )}
 
-      {hasHistory && (
+      {!viewOnly && hasHistory && (
         <Card className="overflow-hidden print:hidden">
           <CardHeader>
             <CardTitle>Payment history</CardTitle>
@@ -298,6 +308,7 @@ export default function InvoiceDetailPage() {
         </Card>
       )}
 
+      {!viewOnly && (
       <Card className="overflow-hidden print:hidden">
         <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
           <div className="space-y-1">
@@ -414,6 +425,7 @@ export default function InvoiceDetailPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       <RecordPaymentDialog open={paymentOpen} onOpenChange={setPaymentOpen} invoice={invoice} />
       <UseWalletCreditDialog

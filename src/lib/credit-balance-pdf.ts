@@ -18,6 +18,7 @@ export interface CreditBalanceStatementMeta {
   filterSummary: string;
   dateFrom?: string;
   dateTo?: string;
+  filtered: boolean;
   summary: CreditBalanceSummary;
 }
 
@@ -32,11 +33,11 @@ export async function downloadCreditBalanceStatementPdf(
     filterSummary: meta.filterSummary,
     dateFrom: meta.dateFrom,
     dateTo: meta.dateTo,
-    closingLabel: 'Closing Credit Balance',
+    closingLabel: 'Current Credit Balance (All Activity)',
     // Suppliers + customer wallets: where the history's running balance ends.
     closingValue: meta.summary.totalOwed ?? meta.summary.balance,
     // Replacements / refunds received add back to the payable; shown only when non-zero.
-    summaryItems: [
+    summaryItems: meta.filtered ? [] : [
       { label: 'Purchases', value: meta.summary.totalPurchases },
       { label: 'Transport Charges', value: -meta.summary.totalTransportCharges },
       { label: 'Purchase Returns', value: -meta.summary.totalReturns },
@@ -59,6 +60,7 @@ export async function downloadCreditBalanceStatementPdf(
       description: row.description,
       mode: row.mode,
       faceAmount: row.faceAmount,
+      balanceImpact: row.amount,
       balanceBefore: row.balanceBefore,
       balanceAfter: row.balanceAfter,
     })),

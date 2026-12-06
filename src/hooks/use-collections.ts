@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/endpoints';
+import { invalidatePaymentRelated } from './use-payments';
+import { reportKeys } from './use-reports';
 import type { CollectionStatus, PaginationParams } from '@/lib/api/types';
 
 export const collectionKeys = {
@@ -32,7 +34,8 @@ export function useConfirmCollection() {
     mutationFn: (vars: { id: string; invoiceId?: string }) => api.collections.confirm(vars.id, vars.invoiceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: collectionKeys.all });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      invalidatePaymentRelated(queryClient);
+      queryClient.invalidateQueries({ queryKey: reportKeys.all });
     },
   });
 }

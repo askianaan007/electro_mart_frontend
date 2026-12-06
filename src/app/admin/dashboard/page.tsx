@@ -98,7 +98,7 @@ export default function AdminDashboardPage() {
               icon={HandCoins}
               gradient="red"
               mask="DEBT"
-              subtitle="Money you owe suppliers"
+              subtitle="Net supplier balance plus customer wallets"
               progress={{ pct: creditSharePct, label: `${creditSharePct.toFixed(0)}% of cash plus debt` }}
               href="/admin/credit-balance"
             />

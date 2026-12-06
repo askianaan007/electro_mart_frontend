@@ -48,6 +48,8 @@ export function useCreatePurchase() {
       queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
       queryClient.invalidateQueries({ queryKey: ['product-units'] });
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
@@ -69,6 +71,8 @@ export function useUpdatePurchase(id: string) {
       queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
       queryClient.invalidateQueries({ queryKey: ['product-units'] });
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
@@ -85,6 +89,8 @@ export function useDeletePurchase() {
       queryClient.invalidateQueries({ queryKey: ['product-units'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-returns'] });
       queryClient.invalidateQueries({ queryKey: creditKeys.all });
+      queryClient.invalidateQueries({ queryKey: creditBalanceKeys.all });
+      queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
