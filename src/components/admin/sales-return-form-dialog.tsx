@@ -5,11 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Undo2 } from 'lucide-react';
+import { OrderDialogHeading, ORDER_FORM_CONTENT, ORDER_FORM_FOOTER } from '@/components/admin/order-dialog-heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOrder } from '@/hooks/use-orders';
@@ -289,12 +290,13 @@ export function SalesReturnFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={isEdit ? 'Edit return' : 'Record sales return'} className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {isEdit ? 'Edit return from' : 'Return items from'} {order?.dealer.businessName}
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent
+        title={isEdit ? 'Edit return' : 'Record sales return'}
+        mobileFullScreen
+        className={`${ORDER_FORM_CONTENT} sm:max-w-xl`}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <OrderDialogHeading icon={Undo2} tone="warning" title={isEdit ? 'Edit return' : 'Record sales return'} description={order ? `Choose items from order ${order.orderNumber} for ${order.dealer.businessName}.` : 'Choose the items being returned.'} />
         <Form {...form}>
           <form onSubmit={onSubmit} className="space-y-4">
             {orderLoading || !order ? (
@@ -318,13 +320,13 @@ export function SalesReturnFormDialog({
                   const remaining = remainingForRow(selectedProductId, index);
                   const enteredQuantity = Number(watchedItems?.[index]?.quantity) || 0;
                   return (
-                    <div key={rowField.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
+                    <div key={rowField.id} className="space-y-2 rounded-xl border border-border bg-muted/30 p-3.5">
                       <div className="flex items-start gap-2">
                         <FormField
                           control={form.control}
                           name={`items.${index}.productId`}
                           render={({ field }) => (
-                            <FormItem className="flex-1">
+                            <FormItem className="min-w-0 flex-1">
                               <FormLabel>Product</FormLabel>
                               <Select value={field.value} onValueChange={field.onChange}>
                                 <FormControl>
@@ -355,7 +357,7 @@ export function SalesReturnFormDialog({
                                   type="number"
                                   min={1}
                                   max={remaining ?? undefined}
-                                  className="w-24"
+                                  className="w-16 sm:w-24"
                                   {...field}
                                 />
                               </FormControl>
@@ -407,7 +409,7 @@ export function SalesReturnFormDialog({
               </div>
             )}
             {order && (watchedItems ?? []).some((row) => row.productId && Number(row.quantity) > 0) && (
-              <div className="flex justify-between rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm font-semibold">
+              <div className="flex justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm font-semibold">
                 <span>Total refund</span>
                 <span className="tabular-nums">
                   {formatCurrency(
@@ -461,7 +463,7 @@ export function SalesReturnFormDialog({
             />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className={ORDER_FORM_FOOTER}>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

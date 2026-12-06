@@ -39,9 +39,10 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
   return <div className={cn('flex flex-col gap-2 text-left', className)} {...props} />;
 }
 
+/** Cancel renders first (top on mobile) so a safe, deliberate choice sits above the confirm action, never the reverse. */
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div className={cn('mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
+    <div className={cn('mt-2 flex flex-col gap-2 sm:flex-row sm:justify-end', className)} {...props} />
   );
 }
 

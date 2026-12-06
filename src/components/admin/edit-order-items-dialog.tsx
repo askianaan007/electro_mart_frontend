@@ -5,18 +5,16 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Pencil } from 'lucide-react';
+import { OrderDialogHeading, ORDER_FORM_CONTENT, ORDER_FORM_FOOTER } from '@/components/admin/order-dialog-heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
-import { Form, FormField } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useProducts } from '@/hooks/use-products';
@@ -93,13 +91,13 @@ export function EditOrderItemsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit order items" className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Edit order items</DialogTitle>
-          <DialogDescription>
-            Only available while this order is pending approval. Totals recompute from current pricing.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        title="Edit order items"
+        mobileFullScreen
+        className={`${ORDER_FORM_CONTENT} sm:max-w-2xl`}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <OrderDialogHeading icon={Pencil} tone="primary" title="Edit order items" description="Update quantities and products before approval. Totals use current prices." />
         <Form {...form}>
           <form onSubmit={onSubmit} className="space-y-4">
             <div className="flex items-center justify-between gap-3">
@@ -116,8 +114,8 @@ export function EditOrderItemsDialog({
             </div>
 
             <div className="overflow-hidden rounded-lg border border-border">
-              <Table>
-                <TableHeader>
+              <Table className="table-fixed max-sm:block [&_td]:px-2">
+                <TableHeader className="max-sm:hidden">
                   <TableRow>
                     <TableHead className="w-2/5">Product</TableHead>
                     <TableHead>Quantity</TableHead>
@@ -125,26 +123,31 @@ export function EditOrderItemsDialog({
                     <TableHead className="w-10" />
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody className="max-sm:block">
                   {fields.map((rowField, index) => (
-                    <TableRow key={rowField.id}>
-                      <TableCell>
+                    <TableRow key={rowField.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-sm:items-end max-sm:py-1">
+                      <TableCell className="max-sm:col-span-3 max-sm:min-w-0 max-sm:pb-1">
                         <FormField
                           control={form.control}
                           name={`items.${index}.productId`}
                           render={({ field }) => (
-                            <Select value={field.value} onValueChange={field.onChange}>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select product" />
-                              </SelectTrigger>
-                              <SelectContent searchable searchPlaceholder="Search products…">
-                                {products?.data.map((product) => (
-                                  <SelectItem key={product.id} value={product.id}>
-                                    {product.name} ({product.currentStock} in stock)
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <FormItem>
+                              <Select value={field.value} onValueChange={field.onChange}>
+                                <FormControl>
+                                  <SelectTrigger aria-label={`Product for item ${index + 1}`} className="w-full">
+                                    <SelectValue placeholder="Select product" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent searchable searchPlaceholder="Search products…">
+                                  {products?.data.map((product) => (
+                                    <SelectItem key={product.id} value={product.id}>
+                                      {product.name} ({product.currentStock} in stock)
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
                           )}
                         />
                       </TableCell>
@@ -152,10 +155,21 @@ export function EditOrderItemsDialog({
                         <FormField
                           control={form.control}
                           name={`items.${index}.quantity`}
-                          render={({ field }) => <Input type="number" min={1} className="w-20" {...field} />}
+                          render={({ field }) => (
+                            <FormItem>
+                              <label className="block text-xs text-muted-foreground">
+                                <span className="sm:sr-only">Quantity</span>
+                                <FormControl>
+                                  <Input type="number" min={1} className="mt-1 w-full sm:mt-0 sm:max-w-20" {...field} />
+                                </FormControl>
+                              </label>
+                              <FormMessage />
+                            </FormItem>
+                          )}
                         />
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
+                      <TableCell className="min-w-0 whitespace-normal text-right font-medium tabular-nums [overflow-wrap:anywhere]">
+                        <span className="block text-xs font-normal text-muted-foreground sm:hidden">Line total</span>
                         {formatCurrency(
                           (Number(watchedItems[index]?.quantity) || 0) *
                             unitPrice(products?.data, watchedItems[index]?.productId),
@@ -180,14 +194,14 @@ export function EditOrderItemsDialog({
               </Table>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex justify-end rounded-lg border border-primary/20 bg-primary/5 p-3">
               <div className="text-right">
                 <p className="text-xs text-muted-foreground">Order total</p>
                 <p className="text-lg font-semibold tabular-nums">{formatCurrency(grandTotal)}</p>
               </div>
             </div>
 
-            <DialogFooter>
+            <DialogFooter className={ORDER_FORM_FOOTER}>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

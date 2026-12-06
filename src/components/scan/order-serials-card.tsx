@@ -83,13 +83,13 @@ export function OrderSerialsCard({ orderId, status }: { orderId: string; status:
                       <Link
                         key={unit.id}
                         href={`/admin/units/${unit.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs hover:border-primary/40 hover:bg-primary/5"
+                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs [overflow-wrap:anywhere] hover:border-primary/40 hover:bg-primary/5"
                         title={
                           unit.warrantyExpiresAt ? `Warranty until ${formatDate(unit.warrantyExpiresAt)}` : undefined
                         }
                       >
-                        <Barcode className="size-3.5 text-muted-foreground" />
-                        <span className="font-mono text-foreground">{unit.serialNumber}</span>
+                        <Barcode className="size-3.5 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 font-mono text-foreground">{unit.serialNumber}</span>
                         <UnitStatusBadge status={unit.status} condition={unit.condition} />
                         {unit.replacesSerial && (
                           <span className="text-muted-foreground">replaces {unit.replacesSerial}</span>

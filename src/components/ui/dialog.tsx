@@ -76,8 +76,9 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return <div className={cn('flex flex-col gap-1 pr-8 text-left', className)} {...props} />;
 }
 
+/** Cancel renders first (top on mobile) so a safe, deliberate choice sits above the confirm action, never the reverse. */
 function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div className={cn('mt-1 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />;
+  return <div className={cn('mt-1 flex flex-col gap-2 sm:flex-row sm:justify-end', className)} {...props} />;
 }
 
 function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {

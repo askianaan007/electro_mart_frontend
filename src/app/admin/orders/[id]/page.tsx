@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
   CheckCircle2,
   FastForward,
   PackageCheck,
@@ -20,23 +22,30 @@ import {
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeader } from '@/components/section-header';
-import { StatCard } from '@/components/stat-card';
+import { Rise } from '@/components/admin/dashboard/rise';
+import { Skeleton } from '@/components/ui/skeleton';
+import { OrderDialogHeading, ORDER_ALERT_FOOTER } from '@/components/admin/order-dialog-heading';
+import { RowActionsMenu } from '@/components/row-actions';
 import { PageSkeleton, TableSkeleton } from '@/components/loading-state';
 import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { OrderStatusBadge } from '@/components/status-badge';
 import { OrderTimeline } from '@/components/order-timeline';
@@ -45,7 +54,12 @@ import { ApproveOrderDialog } from '@/components/admin/approve-order-dialog';
 import { EditOrderItemsDialog } from '@/components/admin/edit-order-items-dialog';
 import { SalesReturnFormDialog } from '@/components/admin/sales-return-form-dialog';
 import { OrderSerialsCard } from '@/components/scan/order-serials-card';
-import { useCompleteOrderDirectly, useDeleteOrder, useOrder, useUpdateOrderStatus } from '@/hooks/use-orders';
+import {
+  useCompleteOrderDirectly,
+  useDeleteOrder,
+  useOrder,
+  useUpdateOrderStatus,
+} from '@/hooks/use-orders';
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { getErrorMessage } from '@/lib/api/error';
@@ -58,14 +72,22 @@ const NEXT_STATUS: Record<string, 'PACKED' | 'DELIVERED' | 'COMPLETED' | undefin
 };
 
 const NEXT_STATUS_LABEL: Record<string, string> = {
-  PACKED: 'Mark as Packed',
-  DELIVERED: 'Mark as Delivered',
-  COMPLETED: 'Mark as Completed',
+  PACKED: 'Mark as packed',
+  DELIVERED: 'Mark as delivered',
+  COMPLETED: 'Mark as completed',
 };
 
 /** A header action group: two-column grid on phones (a lone last button spans both), inline row from sm. */
 const ACTION_GRID =
-  'grid grid-cols-2 gap-2 empty:hidden *:min-w-0 *:px-2.5 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-wrap sm:items-center sm:*:px-4';
+  'grid grid-cols-2 gap-2.5 empty:hidden *:min-w-0 *:px-2.5 max-sm:*:min-h-11 max-sm:*:whitespace-normal max-sm:*:text-center [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-wrap sm:items-center sm:*:px-4';
+
+const ORDER_SECONDARY_ACTION =
+  'border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:ring-white/50';
+const ORDER_PRIMARY_ACTION =
+  'bg-white text-brand-navy shadow-sm hover:bg-slate-100 focus-visible:ring-white/50';
+
+const ORDER_TABLE_CLASS =
+  'table-fixed [&_th]:whitespace-normal [&_th]:px-3 [&_th]:normal-case [&_th]:tracking-normal [&_td]:whitespace-normal [&_td]:px-3 [&_td]:align-top [&_td]:[overflow-wrap:anywhere]';
 
 const RETURN_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -102,7 +124,7 @@ export default function OrderDetailPage() {
 
   if (isError) {
     return (
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-5 sm:space-y-6">
         <PageHeader title="Order" onBack={() => router.back()} />
         <div className="rounded-xl border border-border bg-card shadow-xs">
           <QueryErrorState error={error} onRetry={() => refetch()} />
@@ -121,7 +143,8 @@ export default function OrderDetailPage() {
 
   const creditExceeded =
     !order.dealer.unlimitedCredit &&
-    Number(order.dealer.outstandingBalance) + Number(order.totalAmount) > Number(order.dealer.creditLimit);
+    Number(order.dealer.outstandingBalance) + Number(order.totalAmount) >
+      Number(order.dealer.creditLimit);
   const nextStatus = NEXT_STATUS[order.status];
   const missingSerials = (order.serialProgress ?? []).reduce(
     (sum, line) => sum + Math.max(0, line.required - line.assigned),
@@ -129,7 +152,12 @@ export default function OrderDetailPage() {
   );
 
   function requestAdvance() {
-    if (nextStatus && nextStatus !== 'PACKED' && order!.status !== 'DELIVERED' && missingSerials > 0) {
+    if (
+      nextStatus &&
+      nextStatus !== 'PACKED' &&
+      order!.status !== 'DELIVERED' &&
+      missingSerials > 0
+    ) {
       setMissingSerialsFor('ADVANCE');
       return;
     }
@@ -161,10 +189,7 @@ export default function OrderDetailPage() {
         toast.success('Order marked as completed');
         setCompleteOpen(false);
       },
-      onError: (error) => {
-        toast.error(getErrorMessage(error));
-        setCompleteOpen(false);
-      },
+      onError: (error) => toast.error(getErrorMessage(error)),
     });
   }
 
@@ -175,10 +200,7 @@ export default function OrderDetailPage() {
         toast.success(hadInvoice ? 'Order deleted; stock and invoice reversed' : 'Order deleted');
         router.push('/admin/orders');
       },
-      onError: (error) => {
-        toast.error(getErrorMessage(error));
-        setDeleteOpen(false);
-      },
+      onError: (error) => toast.error(getErrorMessage(error)),
     });
   }
 
@@ -187,431 +209,595 @@ export default function OrderDetailPage() {
     deleteSalesReturn.mutate(
       { id: deletingReturn.id, orderId: deletingReturn.orderId },
       {
-        onSuccess: () => toast.success('Return deleted; stock and customer credit reversed'),
+        onSuccess: () => {
+          toast.success('Return deleted; stock and customer credit reversed');
+          setDeletingReturn(null);
+        },
         onError: (error) => toast.error(getErrorMessage(error)),
       },
     );
-    setDeletingReturn(null);
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`Order #${order.orderNumber}`}
-        onBack={() => router.back()}
-        meta={
-          <>
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      <Rise
+        step={0}
+        className="relative isolate rounded-2xl border border-white/10 bg-brand-navy p-4 text-white shadow-lg shadow-brand-navy/20 sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-[radial-gradient(ellipse_at_top_right,#2357e6_0%,transparent_70%)] opacity-35"
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => router.back()}
+          className="-ml-2 mb-4 text-white/80 hover:bg-white/10 hover:text-white"
+        >
+          <ArrowLeft aria-hidden="true" /> Back
+        </Button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <div
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20 sm:size-12"
+            >
+              <ShoppingCart className="size-5" />
+            </div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                Order #{order.orderNumber}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/75">
+                <Link
+                  href={`/admin/dealers/${order.dealer.id}`}
+                  className="font-medium text-white hover:underline"
+                >
+                  {order.dealer.businessName}
+                </Link>
+                <span className="inline-flex items-center gap-1.5 text-xs">
+                  <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
+                  Created {formatDate(order.createdAt)}
+                </span>
+              </div>
+              {order.dealer.ownerName && (
+                <p className="mt-1 text-xs text-white/70">Contact: {order.dealer.ownerName}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <OrderStatusBadge status={order.status} />
             {hasReturns && (
               <Badge variant={netAfterReturns <= 0 ? 'destructive' : 'warning'}>
                 {netAfterReturns <= 0 ? 'Fully Returned' : 'Partially Returned'}
               </Badge>
             )}
-          </>
-        }
-        description={
-          <span className="inline-flex flex-wrap items-center gap-1.5">
-            <Link href={`/admin/dealers/${order.dealer.id}`} className="font-medium text-primary hover:underline">
-              {order.dealer.businessName}
-            </Link>
-            <span aria-hidden>&middot;</span>
-            <span>Created on {formatDate(order.createdAt)}</span>
-          </span>
-        }
-        actions={
-          // Phones: workflow actions on top, everything else in a two-column grid.
-          // From sm up it's a single row with the workflow actions last.
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <div className={ACTION_GRID}>
-              {order.status === 'PENDING_APPROVAL' && (
-                <>
-                  <Button variant="outline" onClick={() => setEditItemsOpen(true)}>
-                    <Pencil />
-                    Edit Items
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => setRejectOpen(true)}
-                    className="text-destructive hover:text-destructive"
-                  >
-                    <XCircle />
-                    Reject
-                  </Button>
-                </>
-              )}
-              {order.status === 'COMPLETED' && (
-                <Button variant="outline" onClick={() => setReturnFormOpen(true)}>
-                  <Undo2 />
-                  Record Return
-                </Button>
-              )}
-              {order.invoice && (
-                <Button variant="outline" asChild>
-                  <Link href={`/admin/invoices/${order.invoice.id}`}>
-                    <Receipt />
-                    View Invoice
-                  </Link>
-                </Button>
-              )}
-              {order.invoice && (
-                <Button variant="outline" asChild>
-                  <Link href={`/admin/orders/${id}/edit`}>
-                    <Pencil />
-                    Edit Order
-                  </Link>
-                </Button>
-              )}
+            <RowActionsMenu
+              label="More order actions"
+              className="size-9 border border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white data-[state=open]:bg-white/20 data-[state=open]:text-white"
+              groups={[
+                [
+                  {
+                    label: 'Reject order',
+                    icon: XCircle,
+                    onSelect: () => setRejectOpen(true),
+                    destructive: true,
+                    hidden: order.status !== 'PENDING_APPROVAL',
+                  },
+                  {
+                    label: 'Delete order',
+                    icon: Trash2,
+                    onSelect: () => setDeleteOpen(true),
+                    destructive: true,
+                  },
+                ],
+              ]}
+            />
+          </div>
+        </div>
+        <div className="mt-5 flex flex-col gap-3 border-t border-white/15 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+          <div className={ACTION_GRID}>
+            {order.status === 'PENDING_APPROVAL' && (
+              <Button
+                className={cn(ORDER_PRIMARY_ACTION, 'transition-transform hover:scale-[1.02]')}
+                onClick={() => setApproveOpen(true)}
+              >
+                <CheckCircle2 />
+                Approve order
+              </Button>
+            )}
+            {nextStatus && (
+              <Button
+                className={cn(ORDER_PRIMARY_ACTION, 'transition-transform hover:scale-[1.02]')}
+                onClick={requestAdvance}
+                loading={updateStatus.isPending}
+              >
+                {nextStatus === 'PACKED' && <PackageCheck />}
+                {nextStatus === 'DELIVERED' && <Truck />}
+                {nextStatus === 'COMPLETED' && <CheckCircle2 />}
+                {NEXT_STATUS_LABEL[nextStatus]}
+              </Button>
+            )}
+            {nextStatus && nextStatus !== 'COMPLETED' && (
               <Button
                 variant="outline"
-                onClick={() => setDeleteOpen(true)}
-                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className={ORDER_SECONDARY_ACTION}
+                onClick={requestComplete}
               >
-                <Trash2 />
-                Delete
+                <FastForward />
+                Complete order
               </Button>
-            </div>
-            <div className={cn(ACTION_GRID, 'order-first sm:order-none')}>
-              {order.status === 'PENDING_APPROVAL' && (
-                <Button variant="success" onClick={() => setApproveOpen(true)}>
-                  <CheckCircle2 />
-                  Approve Order
-                </Button>
-              )}
-              {nextStatus && (
-                <Button onClick={requestAdvance} loading={updateStatus.isPending}>
-                  {nextStatus === 'PACKED' && <PackageCheck />}
-                  {nextStatus === 'DELIVERED' && <Truck />}
-                  {nextStatus === 'COMPLETED' && <CheckCircle2 />}
-                  {NEXT_STATUS_LABEL[nextStatus]}
-                </Button>
-              )}
-              {nextStatus && nextStatus !== 'COMPLETED' && (
-                <Button variant="success" onClick={requestComplete}>
-                  <FastForward />
-                  Directly Completed
-                </Button>
-              )}
-            </div>
-          </div>
-        }
-      />
-
-      {/* Summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-[13px] font-medium text-muted-foreground">Customer</p>
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <User className="size-[18px]" />
-            </div>
-          </div>
-          <Link
-            href={`/admin/dealers/${order.dealer.id}`}
-            className="mt-1 block truncate text-base font-semibold text-foreground hover:text-primary"
-          >
-            {order.dealer.businessName}
-          </Link>
-          {order.dealer.ownerName && <div className="truncate text-xs text-muted-foreground">{order.dealer.ownerName}</div>}
-        </Card>
-        <StatCard
-          label="Order Total"
-          value={formatCurrency(order.totalAmount)}
-          icon={ShoppingCart}
-          hint={`${order.items.length} line item${order.items.length === 1 ? '' : 's'}`}
-        />
-        <StatCard
-          label="Returned Goods"
-          value={hasReturns ? `−${formatCurrency(returnedAmount)}` : formatCurrency(0)}
-          icon={Undo2}
-          tone={hasReturns ? 'destructive' : 'default'}
-          hint={`${salesReturns?.length ?? 0} return record${(salesReturns?.length ?? 0) === 1 ? '' : 's'}`}
-        />
-        <StatCard
-          label="Net After Returns"
-          value={formatCurrency(netAfterReturns)}
-          icon={Receipt}
-          tone="success"
-          hint={order.invoice ? `Invoice ${order.invoice.invoiceNumber}` : 'No invoice yet'}
-        />
-      </div>
-
-      {/* Status timeline */}
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle>Order progress</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <OrderTimeline order={order} />
-        </CardContent>
-      </Card>
-
-      {/* Credit evaluation (pending approval only) */}
-      {order.status === 'PENDING_APPROVAL' && (
-        <Card>
-          <CardHeader className="pb-4">
-            <CardTitle>Customer credit evaluation</CardTitle>
-            <CardDescription>How approving this order affects the customer&apos;s credit position.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-border bg-muted/40 p-3">
-                <p className="text-xs text-muted-foreground">Credit limit</p>
-                <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                  {order.dealer.unlimitedCredit ? 'Unlimited' : formatCurrency(order.dealer.creditLimit)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/40 p-3">
-                <p className="text-xs text-muted-foreground">Current outstanding</p>
-                <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                  {formatCurrency(order.dealer.outstandingBalance)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-border bg-muted/40 p-3">
-                <p className="text-xs text-muted-foreground">Projected total after order</p>
-                <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                  {formatCurrency(Number(order.dealer.outstandingBalance) + Number(order.totalAmount))}
-                </p>
-              </div>
-            </div>
-            {creditExceeded && (
-              <div className="flex items-center gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm font-medium text-destructive">
-                <AlertTriangle className="size-4 shrink-0" />
-                <span>Credit alert: this order exceeds the customer&apos;s allocated credit limit.</span>
-              </div>
             )}
-          </CardContent>
-        </Card>
-      )}
+          </div>
+          <div aria-hidden="true" className="hidden h-6 w-px bg-white/15 sm:block" />
+          <div className={ACTION_GRID}>
+            {order.status === 'PENDING_APPROVAL' && (
+              <Button
+                variant="outline"
+                className={ORDER_SECONDARY_ACTION}
+                onClick={() => setEditItemsOpen(true)}
+              >
+                <Pencil />
+                Edit items
+              </Button>
+            )}
+            {order.status === 'COMPLETED' && (
+              <Button
+                variant="outline"
+                className="border-rose-300/30 bg-rose-800 text-white hover:bg-rose-700 hover:text-white focus-visible:ring-rose-400"
+                onClick={() => setReturnFormOpen(true)}
+              >
+                <Undo2 />
+                Record return
+              </Button>
+            )}
+            {order.invoice && (
+              <Button
+                variant="outline"
+                className={!nextStatus ? ORDER_PRIMARY_ACTION : ORDER_SECONDARY_ACTION}
+                asChild
+              >
+                <Link href={`/admin/invoices/${order.invoice.id}`}>
+                  <Receipt />
+                  View invoice
+                </Link>
+              </Button>
+            )}
+            {order.invoice && (
+              <Button variant="outline" className={ORDER_SECONDARY_ACTION} asChild>
+                <Link href={`/admin/orders/${id}/edit`}>
+                  <Pencil />
+                  Edit order
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </Rise>
 
-      {/* Line items */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader title={`Line items (${order.items.length})`} className="pb-4" />
-        <div className="border-t border-border">
-          <div className="hidden lg:block">
-            <Table className="min-w-[650px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Qty Requested</TableHead>
-                  <TableHead className="text-right">Unit Price</TableHead>
-                  <TableHead className="text-right">Allocated Discount</TableHead>
-                  <TableHead className="text-right">Net Unit Price</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Available Stock</TableHead>
-                  <TableHead className="text-right">Line Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {order.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium text-foreground">{item.product.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">{item.quantity} units</TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {formatCurrency(item.unitPrice)}
-                    </TableCell>
-                    <TableCell
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-3 lg:items-start">
+        {/* Sidebar: order total at a glance, then the customer behind it */}
+        <div className="space-y-5 sm:space-y-6 lg:order-2 lg:sticky lg:top-6">
+          <Card
+            className="motion-safe:animate-ui-rise-in overflow-hidden"
+            style={{ animationDelay: '55ms' }}
+          >
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2">
+                <ShoppingCart aria-hidden="true" className="size-4 text-primary" />
+                Order summary
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <p className="text-xs text-muted-foreground">Order total</p>
+                <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-foreground">
+                  {formatCurrency(order.totalAmount)}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {order.items.length} line item
+                  {order.items.length === 1 ? '' : 's'}
+                </p>
+              </div>
+              {returnsLoading ? (
+                <div className="space-y-2 border-t border-border pt-4">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-full" />
+                </div>
+              ) : (
+                <dl className="space-y-2 border-t border-border pt-4 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">Returned goods</dt>
+                    <dd
                       className={cn(
-                        'text-right tabular-nums',
-                        Number(item.allocatedDiscount) > 0 ? 'text-destructive' : 'text-muted-foreground',
+                        'font-medium tabular-nums',
+                        hasReturns ? 'text-destructive' : 'text-foreground',
                       )}
                     >
-                      {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCurrency(item.netUnitPrice)}</TableCell>
-                    <TableCell className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">
-                      {item.product.currentStock} in stock
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums text-foreground">
-                      {formatCurrency(item.netLineTotal)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <ul className="divide-y divide-border lg:hidden">
-            {order.items.map((item) => (
-              <li key={item.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="break-words font-medium text-foreground">{item.product.name}</div>
-                    <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                      {item.quantity} units &times; {formatCurrency(item.netUnitPrice)}
-                    </div>
+                      {returnsIsError
+                        ? 'Unavailable'
+                        : hasReturns
+                          ? `−${formatCurrency(returnedAmount)}`
+                          : formatCurrency(0)}
+                    </dd>
                   </div>
-                  <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                    {formatCurrency(item.netLineTotal)}
-                  </span>
+                  <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
+                    <dt>Net after returns</dt>
+                    <dd className="tabular-nums text-success">
+                      {returnsIsError ? 'Unavailable' : formatCurrency(netAfterReturns)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {order.invoice && (
+                <Button variant="outline" className="w-full" asChild>
+                  <Link href={`/admin/invoices/${order.invoice.id}`}>
+                    <Receipt />
+                    View invoice
+                  </Link>
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="motion-safe:animate-ui-rise-in" style={{ animationDelay: '110ms' }}>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2">
+                <User aria-hidden="true" className="size-4 text-primary" />
+                Customer
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <Link
+                  href={`/admin/dealers/${order.dealer.id}`}
+                  className="font-semibold text-foreground hover:underline"
+                >
+                  {order.dealer.businessName}
+                </Link>
+                {order.dealer.ownerName && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{order.dealer.ownerName}</p>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
+                <div>
+                  <p className="text-xs text-muted-foreground">Credit limit</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-foreground">
+                    {order.dealer.unlimitedCredit
+                      ? 'Unlimited'
+                      : formatCurrency(order.dealer.creditLimit)}
+                  </p>
                 </div>
-                <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
-                  <span>Unit {formatCurrency(item.unitPrice)}</span>
-                  <span>&middot;</span>
-                  <span className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}>
-                    Discount {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
-                  </span>
-                  <span>&middot;</span>
-                  <span>{item.product.currentStock} in stock</span>
+                <div>
+                  <p className="text-xs text-muted-foreground">Outstanding</p>
+                  <p className="mt-0.5 font-medium tabular-nums text-foreground">
+                    {formatCurrency(order.dealer.outstandingBalance)}
+                  </p>
                 </div>
-              </li>
-            ))}
-          </ul>
+                {order.status === 'PENDING_APPROVAL' && (
+                  <div className="col-span-2 border-t border-border pt-3">
+                    <p className="text-xs text-muted-foreground">
+                      Projected total after this order
+                    </p>
+                    <p className="mt-0.5 font-medium tabular-nums text-foreground">
+                      {formatCurrency(
+                        Number(order.dealer.outstandingBalance) + Number(order.totalAmount),
+                      )}
+                    </p>
+                  </div>
+                )}
+              </div>
+              {order.status === 'PENDING_APPROVAL' && creditExceeded && (
+                <div className="flex items-center gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm font-medium text-destructive">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  <span>Exceeds this customer&apos;s allocated credit limit.</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Totals */}
-        <div className="flex justify-end border-t border-border p-4 sm:p-5">
-          <dl className="w-full space-y-2 text-sm sm:w-80">
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Gross subtotal</dt>
-              <dd className="font-medium tabular-nums text-foreground">{formatCurrency(order.subtotal)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted-foreground">Allocated discount</dt>
-              <dd className="font-medium tabular-nums text-foreground">−{formatCurrency(order.discount)}</dd>
-            </div>
-            <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
-              <dt>Order total</dt>
-              <dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd>
-            </div>
-            {hasReturns && (
-              <>
-                <div className="flex justify-between pt-1 font-medium text-destructive">
-                  <dt>Returned goods</dt>
-                  <dd className="tabular-nums">−{formatCurrency(returnedAmount)}</dd>
-                </div>
-                <div className="flex justify-between border-t border-border pt-2 font-semibold text-success">
-                  <dt>Net after returns</dt>
-                  <dd className="tabular-nums">{formatCurrency(netAfterReturns)}</dd>
-                </div>
-              </>
-            )}
-          </dl>
-        </div>
-      </div>
+        {/* Main: progress, items, serials, returns */}
+        <div className="space-y-5 sm:space-y-6 lg:order-1 lg:col-span-2">
+          {/* Status timeline */}
+          <Card className="motion-safe:animate-ui-rise-in" style={{ animationDelay: '165ms' }}>
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2">
+                <Truck aria-hidden="true" className="size-4 text-primary" />
+                Order progress
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <OrderTimeline order={order} mobileVertical />
+            </CardContent>
+          </Card>
 
-      <OrderSerialsCard orderId={order.id} status={order.status} />
-
-      {/* Sales returns */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader
-          title={`Sales returns (${salesReturns?.length ?? 0})`}
-          className="pb-4"
-          actions={
-            salesReturns && salesReturns.length > 0 ? (
-              <Badge variant="warning">
-                {salesReturns.length} return record{salesReturns.length === 1 ? '' : 's'}
-              </Badge>
-            ) : undefined
-          }
-        />
-        <div className="border-t border-border">
-          {returnsLoading ? (
-            <TableSkeleton rows={2} />
-          ) : returnsIsError ? (
-            <QueryErrorState error={returnsError} onRetry={() => refetchReturns()} />
-          ) : !salesReturns || salesReturns.length === 0 ? (
-            <EmptyState
-              icon={Undo2}
-              title="No returns recorded"
-              description="Goods returned by the customer against this order will display here"
+          {/* Line items */}
+          <div
+            className="motion-safe:animate-ui-rise-in overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+            style={{ animationDelay: '220ms' }}
+          >
+            <SectionHeader
+              title={
+                <span className="flex items-center gap-2">
+                  <PackageCheck aria-hidden="true" className="size-4 text-primary" /> Line items (
+                  {order.items.length})
+                </span>
+              }
+              description="Products, discounts, and order totals."
+              className="pb-4"
             />
-          ) : (
-            <>
+            <div className="border-t border-border">
               <div className="hidden lg:block">
-                <Table>
+                <Table className={ORDER_TABLE_CLASS}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Return #</TableHead>
-                      <TableHead>Return Date</TableHead>
-                      <TableHead>Reason / Note</TableHead>
-                      <TableHead className="text-right">Returned Value</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead scope="col">Product</TableHead>
+                      <TableHead scope="col" className="w-[13%] text-center">
+                        Quantity
+                      </TableHead>
+                      <TableHead scope="col" className="w-[28%] text-right">
+                        Unit price
+                      </TableHead>
+                      <TableHead scope="col" className="w-[20%] text-right">
+                        Line total
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {salesReturns.map((salesReturn) => (
-                      <TableRow key={salesReturn.id}>
-                        <TableCell className="font-medium text-foreground">{salesReturn.returnNumber}</TableCell>
-                        <TableCell className="text-muted-foreground">{formatDate(salesReturn.returnDate)}</TableCell>
-                        <TableCell className="max-w-xs whitespace-normal break-words">
-                          {salesReturn.reason}
-                          <ReturnSerials salesReturn={salesReturn} />
+                    {order.items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          <p className="font-semibold">{item.product.name}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {item.product.currentStock} in stock
+                          </p>
                         </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums text-destructive">
-                          −{formatCurrency(salesReturn.totalAmount)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {canEditReturn(salesReturn) && (
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                aria-label="Edit return"
-                                onClick={() => setEditingReturn(salesReturn)}
-                                className="size-8"
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                aria-label="Delete return"
-                                className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={() => setDeletingReturn(salesReturn)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </div>
+                        <TableCell className="text-center tabular-nums">{item.quantity}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          <p>{formatCurrency(item.netUnitPrice)}</p>
+                          {Number(item.allocatedDiscount) > 0 && (
+                            <>
+                              <p className="text-xs text-muted-foreground">
+                                Before discount {formatCurrency(item.unitPrice)}
+                              </p>
+                              <p className="text-xs text-destructive">
+                                Line discount −{formatCurrency(item.allocatedDiscount)}
+                              </p>
+                            </>
                           )}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {formatCurrency(item.netLineTotal)}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
-              <div className="space-y-3 p-4 lg:hidden">
-                {salesReturns.map((salesReturn) => (
-                  <div key={salesReturn.id} className="rounded-lg border border-border bg-card p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 break-words font-medium text-foreground">
-                        {salesReturn.returnNumber}
-                      </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-destructive">
-                        −{formatCurrency(salesReturn.totalAmount)}
+              <ul className="space-y-2 p-4 lg:hidden">
+                {order.items.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-lg border border-border p-3 [overflow-wrap:anywhere]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="break-words font-medium text-foreground">
+                          {item.product.name}
+                        </div>
+                        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                          {item.quantity} units &times; {formatCurrency(item.netUnitPrice)}
+                        </div>
+                      </div>
+                      <span className="min-w-0 font-semibold tabular-nums text-foreground">
+                        {formatCurrency(item.netLineTotal)}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">{formatDate(salesReturn.returnDate)}</div>
-                    <p className="mt-2 break-words text-sm">{salesReturn.reason}</p>
-                    <ReturnSerials salesReturn={salesReturn} />
-                    {canEditReturn(salesReturn) && (
-                      <div className="mt-3 flex justify-end gap-1 border-t border-border pt-3">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Edit return"
-                          onClick={() => setEditingReturn(salesReturn)}
-                          className="size-9"
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Delete return"
-                          className="size-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => setDeletingReturn(salesReturn)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
+                      <span>Unit {formatCurrency(item.unitPrice)}</span>
+                      <span>&middot;</span>
+                      <span
+                        className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}
+                      >
+                        Discount{' '}
+                        {Number(item.allocatedDiscount) > 0
+                          ? `−${formatCurrency(item.allocatedDiscount)}`
+                          : '-'}
+                      </span>
+                      <span>&middot;</span>
+                      <span>{item.product.currentStock} in stock</span>
+                    </div>
+                  </li>
                 ))}
-              </div>
-            </>
-          )}
+              </ul>
+            </div>
+
+            {/* Totals */}
+            <div className="flex justify-end border-t border-border bg-muted/25 p-4 sm:p-5">
+              <dl className="w-full space-y-2 text-sm sm:w-80">
+                <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
+                  <dt className="text-muted-foreground">Gross subtotal</dt>
+                  <dd className="font-medium tabular-nums text-foreground">
+                    {formatCurrency(order.subtotal)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
+                  <dt className="text-muted-foreground">Allocated discount</dt>
+                  <dd className="font-medium tabular-nums text-foreground">
+                    −{formatCurrency(order.discount)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3 [overflow-wrap:anywhere] border-t border-border pt-2 font-semibold text-foreground">
+                  <dt>Order total</dt>
+                  <dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd>
+                </div>
+                {hasReturns && (
+                  <>
+                    <div className="flex justify-between gap-3 [overflow-wrap:anywhere] pt-1 font-medium text-destructive">
+                      <dt>Returned goods</dt>
+                      <dd className="tabular-nums">−{formatCurrency(returnedAmount)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 [overflow-wrap:anywhere] border-t border-border pt-2 font-semibold text-success">
+                      <dt>Net after returns</dt>
+                      <dd className="text-right tabular-nums">{formatCurrency(netAfterReturns)}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
+            </div>
+          </div>
+
+          <Rise step={5}>
+            <OrderSerialsCard orderId={order.id} status={order.status} />
+          </Rise>
+
+          {/* Sales returns */}
+          <div
+            className="motion-safe:animate-ui-rise-in overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+            style={{ animationDelay: '330ms' }}
+          >
+            <SectionHeader
+              title={`Sales returns (${salesReturns?.length ?? 0})`}
+              description="Returns recorded against this order."
+              className="pb-4"
+            />
+            <div className="border-t border-border">
+              {returnsLoading ? (
+                <TableSkeleton rows={2} />
+              ) : returnsIsError ? (
+                <QueryErrorState error={returnsError} onRetry={() => refetchReturns()} />
+              ) : !salesReturns || salesReturns.length === 0 ? (
+                <EmptyState
+                  icon={Undo2}
+                  title="No returns recorded"
+                  description="Customer returns will appear here."
+                />
+              ) : (
+                <>
+                  <div className="hidden lg:block">
+                    <Table className={ORDER_TABLE_CLASS}>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead scope="col" className="w-[19%]">
+                            Return
+                          </TableHead>
+                          <TableHead scope="col" className="w-[18%]">
+                            Date
+                          </TableHead>
+                          <TableHead scope="col">Reason</TableHead>
+                          <TableHead scope="col" className="w-[19%] text-right">
+                            Returned value
+                          </TableHead>
+                          <TableHead scope="col" className="w-24 text-center">
+                            Actions
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {salesReturns.map((salesReturn) => (
+                          <TableRow key={salesReturn.id}>
+                            <TableCell className="font-medium text-foreground">
+                              {salesReturn.returnNumber}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {formatDate(salesReturn.returnDate)}
+                            </TableCell>
+                            <TableCell className="max-w-xs whitespace-normal break-words">
+                              {salesReturn.reason}
+                              <ReturnSerials salesReturn={salesReturn} />
+                            </TableCell>
+                            <TableCell className="text-right font-medium tabular-nums text-destructive">
+                              −{formatCurrency(salesReturn.totalAmount)}
+                            </TableCell>
+                            <TableCell>
+                              {canEditReturn(salesReturn) && (
+                                <div className="flex justify-center gap-1">
+                                  <Button
+                                    size="icon"
+                                    aria-label="Edit return"
+                                    title="Edit return"
+                                    onClick={() => setEditingReturn(salesReturn)}
+                                    className="size-8 bg-brand-navy text-white hover:bg-brand-navy/85"
+                                  >
+                                    <Pencil className="size-3.5" />
+                                  </Button>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    aria-label="Delete return"
+                                    title="Delete return"
+                                    className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    onClick={() => setDeletingReturn(salesReturn)}
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </Button>
+                                </div>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <div className="space-y-3 p-4 lg:hidden">
+                    {salesReturns.map((salesReturn) => (
+                      <div
+                        key={salesReturn.id}
+                        className="rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="min-w-0 break-words font-medium text-foreground">
+                            {salesReturn.returnNumber}
+                          </span>
+                          <span className="min-w-0 font-semibold tabular-nums text-destructive">
+                            −{formatCurrency(salesReturn.totalAmount)}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {formatDate(salesReturn.returnDate)}
+                        </div>
+                        <p className="mt-2 break-words text-sm">{salesReturn.reason}</p>
+                        <ReturnSerials salesReturn={salesReturn} />
+                        {canEditReturn(salesReturn) && (
+                          <div className="mt-3 flex justify-end gap-1 border-t border-border pt-3">
+                            <Button
+                              size="icon"
+                              aria-label="Edit return"
+                              title="Edit return"
+                              onClick={() => setEditingReturn(salesReturn)}
+                              className="size-9 bg-brand-navy text-white hover:bg-brand-navy/85"
+                            >
+                              <Pencil className="size-3.5" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label="Delete return"
+                              title="Delete return"
+                              className="size-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => setDeletingReturn(salesReturn)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      <SalesReturnFormDialog open={returnFormOpen} onOpenChange={setReturnFormOpen} orderId={order.id} />
+      <SalesReturnFormDialog
+        open={returnFormOpen}
+        onOpenChange={setReturnFormOpen}
+        orderId={order.id}
+      />
       <SalesReturnFormDialog
         open={!!editingReturn}
         onOpenChange={(open) => !open && setEditingReturn(null)}
@@ -628,38 +814,47 @@ export default function OrderDetailPage() {
       />
       <EditOrderItemsDialog open={editItemsOpen} onOpenChange={setEditItemsOpen} order={order} />
 
-      <AlertDialog open={completeOpen} onOpenChange={setCompleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Mark this order as completed directly?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This skips remaining Packed/Delivered steps and completes the order right away, applying the same stock,
-              invoice, and customer balance updates as standard workflow completion.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialog
+        open={completeOpen}
+        onOpenChange={(open) => !completeDirectly.isPending && setCompleteOpen(open)}
+      >
+        <AlertDialogContent className="gap-5">
+          <OrderDialogHeading
+            alert
+            icon={CheckCircle2}
+            tone="success"
+            title="Complete this order?"
+            description="This skips any remaining packing or delivery steps and updates stock, the invoice, and the customer balance."
+          />
+          <AlertDialogFooter className={ORDER_ALERT_FOOTER}>
+            <AlertDialogCancel disabled={completeDirectly.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmComplete}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmComplete();
+              }}
               disabled={completeDirectly.isPending}
               className={buttonVariants({ variant: 'success' })}
             >
-              Complete Order
+              {completeDirectly.isPending ? 'Completing…' : 'Complete order'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={!!missingSerialsFor} onOpenChange={(open) => !open && setMissingSerialsFor(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{missingSerials} serial number(s) not scanned yet</AlertDialogTitle>
-            <AlertDialogDescription>
-              Some tracked units on this order have no serial, so they won&apos;t appear on the invoice&apos;s serial
-              page or carry a warranty date. You can still scan them later from this page.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
+      <AlertDialog
+        open={!!missingSerialsFor}
+        onOpenChange={(open) => !open && setMissingSerialsFor(null)}
+      >
+        <AlertDialogContent className="gap-5">
+          <OrderDialogHeading
+            alert
+            icon={AlertTriangle}
+            tone="warning"
+            title={`${missingSerials} serial number${missingSerials === 1 ? '' : 's'} missing`}
+            description="Unscanned units stay off the invoice’s serial page and have no warranty date. You can scan them later."
+          />
+          <AlertDialogFooter className={ORDER_ALERT_FOOTER}>
             <AlertDialogCancel>Go back and scan</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
@@ -675,48 +870,65 @@ export default function OrderDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this order?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {order.invoice
-                ? `Reverses stock reservation, customer balance, and deletes invoice (${order.invoice.invoiceNumber}). Blocked if payments exist.`
-                : 'This order has no invoice yet.'}{' '}
-              This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(open) => !deleteOrder.isPending && setDeleteOpen(open)}
+      >
+        <AlertDialogContent className="gap-5">
+          <OrderDialogHeading
+            alert
+            icon={Trash2}
+            tone="danger"
+            title="Delete this order?"
+            description={
+              order.invoice
+                ? `This removes invoice ${order.invoice.invoiceNumber} and reverses the stock reservation and customer balance. Orders with payments cannot be deleted.`
+                : 'This permanently removes the order.'
+            }
+          />
+          <AlertDialogFooter className={ORDER_ALERT_FOOTER}>
+            <AlertDialogCancel disabled={deleteOrder.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDelete();
+              }}
               disabled={deleteOrder.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete Order
+              {deleteOrder.isPending ? 'Deleting…' : 'Delete order'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={!!deletingReturn} onOpenChange={(open) => !open && setDeletingReturn(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this return?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Permanently reverses return {deletingReturn?.returnNumber} (
-              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''}), removing restocked stock and customer
-              credit.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialog
+        open={!!deletingReturn}
+        onOpenChange={(open) => !open && !deleteSalesReturn.isPending && setDeletingReturn(null)}
+      >
+        <AlertDialogContent className="gap-5">
+          <OrderDialogHeading
+            alert
+            icon={Trash2}
+            tone="danger"
+            title="Delete this return?"
+            description={
+              deletingReturn
+                ? `This permanently reverses return ${deletingReturn.returnNumber} (LKR ${formatCurrency(deletingReturn.totalAmount)}), including restocked goods and customer credit.`
+                : 'This reverses restocked goods and customer credit.'
+            }
+          />
+          <AlertDialogFooter className={ORDER_ALERT_FOOTER}>
+            <AlertDialogCancel disabled={deleteSalesReturn.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmDeleteReturn}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDeleteReturn();
+              }}
               disabled={deleteSalesReturn.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete Return
+              {deleteSalesReturn.isPending ? 'Deleting…' : 'Delete return'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
