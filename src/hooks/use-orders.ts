@@ -112,6 +112,14 @@ export function useCompleteOrderDirectly() {
   });
 }
 
+export function useRevertOrderCompletion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.orders.revertCompletion(id),
+    onSuccess: (_data, id) => invalidateOrderRelated(queryClient, id),
+  });
+}
+
 export function useUpdateOrder(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
