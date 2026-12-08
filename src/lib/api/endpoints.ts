@@ -339,6 +339,8 @@ export const api = {
     updateStatus: (id: string, status: 'PACKED' | 'DELIVERED' | 'COMPLETED') =>
       apiClient.patch<Order>(`/orders/${id}/status`, { status }).then((r) => r.data),
     completeDirectly: (id: string) => apiClient.patch<Order>(`/orders/${id}/complete`).then((r) => r.data),
+    revertCompletion: (id: string) =>
+      apiClient.patch<Order>(`/orders/${id}/revert-completion`).then((r) => r.data),
     updateItems: (id: string, items: { productId: string; quantity: number }[]) =>
       apiClient.patch<Order>(`/orders/${id}/items`, { items }).then((r) => r.data),
     update: (

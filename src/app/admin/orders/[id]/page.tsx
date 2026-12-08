@@ -12,6 +12,7 @@ import {
   PackageCheck,
   Pencil,
   Receipt,
+  RotateCcw,
   ShoppingCart,
   Trash2,
   Truck,
@@ -58,6 +59,7 @@ import {
   useCompleteOrderDirectly,
   useDeleteOrder,
   useOrder,
+  useRevertOrderCompletion,
   useUpdateOrderStatus,
 } from '@/hooks/use-orders';
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
@@ -103,6 +105,7 @@ export default function OrderDetailPage() {
   const [editItemsOpen, setEditItemsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [revertOpen, setRevertOpen] = useState(false);
   const [returnFormOpen, setReturnFormOpen] = useState(false);
   const [editingReturn, setEditingReturn] = useState<SalesReturn | null>(null);
   const [deletingReturn, setDeletingReturn] = useState<SalesReturn | null>(null);
@@ -120,6 +123,7 @@ export default function OrderDetailPage() {
   const updateStatus = useUpdateOrderStatus();
   const deleteOrder = useDeleteOrder();
   const completeDirectly = useCompleteOrderDirectly();
+  const revertCompletion = useRevertOrderCompletion();
   const deleteSalesReturn = useDeleteSalesReturn();
 
   if (isError) {
@@ -188,6 +192,16 @@ export default function OrderDetailPage() {
       onSuccess: () => {
         toast.success('Order marked as completed');
         setCompleteOpen(false);
+      },
+      onError: (error) => toast.error(getErrorMessage(error)),
+    });
+  }
+
+  function confirmRevert() {
+    revertCompletion.mutate(id, {
+      onSuccess: () => {
+        toast.success('Completion reverted; order is back to Delivered');
+        setRevertOpen(false);
       },
       onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -284,6 +298,12 @@ export default function OrderDetailPage() {
                     onSelect: () => setRejectOpen(true),
                     destructive: true,
                     hidden: order.status !== 'PENDING_APPROVAL',
+                  },
+                  {
+                    label: 'Revert to Delivered',
+                    icon: RotateCcw,
+                    onSelect: () => setRevertOpen(true),
+                    hidden: order.status !== 'COMPLETED' || hasReturns,
                   },
                   {
                     label: 'Delete order',
@@ -837,6 +857,33 @@ export default function OrderDetailPage() {
               className={buttonVariants({ variant: 'success' })}
             >
               {completeDirectly.isPending ? 'Completing…' : 'Complete order'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={revertOpen}
+        onOpenChange={(open) => !revertCompletion.isPending && setRevertOpen(open)}
+      >
+        <AlertDialogContent className="gap-5">
+          <OrderDialogHeading
+            alert
+            icon={RotateCcw}
+            tone="warning"
+            title="Revert this order to Delivered?"
+            description="Undoes the completion: the customer's outstanding balance is reduced by this invoice's total, and the order moves back to Delivered. Only possible because no payment, wallet credit, or return has touched it yet."
+          />
+          <AlertDialogFooter className={ORDER_ALERT_FOOTER}>
+            <AlertDialogCancel disabled={revertCompletion.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                confirmRevert();
+              }}
+              disabled={revertCompletion.isPending}
+            >
+              {revertCompletion.isPending ? 'Reverting…' : 'Revert to Delivered'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
