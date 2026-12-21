@@ -1,8 +1,20 @@
 'use client';
 
 import { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Pencil, PiggyBank, Trash2, Undo2, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  Pencil,
+  PiggyBank,
+  Store,
+  Trash2,
+  Undo2,
+  Wallet,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -23,7 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { PaymentStatusBadge } from '@/components/status-badge';
+import { ChequeStatusBadge, PaymentStatusBadge } from '@/components/status-badge';
 import { RecordPaymentDialog } from '@/components/admin/record-payment-dialog';
 import { SalesReturnFormDialog } from '@/components/admin/sales-return-form-dialog';
 import { InvoicePrintLayout } from '@/components/invoice-print-layout';
@@ -31,17 +43,46 @@ import { FitToWidth } from '@/components/fit-to-width';
 import { useInvoice } from '@/hooks/use-invoices';
 import { useDealerWallet, useRemoveWalletCredit } from '@/hooks/use-dealer-wallet';
 import { UseWalletCreditDialog } from '@/components/admin/use-wallet-credit-dialog';
-import { invoiceMoney } from '@/lib/invoice-money';
+import { displayPaymentStatus, invoiceMoney, pendingChequeAmount, pendingCheques } from '@/lib/invoice-money';
+import { depositOverdue } from '@/components/admin/cheque-deposit-note';
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { getErrorMessage } from '@/lib/api/error';
-import type { DealerCreditUse, SalesReturn } from '@/lib/api/types';
+import type { DealerCreditUse, Payment, PaymentMode, SalesReturn } from '@/lib/api/types';
 import { PrintButton } from '@/components/print-button';
 
 const RETURN_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+// Header actions: rounded pills that match the customer and date chips.
+const SECONDARY_ACTION =
+  'h-10 rounded-full px-5 hover:border-primary/40 hover:bg-primary/5 hover:text-primary [&_svg]:text-muted-foreground hover:[&_svg]:text-primary';
+const PRIMARY_ACTION =
+  'h-10 rounded-full px-5 shadow-md shadow-primary/25 hover:-translate-y-px hover:shadow-lg hover:shadow-primary/30';
+
+const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  CASH: 'Cash',
+  CHEQUE: 'Cheque',
+  BANK_TRANSFER: 'Bank transfer',
+};
+
 function canEditReturn(salesReturn: SalesReturn) {
   return Date.now() - new Date(salesReturn.createdAt).getTime() <= RETURN_EDIT_WINDOW_MS;
+}
+
+/** Under a cheque payment: its status and deposit date (red once passed while still pending). */
+function ChequeDetail({ payment }: { payment: Payment }) {
+  if (payment.mode !== 'CHEQUE') return null;
+  const overdue = payment.chequeStatus === 'PENDING' && depositOverdue(payment.chequeDate);
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+      {payment.chequeStatus && <ChequeStatusBadge status={payment.chequeStatus} />}
+      <span className={cn('text-muted-foreground', overdue && 'font-medium text-destructive')}>
+        {payment.chequeDate
+          ? `${overdue ? 'Deposit was due' : 'Deposit'} ${formatDate(payment.chequeDate)}`
+          : 'No deposit date'}
+      </span>
+    </div>
+  );
 }
 
 function SummaryRow({ label, value, className }: { label: string; value: string; className?: string }) {
@@ -99,7 +140,7 @@ function InvoiceDetailPageContent() {
     deleteSalesReturn.mutate(
       { id: deletingReturn.id, orderId: deletingReturn.orderId },
       {
-        onSuccess: () => toast.success('Return deleted; stock and customer credit reversed'),
+        onSuccess: () => toast.success('Return deleted'),
         onError: (error) => toast.error(getErrorMessage(error)),
       },
     );
@@ -109,7 +150,7 @@ function InvoiceDetailPageContent() {
   function confirmRemoveCredit() {
     if (!removingCredit) return;
     removeCredit.mutate(removingCredit.id, {
-      onSuccess: () => toast.success('Wallet credit removed; back in the wallet'),
+      onSuccess: () => toast.success('Wallet credit removed'),
       onError: (error) => toast.error(getErrorMessage(error)),
     });
     setRemovingCredit(null);
@@ -122,6 +163,9 @@ function InvoiceDetailPageContent() {
   const creditUses = invoice.creditUses ?? [];
   const hasHistory = (invoice.payments?.length ?? 0) > 0 || creditUses.length > 0;
   const canUseWallet = !isFullyPaid && (wallet?.available ?? 0) > 0;
+  const chequePending = pendingChequeAmount(invoice);
+  const waitingCheques = pendingCheques(invoice);
+  const nextDeposit = waitingCheques[0]?.depositDate ?? null;
 
   return (
     <div className="space-y-6">
@@ -138,28 +182,75 @@ function InvoiceDetailPageContent() {
         <PageHeader
           title={invoice.invoiceNumber}
           description={
-            <>
-              {invoice.dealer?.businessName ?? '-'} &middot; Issued {formatDate(invoice.createdAt)}
-            </>
+            <span className="mt-1.5 flex flex-wrap items-center gap-2">
+              {invoice.dealerId && invoice.dealer?.businessName ? (
+                <Link
+                  href={`/admin/dealers/${invoice.dealerId}`}
+                  className="group inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-3 text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
+                >
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Store className="size-3.5" />
+                  </span>
+                  <span className="truncate font-medium group-hover:text-primary">{invoice.dealer.businessName}</span>
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-3">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-muted">
+                    <Store className="size-3.5" />
+                  </span>
+                  Unknown customer
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs">
+                <CalendarDays className="size-3.5" />
+                Issued {formatDate(invoice.createdAt)}
+              </span>
+              {chequePending > 0 && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium',
+                    depositOverdue(nextDeposit) ? 'bg-destructive/10 text-destructive' : 'bg-info/10 text-info',
+                  )}
+                >
+                  <Clock className="size-3.5" />
+                  {formatCurrency(chequePending)}{' '}
+                  {waitingCheques.length > 1 ? `in ${waitingCheques.length} cheques` : 'cheque'} waiting for the bank
+                  {nextDeposit && (
+                    <>
+                      {' '}
+                      &middot; {depositOverdue(nextDeposit) ? 'deposit was due' : waitingCheques.length > 1 ? 'next deposit' : 'deposit'}{' '}
+                      {formatDate(nextDeposit)}
+                    </>
+                  )}
+                </span>
+              )}
+              {!isFullyPaid && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/10 px-3 py-1.5 text-xs font-medium text-warning">
+                  <Wallet className="size-3.5" />
+                  {formatCurrency(money.due)} left to pay
+                </span>
+              )}
+            </span>
           }
-          meta={<PaymentStatusBadge status={invoice.paymentStatus} />}
+          meta={<PaymentStatusBadge status={displayPaymentStatus(invoice)} />}
           actions={
             <>
               {!viewOnly && invoice.order?.status === 'COMPLETED' && (
-                <Button variant="outline" onClick={() => setReturnFormOpen(true)}>
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setReturnFormOpen(true)}>
                   <Undo2 />
                   Record Return
                 </Button>
               )}
-              <PrintButton />
+              <PrintButton className={SECONDARY_ACTION} />
               {!viewOnly && canUseWallet && (
-                <Button variant="outline" onClick={() => setWalletOpen(true)}>
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setWalletOpen(true)}>
                   <PiggyBank />
-                  Use wallet ({formatCurrency(wallet?.available ?? 0)})
+                  Pay from wallet
                 </Button>
               )}
               {!viewOnly && !isFullyPaid && (
-                <Button onClick={() => setPaymentOpen(true)}>
+                <Button className={PRIMARY_ACTION} onClick={() => setPaymentOpen(true)}>
                   <Wallet />
                   Record Payment
                 </Button>
@@ -178,35 +269,35 @@ function InvoiceDetailPageContent() {
       {!viewOnly && (hasReturns || hasHistory) && (
         <Card className="print:hidden">
           <CardHeader>
-            <CardTitle>Payment summary</CardTitle>
+            <CardTitle>Payment Summary</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2 sm:ml-auto sm:max-w-sm">
-            <SummaryRow label="Grand Total" value={formatCurrency(invoice.grandTotal)} />
+            <SummaryRow label="Invoice total" value={formatCurrency(invoice.grandTotal)} />
             {hasReturns && (
               <SummaryRow
                 label="Returned"
-                value={`−${formatCurrency(returnedAmount)}`}
+                value={formatCurrency(returnedAmount)}
                 className="text-destructive"
               />
             )}
-            {hasReturns && <SummaryRow label="Net total" value={formatCurrency(money.net)} />}
-            <SummaryRow label="Paid" value={`−${formatCurrency(money.paid)}`} className="text-success" />
+            {hasReturns && <SummaryRow label="Total after returns" value={formatCurrency(money.net)} />}
+            <SummaryRow label="Paid" value={formatCurrency(money.paid)} className="text-success" />
             {money.credit > 0 && (
               <SummaryRow
                 label="Paid from wallet"
-                value={`−${formatCurrency(money.credit)}`}
+                value={formatCurrency(money.credit)}
                 className="text-success"
               />
             )}
             <div className="border-t border-border pt-2">
               {money.excess > 0 ? (
                 <SummaryRow
-                  label="Extra paid → customer's wallet"
+                  label="Extra added to wallet"
                   value={formatCurrency(money.excess)}
                   className="font-semibold text-primary"
                 />
               ) : (
-                <SummaryRow label="Balance due" value={formatCurrency(money.due)} className="font-semibold" />
+                <SummaryRow label="Left to pay" value={formatCurrency(money.due)} className="font-semibold" />
               )}
             </div>
           </CardContent>
@@ -216,8 +307,8 @@ function InvoiceDetailPageContent() {
       {!viewOnly && hasHistory && (
         <Card className="overflow-hidden print:hidden">
           <CardHeader>
-            <CardTitle>Payment history</CardTitle>
-            <CardDescription>Payments and wallet credit recorded against this invoice.</CardDescription>
+            <CardTitle>Payment History</CardTitle>
+            <CardDescription>Money received for this invoice</CardDescription>
           </CardHeader>
           <CardContent className="p-0 sm:p-0">
             <div className="hidden lg:block">
@@ -238,8 +329,11 @@ function InvoiceDetailPageContent() {
                       <TableCell className="text-right font-medium tabular-nums text-success">
                         {formatCurrency(payment.amount)}
                       </TableCell>
-                      <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
-                      <TableCell className="text-muted-foreground">{payment.reference ?? '-'}</TableCell>
+                      <TableCell>
+                        {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}
+                        <ChequeDetail payment={payment} />
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{payment.reference || 'No reference'}</TableCell>
                       <TableCell />
                     </TableRow>
                   ))}
@@ -249,8 +343,8 @@ function InvoiceDetailPageContent() {
                       <TableCell className="text-right font-medium tabular-nums text-success">
                         {formatCurrency(use.amount)}
                       </TableCell>
-                      <TableCell>WALLET CREDIT</TableCell>
-                      <TableCell className="text-muted-foreground">{use.note ?? '-'}</TableCell>
+                      <TableCell>Wallet credit</TableCell>
+                      <TableCell className="text-muted-foreground">{use.note || 'No note'}</TableCell>
                       <TableCell>
                         <Button
                           size="sm"
@@ -273,8 +367,9 @@ function InvoiceDetailPageContent() {
                   <div className="min-w-0">
                     <div className="text-sm font-medium">{formatDate(payment.paymentDate)}</div>
                     <div className="mt-0.5 break-words text-xs text-muted-foreground">
-                      {payment.mode.replace('_', ' ')} &middot; {payment.reference ?? '-'}
+                      {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode} &middot; {payment.reference || 'No reference'}
                     </div>
+                    <ChequeDetail payment={payment} />
                   </div>
                   <span className="shrink-0 font-semibold tabular-nums text-success">
                     {formatCurrency(payment.amount)}
@@ -313,7 +408,7 @@ function InvoiceDetailPageContent() {
         <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
           <div className="space-y-1">
             <CardTitle>Returns</CardTitle>
-            <CardDescription>Goods returned against this invoice&apos;s order.</CardDescription>
+            <CardDescription>Goods sent back by the customer</CardDescription>
           </div>
           {salesReturns && salesReturns.length > 0 && (
             <Badge variant="warning">
@@ -332,7 +427,7 @@ function InvoiceDetailPageContent() {
             <EmptyState
               icon={Undo2}
               title="No returns yet"
-              description="Goods the customer sends back will appear here"
+              description="Returned goods show here"
             />
           ) : (
             <>
@@ -340,7 +435,7 @@ function InvoiceDetailPageContent() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Return #</TableHead>
+                      <TableHead>Return No</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Reason</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
@@ -356,7 +451,7 @@ function InvoiceDetailPageContent() {
                         </TableCell>
                         <TableCell className="whitespace-normal break-words">{salesReturn.reason}</TableCell>
                         <TableCell className="text-right font-medium tabular-nums text-destructive">
-                          −{formatCurrency(salesReturn.totalAmount)}
+                          {formatCurrency(salesReturn.totalAmount)}
                         </TableCell>
                         <TableCell>
                           {canEditReturn(salesReturn) && (
@@ -392,7 +487,7 @@ function InvoiceDetailPageContent() {
                     <div className="flex items-start justify-between gap-2">
                       <span className="min-w-0 break-words font-medium">{salesReturn.returnNumber}</span>
                       <span className="shrink-0 font-semibold tabular-nums text-destructive">
-                        −{formatCurrency(salesReturn.totalAmount)}
+                        {formatCurrency(salesReturn.totalAmount)}
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">{formatDate(salesReturn.returnDate)}</div>
@@ -444,8 +539,8 @@ function InvoiceDetailPageContent() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this wallet credit?</AlertDialogTitle>
             <AlertDialogDescription>
-              {removingCredit ? formatCurrency(removingCredit.amount) : ''} goes back to the customer&apos;s wallet and
-              becomes due on this invoice again.
+              {removingCredit ? formatCurrency(removingCredit.amount) : ''} goes back to the wallet.
+              <span className="mt-1 block">This invoice will owe it again.</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -473,9 +568,8 @@ function InvoiceDetailPageContent() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this return?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently reverses return {deletingReturn?.returnNumber}, removing the{' '}
-              {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''} restocked units and the customer credit
-              it created. Only available within 1 day of recording it.
+              Return {deletingReturn?.returnNumber} and its stock and credit will be undone.
+              <span className="mt-1 block">You cannot undo this.</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

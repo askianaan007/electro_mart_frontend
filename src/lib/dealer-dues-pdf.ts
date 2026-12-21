@@ -1,40 +1,22 @@
-import { formatStatementDate } from '@/lib/statement-pdf';
-import { businessToday, formatCurrency } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import type { OutstandingInvoice } from '@/lib/api/types';
-
-const MARGIN = 16;
-type Rgb = [number, number, number];
-const BLACK: Rgb = [0, 0, 0];
-const WHITE: Rgb = [255, 255, 255];
-// Only for hairlines between rows; all text stays black.
-const LINE: Rgb = [190, 190, 190];
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-interface Badge {
-  fill: Rgb;
-  border: Rgb;
-  ink: Rgb;
-}
-
-// Pale fills with dark ink, so the date still reads on a black and white print.
-const AGE_BADGES: (Badge & { upTo: number; label: string })[] = [
-  { upTo: 30, label: 'Up to 30 days', fill: [220, 252, 231], border: [22, 163, 74], ink: [20, 83, 45] },
-  { upTo: 60, label: '31 to 60 days', fill: [254, 243, 199], border: [217, 119, 6], ink: [120, 53, 15] },
-  { upTo: Infinity, label: 'Over 60 days', fill: [254, 226, 226], border: [220, 38, 38], ink: [127, 29, 29] },
-];
-const NOT_DELIVERED: Badge = { fill: [243, 244, 246], border: [156, 163, 175], ink: [55, 65, 81] };
-
-/** The date text and colour for a delivery, aged in Sri Lanka calendar days. */
-function deliveryBadge(deliveredAt: string | null): { label: string; badge: Badge } {
-  if (!deliveredAt) return { label: 'Not delivered', badge: NOT_DELIVERED };
-  const delivered = new Date(deliveredAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
-  const days = Math.max(0, Math.round((Date.parse(businessToday()) - Date.parse(delivered)) / DAY_MS));
-  return {
-    label: `${formatStatementDate(deliveredAt)}   ${days} ${days === 1 ? 'day' : 'days'}`,
-    badge: AGE_BADGES.find((b) => days <= b.upTo)!,
-  };
-}
+import {
+  ageColour,
+  ageLabel,
+  amount,
+  BLUE_TEXT,
+  deliveryAge,
+  FIRST_PAGE_TOP,
+  less,
+  loadPdf,
+  NEXT_PAGE_TOP,
+  pdfDate,
+  pdfFileDate,
+  pdfPhone,
+  pdfTools,
+  TILE,
+  YELLOW,
+} from '@/lib/pdf-report-kit';
 
 // Summed in cents so long lists don't pick up rounding noise.
 const sum = (rows: OutstandingInvoice[], key: 'amount' | 'paid' | 'due') =>
@@ -75,183 +57,108 @@ export function filterDues(invoices: OutstandingInvoice[], minAmount: number) {
   };
 }
 
-const isBadgeCell = (raw: unknown): raw is { label: string; badge: Badge } =>
-  typeof raw === 'object' && raw !== null && 'badge' in raw;
-
 export async function downloadDealerDuesPdf(invoices: OutstandingInvoice[], minAmount: number) {
-  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const right = pageWidth - MARGIN;
-  const width = right - MARGIN;
+  const { doc, autoTable, logo } = await loadPdf();
+  const kit = pdfTools(doc, logo);
   const { dealerCount, all, pending, partial } = filterDues(invoices, minAmount);
-
-  function text(value: string, x: number, y: number, size: number, bold = false, align: 'left' | 'right' = 'left') {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
-    doc.setFontSize(size);
-    doc.setTextColor(...BLACK);
-    doc.text(value, x, y, { align });
-  }
-
-  /** A rounded label starting at x, vertically centred on `middle`. */
-  function drawBadge(label: string, badge: Badge, x: number, middle: number) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    const badgeWidth = doc.getTextWidth(label) + 5;
-    doc.setFillColor(...badge.fill);
-    doc.setDrawColor(...badge.border);
-    doc.setLineWidth(0.2);
-    doc.roundedRect(x, middle - 3, badgeWidth, 6, 1.5, 1.5, 'FD');
-    doc.setTextColor(...badge.ink);
-    doc.text(label, x + 2.5, middle, { baseline: 'middle' });
-    return badgeWidth;
-  }
-
-  function rule(y: number, weight: number) {
-    doc.setDrawColor(...BLACK);
-    doc.setLineWidth(weight);
-    doc.line(MARGIN, y, right, y);
-  }
-
-  // Letterhead, typeset so it prints sharp in black and white.
-  text('ELECTRO MART TRADING', MARGIN, 20, 16, true);
-  text('192 Maliga Road, Malaigaikadu, Karaitivu, Kalmunai', MARGIN, 27, 8.5);
-  text('076 860 4800  |  075 075 0725  |  075 677 2045', MARGIN, 32, 8.5);
-  text('electromarttrade@gmail.com', MARGIN, 37, 8.5);
-  text('Outstanding Payments', right, 20, 14, true, 'right');
-  text(`Date: ${formatStatementDate(businessToday())}`, right, 27, 8.5, false, 'right');
-  if (minAmount > 0) {
-    text(`Customers owing ${formatCurrency(minAmount)} or more`, right, 32, 8.5, false, 'right');
-  }
-  text('Amounts in LKR', right, 37, 8.5, false, 'right');
-  rule(44, 0.6);
-
-  const summary = [
-    { label: 'Customers', value: String(dealerCount) },
-    { label: 'Invoices', value: String(all.length) },
-    { label: 'Total to collect', value: formatCurrency(totalDue(all)) },
-  ];
-  summary.forEach((item, i) => {
-    const x = MARGIN + i * (width / 3);
-    text(item.label, x, 53, 8.5);
-    text(item.value, x, 61, 13, true);
+  const over60 = all.filter((r) => {
+    const days = deliveryAge(r.deliveredAt);
+    return days !== null && days > 60;
   });
-  rule(68, 0.2);
 
-  text('Delivered date colours', MARGIN, 76, 8.5);
-  let legendX = MARGIN + 38;
-  for (const badge of AGE_BADGES) {
-    legendX += drawBadge(badge.label, badge, legendX, 74.9) + 4;
-  }
+  let y = kit.accountSummary(FIRST_PAGE_TOP, 'Account summary', [
+    { label: 'Pending invoices, nothing collected yet', entries: pending.length, value: amount(sum(pending, 'amount')) },
+    { label: 'Partly paid invoices', entries: partial.length, value: amount(sum(partial, 'amount')) },
+    { label: 'Less: Already paid on partly paid invoices', value: less(sum(partial, 'paid')), colour: BLUE_TEXT },
+    { label: 'TOTAL TO COLLECT', entries: all.length, value: amount(totalDue(all)), total: true },
+  ]);
 
-  let y = 90;
+  y = kit.dashboard(y + 4, 'Outstanding dashboard', [
+    { label: 'Customers', value: String(dealerCount), caption: 'Owing money', colour: TILE.sky },
+    { label: 'Invoices', value: String(all.length), caption: 'Not fully paid', colour: TILE.indigo },
+    { label: 'Pending', value: amount(totalDue(pending)), caption: `${pending.length} invoices`, colour: TILE.navy },
+    { label: 'Partly paid', value: amount(totalDue(partial)), caption: `${partial.length} invoices`, colour: TILE.orange },
+    { label: 'Over 60 days', value: amount(totalDue(over60)), caption: `${over60.length} invoices`, colour: TILE.crimson },
+    { label: 'Total to collect', value: amount(totalDue(all)), caption: 'Owed to you today', colour: TILE.green },
+  ]);
 
-  function section(title: string, note: string, rows: OutstandingInvoice[], showPaid: boolean) {
+  y += 6;
+
+  // Both sections use the same columns so they line up, as in the E-MAX statement.
+  function section(title: string, rows: OutstandingInvoice[]) {
     // Keep a heading together with the first rows of its table.
-    if (y > pageHeight - 65) {
+    if (y > kit.pageHeight - 50) {
       doc.addPage();
-      y = 20;
+      y = NEXT_PAGE_TOP + 2;
     }
-    text(title, MARGIN, y, 12, true);
-    text(note, right, y, 8.5, false, 'right');
-    y += 6;
+    y = kit.sectionBar(y, title);
     if (rows.length === 0) {
-      text('No invoices.', MARGIN, y + 5, 9);
-      y += 17;
+      kit.text('No invoices.', kit.pageWidth / 2, y + 7, 9, { align: 'center' });
+      y += 16;
       return;
     }
 
-    const columns = showPaid
-      ? ['Invoice Number', 'Delivered Date', 'Invoice Amount', 'Paid', 'To Collect']
-      : ['Invoice Number', 'Delivered Date', 'To Collect'];
+    const columns = ['Invoice Number', 'Delivered Date', 'Age', 'Invoice Amount', 'Paid', 'To Collect'];
     const last = columns.length - 1;
 
     const body = groupByDealer(rows).flatMap((list) => {
       const { businessName, phone } = list[0].dealer;
-      // Extra room above each customer so the groups read apart.
-      const customer = {
-        fontStyle: 'bold' as const,
-        fontSize: 10,
-        cellPadding: { top: 9, bottom: 3.5, left: 1.5, right: 1.5 },
-      };
       return [
         [
-          { content: `${businessName}     Phone: ${phone || 'Not available'}`, colSpan: last, styles: customer },
-          { content: formatCurrency(totalDue(list)), styles: { ...customer, halign: 'right' as const } },
+          { content: `${businessName}     Phone: ${pdfPhone(phone)}`, colSpan: last, styles: kit.groupStyle },
+          { content: amount(totalDue(list)), styles: { ...kit.groupStyle, halign: 'right' as const } },
         ],
-        ...list.map((r) => [
-          r.invoiceNumber,
-          // Width comes from `content`; the badge itself is drawn in didDrawCell.
-          { content: `${deliveryBadge(r.deliveredAt).label}      `, ...deliveryBadge(r.deliveredAt) },
-          ...(showPaid ? [formatCurrency(r.amount), formatCurrency(r.paid)] : []),
-          formatCurrency(r.due),
-        ]),
+        ...list.map((r) => {
+          const days = deliveryAge(r.deliveredAt);
+          return [
+            r.invoiceNumber,
+            r.deliveredAt ? pdfDate(r.deliveredAt) : 'Not delivered',
+            { content: ageLabel(days), styles: { textColor: ageColour(days), fontStyle: 'bold' as const } },
+            amount(r.amount),
+            { content: r.paid ? amount(r.paid) : 'None', styles: { textColor: BLUE_TEXT } },
+            { content: amount(r.due), styles: { fontStyle: 'bold' as const } },
+          ];
+        }),
       ];
     });
 
     autoTable(doc, {
-      startY: y,
-      margin: { top: 16, left: MARGIN, right: MARGIN, bottom: 18 },
-      theme: 'plain',
+      ...kit.tableStyle(y),
       head: [columns],
       body,
       foot: [
         [
-          { content: `Total ${title.toLowerCase()}`, colSpan: showPaid ? 2 : last },
-          ...(showPaid ? [formatCurrency(sum(rows, 'amount')), formatCurrency(sum(rows, 'paid'))] : []),
-          formatCurrency(totalDue(rows)),
+          { content: `TOTAL ${title.toUpperCase()}`, colSpan: 3, styles: { halign: 'right' as const } },
+          amount(sum(rows, 'amount')),
+          amount(sum(rows, 'paid')),
+          { content: amount(totalDue(rows)), styles: { fillColor: YELLOW } },
         ],
       ],
-      showFoot: 'lastPage',
-      rowPageBreak: 'avoid',
-      styles: { font: 'helvetica', fontSize: 9, cellPadding: { top: 3.5, bottom: 3.5, left: 1.5, right: 1.5 }, textColor: BLACK },
-      headStyles: { fontStyle: 'bold', fillColor: WHITE },
-      footStyles: { fontStyle: 'bold', fillColor: WHITE },
+      columnStyles: {
+        0: { cellWidth: 55 },
+        1: { cellWidth: 45, halign: 'center' },
+        2: { cellWidth: 40, halign: 'center' },
+      },
       didParseCell: (data) => {
-        // Number columns line up right; labels spanning columns stay left.
-        if (data.cell.colSpan === 1 && data.column.index >= 2) data.cell.styles.halign = 'right';
-      },
-      willDrawCell: (data) => {
-        if (isBadgeCell(data.cell.raw)) data.cell.text = [];
-      },
-      didDrawCell: (data) => {
-        const { x, y: cellY, width: w, height: h } = data.cell;
-        const line = (at: number, weight: number, color: Rgb) => {
-          doc.setDrawColor(...color);
-          doc.setLineWidth(weight);
-          doc.line(x, at, x + w, at);
-        };
-        if (data.section === 'head') line(cellY + h, 0.4, BLACK);
-        else if (data.section === 'foot') line(cellY, 0.4, BLACK);
-        else line(cellY + h, 0.1, LINE);
-        const raw: unknown = data.cell.raw;
-        if (data.section === 'body' && isBadgeCell(raw)) drawBadge(raw.label, raw.badge, x + 1.5, cellY + h / 2);
+        // Number columns line up right; labels spanning columns keep their own alignment.
+        if (data.cell.colSpan === 1 && data.column.index >= 3) data.cell.styles.halign = 'right';
       },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    y = (doc as any).lastAutoTable.finalY + 18;
+    y = kit.lastTableY() + 8;
   }
 
-  section('Pending Invoices', 'Nothing collected yet', pending, false);
-  section('Partly Paid Invoices', 'Balance still to collect', partial, true);
+  section('Pending Invoices', pending);
+  section('Partly Paid Invoices', partial);
 
-  if (y > pageHeight - 36) {
-    doc.addPage();
-    y = 20;
-  }
-  doc.setDrawColor(...BLACK);
-  doc.setLineWidth(0.6);
-  doc.rect(MARGIN, y - 4, width, 16);
-  text('TOTAL TO COLLECT', MARGIN + 4, y + 5.5, 12, true);
-  text(formatCurrency(totalDue(all)), right - 4, y + 5.5, 12, true, 'right');
+  kit.closingLine(y, 'TOTAL TO COLLECT', amount(totalDue(all)));
+  kit.finish(
+    'Outstanding Payments',
+    [
+      ['Customers', String(dealerCount)],
+      ...(minAmount > 0 ? ([['Owing at least', formatCurrency(minAmount)]] as [string, string][]) : []),
+    ],
+    'Amounts in LKR. Paid includes cheques not yet cleared and wallet credit.',
+  );
 
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    text('Paid includes cheques not yet cleared and wallet credit.', MARGIN, pageHeight - 9, 7.5);
-    text(`Page ${i} of ${pages}`, right, pageHeight - 9, 7.5, false, 'right');
-  }
-
-  doc.save(`outstanding_payments_${businessToday().replaceAll('-', '_')}.pdf`);
+  doc.save(`outstanding_payments_${pdfFileDate()}.pdf`);
 }

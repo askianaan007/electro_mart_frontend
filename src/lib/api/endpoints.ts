@@ -48,7 +48,7 @@ import type {
   DeletedPayment,
   Payment,
   PaymentMode,
-  PaymentStatus,
+  InvoiceStatusFilter,
   Product,
   ProductImage,
   Purchase,
@@ -362,7 +362,7 @@ export const api = {
   invoices: {
     list: (
       params: PaginationParams & {
-        paymentStatus?: PaymentStatus;
+        paymentStatus?: InvoiceStatusFilter;
         dealerId?: string;
         dateFrom?: string;
         dateTo?: string;

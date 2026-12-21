@@ -2,6 +2,8 @@ export type Role = 'ADMIN' | 'DEALER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE';
 export type OrderStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'PACKED' | 'DELIVERED' | 'COMPLETED';
 export type PaymentStatus = 'PAID' | 'PENDING' | 'OVERDUE' | 'PARTIAL';
+/** Invoice list filter: the stored statuses plus CHEQUE_PENDING (paid, waiting on a cheque). */
+export type InvoiceStatusFilter = PaymentStatus | 'CHEQUE_PENDING';
 export type PaymentMode = 'CASH' | 'CHEQUE' | 'BANK_TRANSFER';
 export type InventoryLogType = 'PURCHASE' | 'SALE' | 'ADJUSTMENT' | 'RESERVE' | 'RELEASE';
 export type StockStatus = 'IN_STOCK' | 'OUT_OF_STOCK';
@@ -348,6 +350,10 @@ export interface Invoice {
   serialAnnex?: SerialAnnexGroup[];
   /** Wallet credit spent on this invoice; pays it like a payment, but isn't new money. */
   creditUses?: DealerCreditUse[];
+  /** Admin list only: when the order was delivered, for the invoices PDF. */
+  deliveredAt?: string | null;
+  /** Admin list only, when searching: serial numbers on this invoice that matched. */
+  matchedSerials?: string[];
 }
 
 export interface DealerCreditUse {

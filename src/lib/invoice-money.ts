@@ -1,4 +1,4 @@
-import type { Invoice, Payment } from '@/lib/api/types';
+import type { Invoice, Payment, PaymentStatus } from '@/lib/api/types';
 
 /** A RETURNED (bounced) cheque never paid anything; mirrors isEffectivePayment on the backend. */
 export function paymentCounts(p: Pick<Payment, 'mode' | 'chequeStatus'>) {
@@ -23,4 +23,39 @@ export function invoiceMoney(invoice: Pick<Invoice, 'grandTotal' | 'netGrandTota
     due: Math.max(0, balance),
     excess: Math.max(0, -balance),
   };
+}
+
+/** Cheque money handed over but not yet cleared by the bank. */
+export function pendingChequeAmount(invoice: Pick<Invoice, 'payments'>) {
+  return (invoice.payments ?? []).reduce(
+    (sum, p) => (p.mode === 'CHEQUE' && p.chequeStatus === 'PENDING' ? sum + Number(p.amount) : sum),
+    0,
+  );
+}
+
+/**
+ * The status to show on a badge. The backend counts a pending cheque as paid,
+ * so a PAID invoice still waiting on the bank shows CHEQUE_PENDING until the
+ * cleared money alone covers it. A bounced cheque already drops the stored
+ * status back to PARTIAL or PENDING.
+ */
+export function displayPaymentStatus(
+  invoice: Pick<Invoice, 'paymentStatus' | 'grandTotal' | 'netGrandTotal' | 'payments' | 'creditUses'>,
+): PaymentStatus | 'CHEQUE_PENDING' {
+  if (invoice.paymentStatus !== 'PAID' || !invoice.payments) return invoice.paymentStatus;
+  const money = invoiceMoney(invoice);
+  const cleared = money.paid + money.credit - pendingChequeAmount(invoice);
+  return cleared < money.net ? 'CHEQUE_PENDING' : 'PAID';
+}
+
+/** Cheques on this invoice still waiting for the bank, earliest deposit date first; undated ones last. */
+export function pendingCheques(invoice: Pick<Invoice, 'payments'>) {
+  return (invoice.payments ?? [])
+    .filter((p) => p.mode === 'CHEQUE' && p.chequeStatus === 'PENDING')
+    .map((p) => ({ id: p.id, amount: Number(p.amount), depositDate: p.chequeDate, chequeNumber: p.chequeNumber }))
+    .sort(
+      (a, b) =>
+        (a.depositDate ? Date.parse(a.depositDate) : Number.MAX_SAFE_INTEGER) -
+        (b.depositDate ? Date.parse(b.depositDate) : Number.MAX_SAFE_INTEGER),
+    );
 }

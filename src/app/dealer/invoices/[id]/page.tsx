@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PaymentStatusBadge } from '@/components/status-badge';
+import { displayPaymentStatus } from '@/lib/invoice-money';
 import { InvoicePrintLayout } from '@/components/invoice-print-layout';
 import { FitToWidth } from '@/components/fit-to-width';
 import { QueryErrorState } from '@/components/query-error-state';
@@ -57,7 +58,7 @@ export default function DealerInvoiceDetailPage() {
       <div className="flex items-center justify-between gap-3 print:hidden">
         {backButton}
         <div className="flex items-center gap-2">
-          <PaymentStatusBadge status={invoice.paymentStatus} />
+          <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
           <PrintButton />
         </div>
       </div>
