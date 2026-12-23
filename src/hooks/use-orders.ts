@@ -14,6 +14,7 @@ type OrderParams = PaginationParams & {
   dealerId?: string;
   dateFrom?: string;
   dateTo?: string;
+  missingSerials?: boolean;
 };
 
 // Per-line discount is mutually exclusive with the order-wide discount,

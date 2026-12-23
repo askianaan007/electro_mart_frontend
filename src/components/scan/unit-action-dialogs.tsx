@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Dialog,
   DialogContent,
@@ -39,19 +41,48 @@ function Frame({
   onOpenChange,
   title,
   description,
+  info,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: React.ReactNode;
+  /** The finer points, behind an info button beside the title: short lines. */
+  info?: string[];
   children: React.ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={title} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{title}</DialogTitle>
+            {info && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="What happens"
+                    className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Info className="size-4" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-72 p-3 text-sm">
+                  <p className="mb-1.5 font-medium text-foreground">What happens</p>
+                  <ul className="space-y-1.5 text-muted-foreground">
+                    {info.map((line) => (
+                      <li key={line} className="flex gap-2">
+                        <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {children}
@@ -332,8 +363,14 @@ export function WarrantySwapDialog({ unit, open, onOpenChange }: DialogProps) {
     <Frame
       open={open}
       onOpenChange={onOpenChange}
-      title="Warranty swap"
-      description={`Give the customer another ${unit.product.name} in place of ${unit.serialNumber}. No stock or money changes; this unit comes back as defective and the new one takes its place on the order, keeping the same warranty dates.`}
+      title="Warranty replacement"
+      description={`Give the customer a new ${unit.product.name} for ${unit.serialNumber}.`}
+      info={[
+        `${unit.serialNumber} comes back to you, marked defective.`,
+        'The new unit goes on the same order and invoice.',
+        'It keeps the same warranty end date.',
+        'No money or stock count changes.',
+      ]}
     >
       <WarrantySwapBody unit={unit} close={() => onOpenChange(false)} />
     </Frame>
@@ -387,7 +424,7 @@ function WarrantySwapBody({ unit, close }: BodyProps) {
       </div>
       <Footer
         close={close}
-        submitLabel="Swap units"
+        submitLabel="Replace unit"
         pending={swap.isPending}
         disabled={serials.length !== 1 || !scan.ok || scan.pending || !reason.trim()}
         onSubmit={() =>
@@ -400,7 +437,7 @@ function WarrantySwapBody({ unit, close }: BodyProps) {
             },
             {
               onSuccess: () => {
-                toast.success('Units swapped');
+                toast.success('Unit replaced');
                 close();
               },
               onError: (error) => {
@@ -423,12 +460,11 @@ export function SupplierReplacementDialog({ unit, open, onOpenChange }: DialogPr
       open={open}
       onOpenChange={onOpenChange}
       title="Register supplier replacement"
-      description={
-        <>
-          Scan the unit the supplier sent in place of {unit.serialNumber}. This only labels it; record the
-          replacement&apos;s stock first (Inventory → Stock adjustment, Stock In), otherwise it is refused.
-        </>
-      }
+      description={`Scan the unit the supplier sent for ${unit.serialNumber}.`}
+      info={[
+        'This only gives the new unit its serial.',
+        'Add the stock first in Inventory, Stock adjustment, Stock in, or it is refused.',
+      ]}
     >
       <SupplierReplacementBody unit={unit} close={() => onOpenChange(false)} />
     </Frame>

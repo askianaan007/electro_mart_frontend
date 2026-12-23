@@ -7,6 +7,7 @@ type InvoiceParams = PaginationParams & {
   dealerId?: string;
   dateFrom?: string;
   dateTo?: string;
+  missingSerials?: boolean;
 };
 
 export const invoiceKeys = {

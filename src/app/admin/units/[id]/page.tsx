@@ -203,15 +203,17 @@ export default function UnitDetailPage() {
           description={`${product.name} · Serial ${unit.serialNumber}`}
           actions={
             // Only what the current status allows; the server checks every rule again.
-            <div className="flex flex-wrap gap-2">
-              <Button className={PRIMARY_ACTION} onClick={() => window.print()}>
+            // Phones: two even columns, Print across the top; wider screens: one row.
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>*]:max-sm:w-full">
+              <Button className={cn(PRIMARY_ACTION, 'max-sm:col-span-2')} onClick={() => window.print()}>
                 <Printer />
                 Print certificate
               </Button>
               {onOrder && (
                 <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setAction('swap')}>
                   <Repeat />
-                  Warranty swap
+                  <span className="sm:hidden">Replace unit</span>
+                  <span className="max-sm:hidden">Warranty replacement</span>
                 </Button>
               )}
               {unit.status === 'SOLD' && (
@@ -529,7 +531,7 @@ export default function UnitDetailPage() {
 
       {/* G. Warranty swaps */}
       {data.swaps.length > 0 && (
-        <Section title="Warranty swaps" icon={Repeat}>
+        <Section title="Warranty replacements" icon={Repeat}>
           <ul className="space-y-2 text-sm">
             {data.swaps.map((swap, index) => (
               <li key={index} className="rounded-lg border border-border p-3">

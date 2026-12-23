@@ -34,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { SerialsMissingPill, SerialsMissingStrip } from '@/components/serials-missing';
 import { CountTiles } from '@/components/count-tiles';
 import { EmptyState } from '@/components/empty-state';
 import {
@@ -59,7 +60,7 @@ import { displayPaymentStatus } from '@/lib/invoice-money';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { Order, OrderStatus } from '@/lib/api/types';
 
-type FilterKey = 'q' | 'status' | 'dealerId' | 'dateFrom' | 'dateTo' | 'page';
+type FilterKey = 'q' | 'status' | 'dealerId' | 'dateFrom' | 'dateTo' | 'serials' | 'page';
 
 const STATUS_CHIPS: { value: OrderStatus | 'all'; label: string; dot?: string }[] = [
   { value: 'all', label: 'All' },
@@ -175,6 +176,7 @@ function Orders() {
   const dealerId = params.get('dealerId') ?? '';
   const dateFrom = params.get('dateFrom') ?? '';
   const dateTo = params.get('dateTo') ?? '';
+  const missingOnly = params.get('serials') === 'missing';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const debouncedSearch = useDebouncedValue(search.trim());
   const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
@@ -189,9 +191,9 @@ function Orders() {
     window.history.replaceState(null, '', url);
   }
 
-  const filterCount = [search, status !== 'all', dealerId, dateFrom || dateTo].filter(Boolean).length;
+  const filterCount = [search, status !== 'all', dealerId, dateFrom || dateTo, missingOnly].filter(Boolean).length;
   function clearFilters() {
-    setFilters({ q: '', status: '', dealerId: '', dateFrom: '', dateTo: '' });
+    setFilters({ q: '', status: '', dealerId: '', dateFrom: '', dateTo: '', serials: '' });
   }
 
   const [resetOpen, setResetOpen] = useState(false);
@@ -205,6 +207,8 @@ function Orders() {
   const toPack = useOrders({ ...scope, status: 'APPROVED' });
   const toDeliver = useOrders({ ...scope, status: 'PACKED' });
   const delivered = useOrders({ ...scope, status: 'DELIVERED' });
+  const missing = useOrders({ ...scope, missingSerials: true });
+  const missingCount = missing.data?.meta.total ?? 0;
 
   const { data, isLoading, isFetching, isError, error, refetch } = useOrders(
     {
@@ -215,6 +219,7 @@ function Orders() {
       dealerId: dealerId || undefined,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
+      missingSerials: missingOnly || undefined,
     },
     { enabled: !invalidRange },
   );
@@ -307,6 +312,15 @@ function Orders() {
             onClick: onlyStatus('DELIVERED'),
           },
         ]}
+      />
+
+      {/* Orders whose tracked units have no serial yet: a strip that filters the list. */}
+      <SerialsMissingStrip
+        count={missingCount}
+        active={missingOnly}
+        onToggle={() => setFilters({ serials: missingOnly ? '' : 'missing' })}
+        noun={{ one: 'order', many: 'orders' }}
+        customerName={customer?.businessName}
       />
 
       {/* One filter card: search, customer and dates, then chips. */}
@@ -426,6 +440,7 @@ function Orders() {
                             {order.orderNumber}
                           </Link>
                           <p className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</p>
+                          <SerialsMissingPill count={order.serialsMissing} />
                         </TableCell>
                         <TableCell className="whitespace-normal">
                           <CustomerLink order={order} />
@@ -492,6 +507,7 @@ function Orders() {
                           <Amount order={order} />
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1.5">
+                          <SerialsMissingPill count={order.serialsMissing} />
                           <ReturnedPill order={order} />
                           {order.invoice && (
                             <span className="flex items-center gap-1.5">

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { SerialsMissingPill, SerialsMissingStrip } from '@/components/serials-missing';
 import { Calendar, CalendarRange, FileDown, Receipt, ScanBarcode, Search, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -61,6 +62,7 @@ function InvoicesContent() {
   const dealerId = searchParams.get('dealerId') || 'all';
   const dateFrom = searchParams.get('dateFrom') ?? '';
   const dateTo = searchParams.get('dateTo') ?? '';
+  const missingOnly = searchParams.get('serials') === 'missing';
   const requestedPage = Number(searchParams.get('page') ?? 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
@@ -68,7 +70,7 @@ function InvoicesContent() {
   const searchTerm = search.trim();
   const debouncedSearch = useDebouncedValue(searchTerm);
   const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
-  const activeCount = [!!searchTerm, status !== 'all', dealerId !== 'all', !!dateFrom || !!dateTo].filter(
+  const activeCount = [!!searchTerm, status !== 'all', dealerId !== 'all', !!dateFrom || !!dateTo, missingOnly].filter(
     Boolean,
   ).length;
   const filtersActive = activeCount > 0;
@@ -82,8 +84,11 @@ function InvoicesContent() {
     dealerId: dealerId === 'all' ? undefined : dealerId,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
+    missingSerials: missingOnly || undefined,
   };
   const openRow = useRowLink();
+  // Counts every invoice of the chosen customer, not only this page.
+  const missing = useInvoices({ page: 1, limit: 1, dealerId: filters.dealerId, missingSerials: true });
   const { data, isLoading, isFetching, isError, error, refetch } = useInvoices(
     { ...filters, page, limit: 20 },
     { enabled: !invalidRange },
@@ -172,12 +177,20 @@ function InvoicesContent() {
 
   function clearFilters() {
     if (searchInput.current) searchInput.current.value = '';
-    replaceParams({ search: '', status: '', dealerId: '', dateFrom: '', dateTo: '', page: '' });
+    replaceParams({ search: '', status: '', dealerId: '', dateFrom: '', dateTo: '', serials: '', page: '' });
   }
 
   return (
     <div className="min-w-0 space-y-5 sm:space-y-6">
       <PageHeader title="Invoices" description="All your sales invoices" />
+
+      <SerialsMissingStrip
+        count={missing.data?.meta.total ?? 0}
+        active={missingOnly}
+        onToggle={() => replaceParams({ serials: missingOnly ? '' : 'missing', page: '' })}
+        noun={{ one: 'invoice', many: 'invoices' }}
+        customerName={dealers?.data.find((dealer) => dealer.id === filters.dealerId)?.businessName}
+      />
 
       <section
         aria-label="Invoice filters"
@@ -445,6 +458,7 @@ function InvoicesContent() {
                           <TableCell>
                             <InvoiceLink invoice={invoice} />
                             <MatchedSerials serials={invoice.matchedSerials} search={debouncedSearch} />
+                            <SerialsMissingPill count={invoice.serialsMissing} className="block w-fit" />
                           </TableCell>
                           <TableCell className="max-w-72 whitespace-normal font-medium [overflow-wrap:anywhere]">
                             <CustomerLink invoice={invoice} />
@@ -486,6 +500,7 @@ function InvoicesContent() {
                         <div className="min-w-0">
                           <InvoiceLink invoice={invoice} className="text-sm" />
                           <MatchedSerials serials={invoice.matchedSerials} search={debouncedSearch} />
+                          <SerialsMissingPill count={invoice.serialsMissing} className="flex w-fit" />
                         </div>
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Calendar className="size-3" />
