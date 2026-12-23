@@ -57,6 +57,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { getErrorMessage } from '@/lib/api/error';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { ChequeViewButton, refundCheque, refundDetails, supplierPaymentCheque } from '@/components/cheque/cheque-view';
 import type { ChequeStatus, PaymentMode, PurchaseReturn, SupplierPayment } from '@/lib/api/types';
 
 const CHEQUE_REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -540,8 +541,16 @@ export default function SupplierCreditDetailPage() {
                       <TableCell className="whitespace-normal break-words">{formatDate(payment.paymentDate)}</TableCell>
                       <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
                       <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {payment.reference ?? '-'}
+                        {payment.reference ?? 'No reference'}
                         {payment.bankName && <span className="block text-xs">{payment.bankName}</span>}
+                        {payment.mode === 'CHEQUE' && (
+                          <ChequeViewButton
+                            className="mt-1"
+                            cheque={supplierPaymentCheque(payment, data.supplier.name)}
+                            details={payment.remarks ? [{ label: 'Note', value: payment.remarks }] : []}
+                            title={payment.reference ? `Cheque No ${payment.reference}` : 'Cheque'}
+                          />
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-normal break-words text-right font-medium tabular-nums">
                         {formatCurrency(payment.amount)}
@@ -559,7 +568,7 @@ export default function SupplierCreditDetailPage() {
 
             <div className={cn('space-y-3 p-4 sm:hidden', settlementsFetching && 'opacity-60 transition-opacity')}>
               {settlements.data.map((payment) => (
-                <div key={payment.id} className="rounded-lg border border-border bg-card p-4">
+                <div key={payment.id} data-cheque-row className="rounded-lg border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <span className="break-words font-medium">{payment.mode.replace('_', ' ')}</span>
                     <span className="shrink-0 break-words font-semibold tabular-nums">
@@ -569,7 +578,7 @@ export default function SupplierCreditDetailPage() {
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{formatDate(payment.paymentDate)}</span>
                     <span className="break-words text-right">
-                      {payment.reference ?? '-'}
+                      {payment.reference ?? 'No reference'}
                       {payment.bankName ? ` · ${payment.bankName}` : ''}
                     </span>
                   </div>
@@ -577,6 +586,14 @@ export default function SupplierCreditDetailPage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       Deposit {formatDate(payment.chequeDepositDate)}
                     </p>
+                  )}
+                  {payment.mode === 'CHEQUE' && (
+                    <ChequeViewButton
+                      className="mt-1"
+                      cheque={supplierPaymentCheque(payment, data.supplier.name)}
+                      details={payment.remarks ? [{ label: 'Note', value: payment.remarks }] : []}
+                      title={payment.reference ? `Cheque No ${payment.reference}` : 'Cheque'}
+                    />
                   )}
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
                     {settlementStatusControl(payment)}
@@ -900,8 +917,18 @@ export default function SupplierCreditDetailPage() {
                         </TableCell>
                         <TableCell className="whitespace-normal">
                           {refund.mode === 'BANK_TRANSFER' ? 'Bank transfer' : refund.mode === 'CHEQUE' ? 'Cheque' : 'Cash'}
-                          {refund.mode === 'CHEQUE' && refund.chequeNumber && (
-                            <div className="text-xs text-muted-foreground">#{refund.chequeNumber}</div>
+                          {refund.mode === 'CHEQUE' && (
+                            <div className="text-xs text-muted-foreground">
+                              {refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'No cheque number'}
+                              <div>
+                                <ChequeViewButton
+                                  className="mt-1"
+                                  cheque={refundCheque(refund)}
+                                  details={refundDetails(refund)}
+                                  title={refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'Cheque'}
+                                />
+                              </div>
+                            </div>
                           )}
                         </TableCell>
                         <TableCell>

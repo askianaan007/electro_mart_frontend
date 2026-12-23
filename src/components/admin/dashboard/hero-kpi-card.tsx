@@ -81,6 +81,7 @@ export function HeroKpiCard({
   onClick,
   featured = false,
   solid = false,
+  actionLabel,
 }: {
   label: string;
   value: number;
@@ -100,6 +101,8 @@ export function HeroKpiCard({
   featured?: boolean;
   /** Like `featured`, but filled with `gradient`'s own color instead of brand navy. */
   solid?: boolean;
+  /** Words of the bottom link, in place of View details or View breakdown. */
+  actionLabel?: string;
 }) {
   const animated = useCountUp(value);
   const v = VARIANTS[gradient];
@@ -190,7 +193,7 @@ export function HeroKpiCard({
             filled ? 'text-white/70 group-hover/kpi:text-white' : 'text-muted-foreground group-hover/kpi:text-foreground',
           )}
         >
-          {href ? 'View details' : 'View breakdown'}
+          {actionLabel ?? (href ? 'View details' : 'View breakdown')}
           <ChevronRight className="size-3.5 transition-transform duration-200 group-hover/kpi:translate-x-0.5" />
         </div>
       )}

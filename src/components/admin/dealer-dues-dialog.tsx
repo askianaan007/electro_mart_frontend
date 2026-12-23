@@ -2,30 +2,64 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Building2, Download, UserRound, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAllRepresentatives } from '@/hooks/use-representatives';
 import { api } from '@/lib/api/endpoints';
 import { getErrorMessage } from '@/lib/api/error';
-import { downloadDealerDuesPdf, filterDues, totalDue } from '@/lib/dealer-dues-pdf';
+import { downloadDealerDuesPdf, filterDues, scopeDues, totalDue, type DuesScope } from '@/lib/dealer-dues-pdf';
 import { formatCurrency } from '@/lib/utils';
 
-/** Asks for the minimum outstanding amount, then downloads the dealer dues PDF. */
-export function DealerDuesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Asks whose customers to cover (all, Electro Mart's own, or one representative's)
+ * and the minimum outstanding amount, then downloads the dues PDF.
+ */
+export function DealerDuesDialog({
+  open,
+  onOpenChange,
+  initialWho = '',
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Start with this choice: 'all', 'electro-mart' or a representative id. */
+  initialWho?: string;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Download outstanding PDF" className="sm:max-w-md">
-        <DealerDuesBody close={() => onOpenChange(false)} />
+      <DialogContent title="Dues PDF" className="sm:max-w-md">
+        <DealerDuesBody close={() => onOpenChange(false)} initialWho={initialWho} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function DealerDuesBody({ close }: { close: () => void }) {
+function DealerDuesBody({ close, initialWho }: { close: () => void; initialWho: string }) {
   const [minAmount, setMinAmount] = useState('0');
+  // 'all', 'electro-mart' or a representative id.
+  const [who, setWho] = useState(initialWho);
+  const { data: reps } = useAllRepresentatives();
+  const repList = [...(reps?.data ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const chosenRep = repList.find((rep) => rep.id === who);
+  const scope: DuesScope | null =
+    who === 'all'
+      ? { kind: 'all' }
+      : who === 'electro-mart'
+        ? { kind: 'electroMart' }
+        : chosenRep
+          ? { kind: 'rep', id: chosenRep.id, name: chosenRep.name }
+          : null;
   const [saving, setSaving] = useState(false);
   // Always fetched fresh: a report must not show payments from before the last change.
   const { data, isFetching, isError, error, refetch } = useQuery({
@@ -36,14 +70,14 @@ function DealerDuesBody({ close }: { close: () => void }) {
   });
 
   const valid = /^\d{1,10}(\.\d{1,2})?$/.test(minAmount.trim());
-  const preview = data && valid ? filterDues(data, Number(minAmount)) : null;
+  const preview = data && valid && scope ? filterDues(scopeDues(data, scope), Number(minAmount)) : null;
   const empty = preview?.dealerCount === 0;
 
   async function download() {
-    if (!data || !preview || empty || isFetching) return;
+    if (!data || !preview || !scope || empty || isFetching) return;
     setSaving(true);
     try {
-      await downloadDealerDuesPdf(data, Number(minAmount));
+      await downloadDealerDuesPdf(data, Number(minAmount), scope);
       close();
     } catch (e) {
       toast.error(getErrorMessage(e));
@@ -55,9 +89,51 @@ function DealerDuesBody({ close }: { close: () => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Download outstanding PDF</DialogTitle>
+        <DialogTitle>Dues PDF</DialogTitle>
         <DialogDescription>Invoices still to be collected.</DialogDescription>
       </DialogHeader>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="dues-who">Representative</Label>
+        <Select value={who} onValueChange={setWho}>
+          <SelectTrigger id="dues-who" className="h-10 w-full" aria-invalid={!scope}>
+            <SelectValue placeholder="Choose whose customers" />
+          </SelectTrigger>
+          <SelectContent searchable={repList.length > 6} searchPlaceholder="Search representatives…">
+            <SelectItem value="all" textValue="All customers">
+              <span className="flex items-center gap-2">
+                <Users className="size-4 text-muted-foreground" />
+                All customers
+              </span>
+            </SelectItem>
+            <SelectItem value="electro-mart" textValue="Electro Mart">
+              <span className="flex items-center gap-2">
+                <Building2 className="size-4 text-muted-foreground" />
+                Electro Mart
+                <span className="text-xs text-muted-foreground">No representative</span>
+              </span>
+            </SelectItem>
+            {repList.map((rep) => (
+              <SelectItem key={rep.id} value={rep.id} textValue={rep.name}>
+                <span className="flex items-center gap-2">
+                  <UserRound className="size-4 text-muted-foreground" />
+                  {rep.name}
+                  {rep.status !== 'ACTIVE' && <span className="text-xs text-muted-foreground">Inactive</span>}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {who === 'electro-mart'
+            ? 'Only customers with no representative.'
+            : chosenRep
+              ? `Only customers ${chosenRep.name} looks after.`
+              : who === 'all'
+                ? 'Every customer.'
+                : 'Choose to see the totals.'}
+        </p>
+      </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="min-amount">Minimum outstanding amount</Label>
@@ -84,8 +160,10 @@ function DealerDuesBody({ close }: { close: () => void }) {
             Try again
           </Button>
         </div>
-      ) : empty ? (
-        <p className="text-sm text-muted-foreground">No customer owes this much.</p>
+      ) : !scope ? null : empty ? (
+        <p className="text-sm text-muted-foreground">
+          {who === 'all' ? 'No customer owes this much.' : 'None of these customers owes this much.'}
+        </p>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {(
@@ -115,7 +193,7 @@ function DealerDuesBody({ close }: { close: () => void }) {
           className="flex-1 sm:flex-none"
           onClick={download}
           loading={saving || isFetching}
-          disabled={!preview || empty || isFetching || isError}
+          disabled={!scope || !preview || empty || isFetching || isError}
         >
           <Download />
           Download

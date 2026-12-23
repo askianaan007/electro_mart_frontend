@@ -37,6 +37,15 @@ export function usePayments(params: PaymentParams, options?: { enabled?: boolean
   });
 }
 
+/** Bank names already typed on cheques, for the bank dropdown. Rarely changes. */
+export function useBankNames() {
+  return useQuery({
+    queryKey: [...paymentKeys.all, 'bank-names'],
+    queryFn: () => api.payments.bankNames(),
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
 export function usePayment(id: string | undefined) {
   return useQuery({
     queryKey: paymentKeys.detail(id ?? ''),
@@ -65,6 +74,7 @@ type PaymentInput = {
   bankName?: string;
   chequeNumber?: string;
   chequeDate?: string;
+  chequeCrossed?: boolean;
   collectedDate?: string;
   remarks?: string;
   /** Accept more than is due; the excess goes to the dealer's wallet. */

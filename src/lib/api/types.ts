@@ -59,8 +59,18 @@ export interface JwtPayload {
   exp: number;
 }
 
+/** A representative in charge of a customer. */
+export interface DealerRepresentative {
+  id: string;
+  name: string;
+  phone: string;
+  status: string;
+}
+
 export interface Dealer {
   id: string;
+  /** Representatives in charge of this customer; a customer can have several. */
+  representatives?: DealerRepresentative[];
   businessName: string;
   ownerName: string;
   phone: string;
@@ -398,6 +408,8 @@ export interface Payment {
   chequeDate: string | null;
   collectedDate: string | null;
   remarks: string | null;
+  /** Crossed with A/C Payee Only. Missing on payments from older servers. */
+  chequeCrossed?: boolean;
   /** Admin list only: the newest change that can still be undone. Send its `id` with the undo. */
   lastChange?: { id: string; action: PaymentChangeAction; createdAt: string } | null;
 }
@@ -1715,7 +1727,14 @@ export interface ChequeFlowImportBatch {
 export interface OutstandingInvoice {
   invoiceId: string;
   invoiceNumber: string;
-  dealer: { id: string; businessName: string; ownerName: string | null; phone: string | null };
+  dealer: {
+    id: string;
+    businessName: string;
+    ownerName: string | null;
+    phone: string | null;
+    /** Representatives in charge of the customer; empty when Electro Mart looks after them. */
+    representatives?: { id: string; name: string }[];
+  };
   invoiceDate: string;
   deliveredAt: string | null;
   /** Grand total less returns. */

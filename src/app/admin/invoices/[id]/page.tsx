@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
   Clock,
   Pencil,
   PiggyBank,
@@ -35,7 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ChequeStatusBadge, PaymentStatusBadge } from '@/components/status-badge';
+import { PaymentStatusBadge } from '@/components/status-badge';
 import { RecordPaymentDialog } from '@/components/admin/record-payment-dialog';
 import { SalesReturnFormDialog } from '@/components/admin/sales-return-form-dialog';
 import { InvoicePrintLayout } from '@/components/invoice-print-layout';
@@ -44,47 +45,23 @@ import { useInvoice } from '@/hooks/use-invoices';
 import { useDealerWallet, useRemoveWalletCredit } from '@/hooks/use-dealer-wallet';
 import { UseWalletCreditDialog } from '@/components/admin/use-wallet-credit-dialog';
 import { displayPaymentStatus, invoiceMoney, pendingChequeAmount, pendingCheques } from '@/lib/invoice-money';
-import { depositOverdue } from '@/components/admin/cheque-deposit-note';
+import { ChequeDetail, depositOverdue, PAYMENT_MODE_LABELS } from '@/components/admin/cheque-deposit-note';
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { PRIMARY_ACTION, SECONDARY_ACTION } from '@/lib/action-classes';
 import { getErrorMessage } from '@/lib/api/error';
-import type { DealerCreditUse, Payment, PaymentMode, SalesReturn } from '@/lib/api/types';
+import type { DealerCreditUse, SalesReturn } from '@/lib/api/types';
 import { PrintButton } from '@/components/print-button';
 
 const RETURN_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // Header actions: rounded pills that match the customer and date chips.
-const SECONDARY_ACTION =
-  'h-10 rounded-full px-5 hover:border-primary/40 hover:bg-primary/5 hover:text-primary [&_svg]:text-muted-foreground hover:[&_svg]:text-primary';
-const PRIMARY_ACTION =
-  'h-10 rounded-full px-5 shadow-md shadow-primary/25 hover:-translate-y-px hover:shadow-lg hover:shadow-primary/30';
-
-const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
-  CASH: 'Cash',
-  CHEQUE: 'Cheque',
-  BANK_TRANSFER: 'Bank transfer',
-};
 
 function canEditReturn(salesReturn: SalesReturn) {
   return Date.now() - new Date(salesReturn.createdAt).getTime() <= RETURN_EDIT_WINDOW_MS;
 }
 
 /** Under a cheque payment: its status and deposit date (red once passed while still pending). */
-function ChequeDetail({ payment }: { payment: Payment }) {
-  if (payment.mode !== 'CHEQUE') return null;
-  const overdue = payment.chequeStatus === 'PENDING' && depositOverdue(payment.chequeDate);
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-      {payment.chequeStatus && <ChequeStatusBadge status={payment.chequeStatus} />}
-      <span className={cn('text-muted-foreground', overdue && 'font-medium text-destructive')}>
-        {payment.chequeDate
-          ? `${overdue ? 'Deposit was due' : 'Deposit'} ${formatDate(payment.chequeDate)}`
-          : 'No deposit date'}
-      </span>
-    </div>
-  );
-}
-
 function SummaryRow({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
     <div className={cn('flex justify-between gap-3 text-sm', className)}>
@@ -242,6 +219,15 @@ function InvoiceDetailPageContent() {
                   Record Return
                 </Button>
               )}
+              {invoice.orderId && (
+                <Link
+                  href={`/admin/orders/${invoice.orderId}`}
+                  className={cn(buttonVariants({ variant: 'outline' }), SECONDARY_ACTION)}
+                >
+                  <ClipboardList />
+                  View Order
+                </Link>
+              )}
               <PrintButton className={SECONDARY_ACTION} />
               {!viewOnly && canUseWallet && (
                 <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setWalletOpen(true)}>
@@ -331,7 +317,7 @@ function InvoiceDetailPageContent() {
                       </TableCell>
                       <TableCell>
                         {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}
-                        <ChequeDetail payment={payment} />
+                        <ChequeDetail payment={payment} drawer={invoice.dealer?.businessName} />
                       </TableCell>
                       <TableCell className="text-muted-foreground">{payment.reference || 'No reference'}</TableCell>
                       <TableCell />
@@ -363,13 +349,13 @@ function InvoiceDetailPageContent() {
             </div>
             <ul className="divide-y divide-border border-t border-border lg:hidden">
               {(invoice.payments ?? []).map((payment) => (
-                <li key={payment.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                <li key={payment.id} data-cheque-row className="flex items-start justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">
                     <div className="text-sm font-medium">{formatDate(payment.paymentDate)}</div>
                     <div className="mt-0.5 break-words text-xs text-muted-foreground">
                       {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode} &middot; {payment.reference || 'No reference'}
                     </div>
-                    <ChequeDetail payment={payment} />
+                    <ChequeDetail payment={payment} drawer={invoice.dealer?.businessName} />
                   </div>
                   <span className="shrink-0 font-semibold tabular-nums text-success">
                     {formatCurrency(payment.amount)}

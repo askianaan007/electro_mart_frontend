@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/page-header';
 import { TableSkeleton } from '@/components/loading-state';
 import { PaymentStatusBadge } from '@/components/status-badge';
 import { ChequeDepositNote } from '@/components/admin/cheque-deposit-note';
-import { displayPaymentStatus, invoiceMoney } from '@/lib/invoice-money';
+import { displayPaymentStatus, invoiceMoney, leftToPayTone } from '@/lib/invoice-money';
 import { useInvoices } from '@/hooks/use-invoices';
 import { api } from '@/lib/api/endpoints';
 import { fetchAllPages, PaginationConsistencyError } from '@/lib/api/fetch-all-pages';
@@ -25,7 +25,9 @@ import { downloadInvoicesReportPdf } from '@/lib/invoices-report-pdf';
 import { formatStatementDate } from '@/lib/pdf-report-kit';
 import { useAllCustomer } from '@/hooks/use-dealers';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { businessToday, cn, formatCurrency, formatDate } from '@/lib/utils';
+import { useRowLink } from '@/hooks/use-row-link';
+import { ChipGroup, FilterChip, getDatePresets } from '@/components/filters/list-filters';
+import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { Invoice, InvoiceStatusFilter } from '@/lib/api/types';
 
 const EXPORT_LIMIT = 10_000;
@@ -40,57 +42,6 @@ const STATUS_CHIPS: { value: InvoiceStatusFilter | 'all'; label: string; dot?: s
   { value: 'PAID', label: 'Paid', dot: 'bg-success' },
   { value: 'OVERDUE', label: 'Overdue', dot: 'bg-destructive' },
 ];
-
-function shiftDays(isoDate: string, days: number) {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function getDatePresets() {
-  const today = businessToday();
-  return [
-    { label: 'Any time', from: '', to: '' },
-    { label: 'Today', from: today, to: today },
-    { label: 'Last 7 days', from: shiftDays(today, -6), to: today },
-    { label: 'This month', from: `${today.slice(0, 8)}01`, to: today },
-  ];
-}
-
-function ChipGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs font-medium text-muted-foreground">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 max-sm:h-9',
-        active
-          ? 'border-primary bg-primary text-primary-foreground shadow-xs [&>span]:bg-primary-foreground'
-          : 'border-border bg-card text-foreground/80 hover:border-primary/40 hover:bg-primary/5 hover:text-primary',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
 
 export default function InvoicesPage() {
   return (
@@ -129,6 +80,7 @@ function InvoicesContent() {
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   };
+  const openRow = useRowLink();
   const { data, isLoading, isFetching, isError, error, refetch } = useInvoices(
     { ...filters, page, limit: 20 },
     { enabled: !invalidRange },
@@ -161,7 +113,7 @@ function InvoicesContent() {
         ['Customer', filters.dealerId ? (customerName ?? 'Selected customer') : 'All customers'],
         ['Status', status === 'all' ? 'All statuses' : statusLabel],
         ['Dates', filters.search ? `${dateLabel}  |  Search: ${filters.search}` : dateLabel],
-      ]);
+      ], { status });
     } catch (error) {
       setExportError(
         error instanceof PaginationConsistencyError ? error.message : 'Could not download the PDF. Try again.',
@@ -478,7 +430,11 @@ function InvoicesContent() {
                     {data.data.map((invoice) => {
                       const money = invoiceMoney(invoice);
                       return (
-                        <TableRow key={invoice.id}>
+                        <TableRow
+                          key={invoice.id}
+                          className="cursor-pointer"
+                          onClick={(e) => openRow(e, `/admin/invoices/${invoice.id}`)}
+                        >
                           <TableCell>
                             <InvoiceLink invoice={invoice} />
                             <MatchedSerials serials={invoice.matchedSerials} search={debouncedSearch} />
@@ -496,7 +452,7 @@ function InvoicesContent() {
                           <TableCell
                             className={cn(
                               'text-right font-semibold tabular-nums',
-                              money.due > 0 ? 'text-destructive' : 'text-success',
+                              leftToPayTone(money),
                             )}
                           >
                             {formatCurrency(money.due)}
@@ -521,7 +477,8 @@ function InvoicesContent() {
                   return (
                     <div
                       key={invoice.id}
-                      className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]"
+                      onClick={(e) => openRow(e, `/admin/invoices/${invoice.id}`)}
+                      className="min-w-0 cursor-pointer space-y-3 rounded-lg border border-border bg-card p-3.5 transition-colors [overflow-wrap:anywhere] hover:border-primary/40 hover:bg-primary/5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -562,7 +519,7 @@ function InvoicesContent() {
                         <span
                           className={cn(
                             'text-sm font-semibold tabular-nums',
-                            money.due > 0 ? 'text-destructive' : 'text-success',
+                            leftToPayTone(money),
                           )}
                         >
                           {formatCurrency(money.due)}

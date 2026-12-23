@@ -22,6 +22,7 @@ import { useCreateSettlement } from '@/hooks/use-credits';
 import { isPossibleDuplicate } from '@/lib/api/duplicate';
 import { getErrorMessage } from '@/lib/api/error';
 import { businessToday, formatCurrency } from '@/lib/utils';
+import { BankSelect } from '@/components/cheque/bank-select';
 
 const schema = z.object({
   // Mirrors the backend: > 0, at most 2 decimals, ≤ 1,000,000,000.
@@ -223,11 +224,11 @@ export function SettlementFormDialog({
               <FormField
                 control={form.control}
                 name="bankName"
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem>
                     <FormLabel>Bank</FormLabel>
                     <FormControl>
-                      <Input {...field} placeholder="e.g. Sampath" maxLength={80} />
+                      <BankSelect value={field.value ?? ''} onChange={field.onChange} invalid={!!fieldState.error} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

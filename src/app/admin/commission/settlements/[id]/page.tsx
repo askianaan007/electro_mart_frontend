@@ -25,6 +25,7 @@ import {
 } from '@/hooks/use-commission';
 import { getErrorMessage } from '@/lib/api/error';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils';
+import { BUSINESS_NAME, ChequeViewButton } from '@/components/cheque/cheque-view';
 
 export default function SettlementDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -188,6 +189,24 @@ export default function SettlementDetailPage() {
           }
         />
       </div>
+
+      {settlement.mode === 'CHEQUE' && (
+        <div>
+          <ChequeViewButton
+            className="px-3 py-1 text-xs"
+            title={settlement.chequeNumber ? `Cheque No ${settlement.chequeNumber}` : 'Payout cheque'}
+            cheque={{
+              bankName: settlement.bankName,
+              chequeNumber: settlement.chequeNumber,
+              amount: settlement.totalCommission,
+              date: settlement.chequeDate,
+              payee: settlement.representative?.name ?? 'Representative',
+              drawer: BUSINESS_NAME,
+              status: settlement.chequeStatus,
+            }}
+          />
+        </div>
+      )}
 
       {settlement.status === 'APPROVED' && chequePending && (
         <div

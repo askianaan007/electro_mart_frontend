@@ -25,6 +25,15 @@ export function invoiceMoney(invoice: Pick<Invoice, 'grandTotal' | 'netGrandTota
   };
 }
 
+/**
+ * Colour for a Left to pay amount: red when nothing is paid yet, orange when
+ * partly paid, green when nothing is left.
+ */
+export function leftToPayTone(money: { due: number; paid: number; credit: number }) {
+  if (money.due <= 0) return 'text-success';
+  return money.paid + money.credit > 0 ? 'text-warning' : 'text-destructive';
+}
+
 /** Cheque money handed over but not yet cleared by the bank. */
 export function pendingChequeAmount(invoice: Pick<Invoice, 'payments'>) {
   return (invoice.payments ?? []).reduce(

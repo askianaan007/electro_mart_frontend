@@ -13,6 +13,7 @@ import { useRefundRowActions } from '@/components/admin/refund-row-actions';
 import { useSupplierCreditDetail } from '@/hooks/use-credits';
 import { useRefunds } from '@/hooks/use-refunds';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { ChequeViewButton, refundCheque, refundDetails } from '@/components/cheque/cheque-view';
 import type { PaymentMode, Purchase, Refund } from '@/lib/api/types';
 
 const MODE_LABEL: Record<PaymentMode, string> = { CASH: 'Cash', BANK_TRANSFER: 'Bank transfer', CHEQUE: 'Cheque' };
@@ -125,7 +126,15 @@ export function PurchaseRefundCard({ purchase }: { purchase: Purchase }) {
                       {MODE_LABEL[refund.mode]}
                       {refund.mode === 'CHEQUE' && (
                         <div className="text-xs text-muted-foreground">
-                          {refund.bankName} {refund.chequeNumber ? `#${refund.chequeNumber}` : ''}
+                          {refund.bankName || 'Unknown bank'} {refund.chequeNumber ? `· Cheque No ${refund.chequeNumber}` : ''}
+                          <div>
+                            <ChequeViewButton
+                              className="mt-1"
+                              cheque={refundCheque(refund)}
+                              details={refundDetails(refund)}
+                              title={refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'Cheque'}
+                            />
+                          </div>
                         </div>
                       )}
                     </TableCell>

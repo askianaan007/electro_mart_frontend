@@ -31,6 +31,7 @@ const CHEQUE_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['va
   PENDING: { label: 'Pending', variant: 'warning' },
   CLEARED: { label: 'Cleared', variant: 'success' },
   RETURNED: { label: 'Returned', variant: 'destructive' },
+  CANCELLED: { label: 'Cancelled', variant: 'muted' },
 };
 
 const REPRESENTATIVE_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {

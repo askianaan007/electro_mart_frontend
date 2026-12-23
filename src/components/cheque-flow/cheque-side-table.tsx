@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SIDE_META, STATUS_META, dueLabel, formatDay, sideTotals } from '@/lib/cheque-flow';
+import { ChequeViewButton, chequeFlowCheque, chequeFlowDetails } from '@/components/cheque/cheque-view';
 import { cn, formatCurrency } from '@/lib/utils';
 import type { ChequeFlowDirection, ChequeFlowEntry, ChequeFlowStatus } from '@/lib/api/types';
 
@@ -248,8 +249,14 @@ export function ChequeSideTable({
                   >
                     <TableCell className="whitespace-nowrap align-top">
                       <p className="text-[13px] tabular-nums">{formatDay(e.chequeDate)}</p>
-                      <p className="font-mono text-xs">{e.chequeNumber ?? '-'}</p>
-                      <p className="text-xs text-muted-foreground">{e.bankName || '-'}</p>
+                      <p className="font-mono text-xs">{e.chequeNumber ?? 'No number'}</p>
+                      <p className="text-xs text-muted-foreground">{e.bankName || 'Unknown bank'}</p>
+                      <ChequeViewButton
+                        className="mt-1"
+                        cheque={chequeFlowCheque(e)}
+                        details={chequeFlowDetails(e)}
+                        title={e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'Cheque'}
+                      />
                     </TableCell>
                     <TableCell className="min-w-[120px] whitespace-normal break-words align-top">
                       <p className="text-[13px] font-medium">{e.partyName}</p>
@@ -286,6 +293,7 @@ export function ChequeSideTable({
             {entries.map((e) => (
               <li
                 key={e.id}
+                data-cheque-row
                 className={cn(
                   'flex gap-3 px-4 py-3',
                   e.dueState && ROW_TINT[e.dueState],
@@ -310,6 +318,12 @@ export function ChequeSideTable({
                     {e.bankName || 'bank not recorded'}
                   </p>
                   <SourceTag entry={e} />
+                  <ChequeViewButton
+                    className="mt-1"
+                    cheque={chequeFlowCheque(e)}
+                    details={chequeFlowDetails(e)}
+                    title={e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'Cheque'}
+                  />
                   {(e.invoiceRef || e.remarks) && (
                     <p className="mt-0.5 break-words text-xs text-muted-foreground">
                       {[e.invoiceRef, e.remarks].filter(Boolean).join(' · ')}

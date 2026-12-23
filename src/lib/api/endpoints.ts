@@ -146,9 +146,13 @@ export const api = {
   },
 
   dealers: {
-    list: (params: PaginationParams & { status?: string }) =>
+    list: (params: PaginationParams & { status?: string; representativeId?: string }) =>
       apiClient
-        .get<Paginated<Dealer> & { totals?: { owed: string; credit: string } }>('/dealers', {
+        .get<
+          Paginated<Dealer> & {
+            totals?: { owed: string; credit: string; customers?: number; active?: number; withoutRep?: number };
+          }
+        >('/dealers', {
           params: buildParams(params),
         })
         .then((r) => r.data),
@@ -167,13 +171,6 @@ export const api = {
         .post<{ dealer: Dealer; temporaryPassword: string }>(`/dealers/${id}/reset-password`)
         .then((r) => r.data),
     remove: (id: string) => apiClient.delete<{ message: string }>(`/dealers/${id}`).then((r) => r.data),
-    clearData: (id: string, password: string) =>
-      apiClient
-        .post<{ message: string; orders: number; invoices: number; payments: number; salesReturns: number }>(
-          `/dealers/${id}/confirm-empty`,
-          { password },
-        )
-        .then((r) => r.data),
   },
 
   suppliers: {
@@ -389,6 +386,9 @@ export const api = {
         sortBy?: 'createdAt' | 'chequeDate';
       },
     ) => apiClient.get<Paginated<Payment>>('/payments', { params: buildParams(params) }).then((r) => r.data),
+    /** Bank names typed on earlier cheques, with how many records use each. */
+    bankNames: () =>
+      apiClient.get<{ name: string; count: number }[]>('/payments/bank-names').then((r) => r.data),
     get: (id: string) => apiClient.get<Payment>(`/payments/${id}`).then((r) => r.data),
     create: (data: {
       invoiceId: string;
@@ -399,6 +399,7 @@ export const api = {
       bankName?: string;
       chequeNumber?: string;
       chequeDate?: string;
+      chequeCrossed?: boolean;
       collectedDate?: string;
       remarks?: string;
       /** Resend after a 409 POSSIBLE_DUPLICATE the user confirmed. */
@@ -416,6 +417,7 @@ export const api = {
         bankName?: string;
         chequeNumber?: string;
         chequeDate?: string;
+        chequeCrossed?: boolean;
         collectedDate?: string;
         remarks?: string;
         excessToWallet?: boolean;
