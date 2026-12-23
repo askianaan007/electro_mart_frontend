@@ -27,7 +27,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeader } from '@/components/section-header';
@@ -43,7 +42,8 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
 } from '@/components/ui/alert-dialog';
-import { OrderStatusBadge } from '@/components/status-badge';
+import { OrderStatusBadge, PaymentStatusBadge } from '@/components/status-badge';
+import { displayPaymentStatus } from '@/lib/invoice-money';
 import { OrderTimeline } from '@/components/order-timeline';
 import { RejectOrderDialog } from '@/components/admin/reject-order-dialog';
 import { ApproveOrderDialog } from '@/components/admin/approve-order-dialog';
@@ -143,6 +143,8 @@ export default function OrderDetailPage() {
     !order.dealer.unlimitedCredit &&
     Number(order.dealer.outstandingBalance) + Number(order.totalAmount) > Number(order.dealer.creditLimit);
   const nextStatus = NEXT_STATUS[order.status];
+  // Stock left matters only before the goods leave.
+  const shipped = order.status === 'DELIVERED' || order.status === 'COMPLETED';
   const missingSerials = (order.serialProgress ?? []).reduce(
     (sum, line) => sum + Math.max(0, line.required - line.assigned),
     0,
@@ -248,7 +250,7 @@ export default function OrderDetailPage() {
               <ShoppingCart className="size-5" />
             </div>
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Order #{order.orderNumber}</h1>
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Order {order.orderNumber}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/75">
                 <Link href={`/admin/dealers/${order.dealer.id}`} className="font-medium text-white hover:underline">
                   {order.dealer.businessName}
@@ -258,17 +260,20 @@ export default function OrderDetailPage() {
                   Created {formatDate(order.createdAt)}
                 </span>
               </div>
-              {order.dealer.ownerName && (
-                <p className="mt-1 text-xs text-white/70">Contact: {order.dealer.ownerName}</p>
-              )}
+              {order.dealer.ownerName && <p className="mt-1 text-xs text-white/70">{order.dealer.ownerName}</p>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <OrderStatusBadge status={order.status} />
+            {/* White backing so the badge reads on navy. */}
+            <span className="rounded-full bg-white p-0.5 shadow-sm">
+              <OrderStatusBadge status={order.status} />
+            </span>
             {hasReturns && (
-              <Badge variant={netAfterReturns <= 0 ? 'destructive' : 'warning'}>
-                {netAfterReturns <= 0 ? 'Fully Returned' : 'Partially Returned'}
-              </Badge>
+              <span className="rounded-full bg-white p-0.5 shadow-sm">
+                <Badge variant={netAfterReturns <= 0 ? 'destructive' : 'warning'}>
+                  {netAfterReturns <= 0 ? 'Fully returned' : 'Part returned'}
+                </Badge>
+              </span>
             )}
             <RowActionsMenu
               label="More order actions"
@@ -329,7 +334,9 @@ export default function OrderDetailPage() {
               </Button>
             )}
           </div>
-          <div aria-hidden="true" className="hidden h-6 w-px bg-white/15 sm:block" />
+          {(order.status === 'PENDING_APPROVAL' || nextStatus) && (
+            <div aria-hidden="true" className="hidden h-6 w-px bg-white/15 sm:block" />
+          )}
           <div className={ACTION_GRID}>
             {order.status === 'PENDING_APPROVAL' && (
               <Button variant="outline" className={ORDER_SECONDARY_ACTION} onClick={() => setEditItemsOpen(true)}>
@@ -369,7 +376,7 @@ export default function OrderDetailPage() {
 
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-3 lg:items-start">
         {/* Sidebar: order total at a glance, then the customer behind it */}
-        <div className="space-y-5 sm:space-y-6 lg:order-2 lg:sticky lg:top-6">
+        <div className="min-w-0 space-y-5 sm:space-y-6 lg:order-2 lg:sticky lg:top-6">
           <Card className="motion-safe:animate-ui-rise-in overflow-hidden" style={{ animationDelay: '55ms' }}>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2">
@@ -384,42 +391,50 @@ export default function OrderDetailPage() {
                   {formatCurrency(order.totalAmount)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {order.items.length} line item
-                  {order.items.length === 1 ? '' : 's'}
+                  {order.items.reduce((sum, item) => sum + item.quantity, 0)} units · {order.items.length}{' '}
+                  {order.items.length === 1 ? 'product' : 'products'}
                 </p>
               </div>
               {returnsLoading ? (
-                <div className="space-y-2 border-t border-border pt-4">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
+                <Skeleton className="h-10 w-full" />
+              ) : returnsIsError ? (
+                <p className="border-t border-border pt-3 text-xs text-muted-foreground">Returns could not load</p>
               ) : (
-                <dl className="space-y-2 border-t border-border pt-4 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Returned goods</dt>
-                    <dd className={cn('font-medium tabular-nums', hasReturns ? 'text-destructive' : 'text-foreground')}>
-                      {returnsIsError
-                        ? 'Unavailable'
-                        : hasReturns
-                          ? `−${formatCurrency(returnedAmount)}`
-                          : formatCurrency(0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
-                    <dt>Net after returns</dt>
-                    <dd className="tabular-nums text-success">
-                      {returnsIsError ? 'Unavailable' : formatCurrency(netAfterReturns)}
-                    </dd>
-                  </div>
-                </dl>
+                hasReturns && (
+                  <dl className="space-y-2 border-t border-border pt-3 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Returned for credit</dt>
+                      <dd className="font-medium tabular-nums text-foreground">{formatCurrency(returnedAmount)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
+                      <dt>After returns</dt>
+                      <dd className="tabular-nums text-foreground">{formatCurrency(netAfterReturns)}</dd>
+                    </div>
+                  </dl>
+                )
               )}
-              {order.invoice && (
-                <Button variant="outline" className="w-full" asChild>
-                  <Link href={`/admin/invoices/${order.invoice.id}`}>
-                    <Receipt />
-                    View invoice
-                  </Link>
-                </Button>
+              {order.invoice ? (
+                <Link
+                  href={`/admin/invoices/${order.invoice.id}`}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-card text-primary shadow-xs">
+                    <Receipt className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-muted-foreground">Invoice</span>
+                    <span className="block whitespace-nowrap font-medium tabular-nums text-primary">
+                      {order.invoice.invoiceNumber}
+                    </span>
+                    <span className="mt-1 block">
+                      <PaymentStatusBadge status={displayPaymentStatus(order.invoice)} />
+                    </span>
+                  </span>
+                </Link>
+              ) : (
+                <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  The invoice is made when the order is approved
+                </p>
               )}
             </CardContent>
           </Card>
@@ -476,7 +491,7 @@ export default function OrderDetailPage() {
         </div>
 
         {/* Main: progress, items, serials, returns */}
-        <div className="space-y-5 sm:space-y-6 lg:order-1 lg:col-span-2">
+        <div className="min-w-0 space-y-5 sm:space-y-6 lg:order-1 lg:col-span-2">
           {/* Status timeline */}
           <Card className="motion-safe:animate-ui-rise-in" style={{ animationDelay: '165ms' }}>
             <CardHeader className="pb-4">
@@ -498,10 +513,10 @@ export default function OrderDetailPage() {
             <SectionHeader
               title={
                 <span className="flex items-center gap-2">
-                  <PackageCheck aria-hidden="true" className="size-4 text-primary" /> Line items ({order.items.length})
+                  <PackageCheck aria-hidden="true" className="size-4 text-primary" /> Items · {order.items.length}
                 </span>
               }
-              description="Products, discounts, and order totals."
+              description="What the customer ordered, at the price charged"
               className="pb-4"
             />
             <div className="border-t border-border">
@@ -526,7 +541,10 @@ export default function OrderDetailPage() {
                       <TableRow key={item.id}>
                         <TableCell>
                           <p className="font-semibold">{item.product.name}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{item.product.currentStock} in stock</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {item.product.productCode}
+                            {!shipped && ` · ${item.product.currentStock} in stock`}
+                          </p>
                         </TableCell>
                         <TableCell className="text-center tabular-nums">{item.quantity}</TableCell>
                         <TableCell className="text-right tabular-nums">
@@ -567,12 +585,11 @@ export default function OrderDetailPage() {
                     <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
                       <span>Unit {formatCurrency(item.unitPrice)}</span>
                       <span>&middot;</span>
-                      <span className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}>
-                        Discount{' '}
-                        {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
-                      </span>
-                      <span>&middot;</span>
-                      <span>{item.product.currentStock} in stock</span>
+                      <span>{item.product.productCode}</span>
+                      {Number(item.allocatedDiscount) > 0 && (
+                        <span className="text-success">Discount {formatCurrency(item.allocatedDiscount)}</span>
+                      )}
+                      {!shipped && <span>{item.product.currentStock} in stock</span>}
                     </div>
                   </li>
                 ))}
@@ -582,14 +599,18 @@ export default function OrderDetailPage() {
             {/* Totals */}
             <div className="flex justify-end border-t border-border bg-muted/25 p-4 sm:p-5">
               <dl className="w-full space-y-2 text-sm sm:w-80">
-                <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
-                  <dt className="text-muted-foreground">Gross subtotal</dt>
-                  <dd className="font-medium tabular-nums text-foreground">{formatCurrency(order.subtotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
-                  <dt className="text-muted-foreground">Allocated discount</dt>
-                  <dd className="font-medium tabular-nums text-foreground">−{formatCurrency(order.discount)}</dd>
-                </div>
+                {Number(order.discount) > 0 && (
+                  <>
+                    <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
+                      <dt className="text-muted-foreground">Subtotal</dt>
+                      <dd className="font-medium tabular-nums text-foreground">{formatCurrency(order.subtotal)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
+                      <dt className="text-muted-foreground">Discount</dt>
+                      <dd className="font-medium tabular-nums text-success">{formatCurrency(order.discount)} off</dd>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between gap-3 [overflow-wrap:anywhere] border-t border-border pt-2 font-semibold text-foreground">
                   <dt>Order total</dt>
                   <dd className="tabular-nums">{formatCurrency(order.totalAmount)}</dd>
@@ -630,11 +651,9 @@ export default function OrderDetailPage() {
               ) : returnsIsError ? (
                 <QueryErrorState error={returnsError} onRetry={() => refetchReturns()} />
               ) : !salesReturns || salesReturns.length === 0 ? (
-                <EmptyState
-                  icon={Undo2}
-                  title="No returns yet"
-                  description="Use Customer return when items come back."
-                />
+                <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">
+                  No returns yet. Use Customer return when items come back
+                </p>
               ) : (
                 <>
                   <div className="hidden lg:block">

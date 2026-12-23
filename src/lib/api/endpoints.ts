@@ -310,6 +310,7 @@ export const api = {
         invoiceId?: string;
         dateFrom?: string;
         dateTo?: string;
+        missingSerials?: boolean;
       },
     ) => apiClient.get<Paginated<Order>>('/orders', { params: buildParams(params) }).then((r) => r.data),
     get: (id: string) => apiClient.get<Order>(`/orders/${id}`).then((r) => r.data),
@@ -354,6 +355,7 @@ export const api = {
         dealerId?: string;
         dateFrom?: string;
         dateTo?: string;
+        missingSerials?: boolean;
       },
     ) => apiClient.get<Paginated<Invoice>>('/invoices', { params: buildParams(params) }).then((r) => r.data),
     get: (id: string) => apiClient.get<Invoice>(`/invoices/${id}`).then((r) => r.data),

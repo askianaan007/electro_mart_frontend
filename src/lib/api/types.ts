@@ -336,6 +336,8 @@ export interface Order {
   serialAnnex?: SerialAnnexGroup[];
   /** Detail only (admin): assigned vs required serials per tracked line. */
   serialProgress?: { productId: string; assigned: number; required: number }[];
+  /** Admin list only: tracked units still with the customer that have no serial on the order. */
+  serialsMissing?: number;
   /** Detail only: defective units replaced under warranty on this order. */
   warrantyReplacements?: WarrantyReplacement[];
 }
@@ -390,6 +392,8 @@ export interface Invoice {
   deliveredAt?: string | null;
   /** Admin list only, when searching: serial numbers on this invoice that matched. */
   matchedSerials?: string[];
+  /** List only: tracked units on its order that still have no serial. */
+  serialsMissing?: number;
 }
 
 export interface DealerCreditUse {

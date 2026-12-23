@@ -38,6 +38,10 @@ const SEAL: Record<string, { ring: string; text: string }> = {
   WRITTEN_OFF: { ring: 'border-muted-foreground text-muted-foreground', text: 'Written off' },
 };
 
+// One box with rows on phones, three cards side by side from sm up.
+const FACT_BOX =
+  'min-w-0 px-3.5 py-3 sm:rounded-xl sm:border sm:border-border/70 sm:bg-background/60 sm:p-3.5 print:border-neutral-300';
+
 function Fact({
   icon: Icon,
   label,
@@ -52,12 +56,12 @@ function Fact({
   href?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl border border-border/70 bg-background/60 p-3.5 print:border-neutral-300">
+    <div className={FACT_BOX}>
       <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         <Icon className="size-3.5" />
         {label}
       </p>
-      <p className="mt-1.5 truncate text-sm font-semibold text-foreground">
+      <p className="mt-1.5 break-words text-sm font-semibold text-foreground">
         {href ? (
           <Link href={href} className="hover:text-primary print:no-underline">
             {title}
@@ -111,14 +115,14 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
       {/* Double frame, like a printed certificate. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-2 rounded-xl border border-primary/15 print:rounded-none"
+        className="pointer-events-none absolute inset-2 hidden rounded-xl border border-primary/15 sm:block print:block print:rounded-none"
       />
       <div
         aria-hidden
         className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-primary/[0.06] blur-2xl print:hidden"
       />
 
-      <header className="relative flex items-center justify-between gap-3 bg-brand-navy px-5 py-4 text-white sm:px-7">
+      <header className="relative flex items-center justify-between gap-3 bg-brand-navy px-4 py-3.5 text-white sm:px-7 sm:py-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white">
             <Image src="/logo-icon-transparent.png" alt="" width={417} height={410} className="size-7" />
@@ -136,10 +140,10 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
         </div>
       </header>
 
-      <div className="relative space-y-6 px-5 py-6 sm:px-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 gap-4">
-            <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted sm:size-20">
+      <div className="relative space-y-5 px-4 py-5 sm:space-y-6 sm:px-7 sm:py-6">
+        <div className="flex items-start justify-between gap-3 sm:gap-5">
+          <div className="flex min-w-0 gap-3 sm:gap-4">
+            <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted sm:size-20">
               {image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={image} alt="" className="size-full object-cover" />
@@ -148,9 +152,13 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">This certifies the unit below is in Electro Mart records</p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{product.name}</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground max-sm:hidden">
+                This certifies the unit below is in Electro Mart records
+              </p>
+              <h2 className="text-lg font-semibold leading-snug tracking-tight text-foreground sm:mt-1 sm:text-2xl">
+                {product.name}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
                 {[product.brand, product.model, `Code ${product.productCode}`].filter(Boolean).join(' · ')}
               </p>
             </div>
@@ -159,13 +167,13 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
           {/* Status stamp */}
           <div
             className={cn(
-              'grid size-24 shrink-0 -rotate-6 place-items-center self-end rounded-full border-[3px] border-double text-center sm:self-start',
+              'grid size-[4.5rem] shrink-0 -rotate-6 place-items-center rounded-full border-[3px] border-double text-center sm:size-24',
               seal.ring,
             )}
           >
             <div className="leading-tight">
-              <BadgeCheck className="mx-auto size-5" />
-              <p className="text-[11px] font-bold uppercase tracking-wide">{seal.text}</p>
+              <BadgeCheck className="mx-auto size-4 sm:size-5" />
+              <p className="text-[10px] font-bold uppercase tracking-wide sm:text-[11px]">{seal.text}</p>
               <p className="text-[9px] font-semibold uppercase tracking-widest opacity-80">
                 {unit.condition === 'DEFECTIVE' ? 'Defective' : 'Verified'}
               </p>
@@ -173,7 +181,7 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-white px-4 py-4 text-center print:border-neutral-400">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-white px-3 py-3.5 text-center sm:px-4 sm:py-4 print:border-neutral-400">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">Serial number</p>
           <SerialBarcode value={unit.serialNumber} />
           <p className="break-all font-mono text-lg font-bold tracking-[0.15em] text-neutral-900 sm:text-xl">
@@ -183,7 +191,7 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
 
         <WarrantyReplacementNote data={data} />
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="divide-y divide-border/70 rounded-xl border border-border/70 bg-background/60 sm:grid sm:grid-cols-3 sm:gap-3 sm:divide-y-0 sm:rounded-none sm:border-0 sm:bg-transparent print:grid print:grid-cols-3 print:gap-3 print:divide-y-0 print:border-0">
           <Fact
             icon={Truck}
             label="Received"
@@ -212,7 +220,7 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
                 : [UNIT_STATUS_LABEL[unit.status]]
             }
           />
-          <div className="min-w-0 rounded-xl border border-border/70 bg-background/60 p-3.5 print:border-neutral-300">
+          <div className={FACT_BOX}>
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               {warranty.state === 'EXPIRED' ? <ShieldOff className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
               Warranty
@@ -249,7 +257,7 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
           </div>
         </div>
 
-        <footer className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-end sm:justify-between">
+        <footer className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
           <div className="space-y-0.5">
             <p className="flex items-center gap-1.5">
               <CalendarClock className="size-3.5" />
@@ -259,9 +267,9 @@ export function UnitCertificate({ data, now }: { data: UnitDetail; now: number }
               Recorded by {unit.createdByAdminName ?? 'Electro Mart'} on {formatDate(unit.createdAt)}
             </p>
           </div>
-          <div className="text-center sm:text-right">
+          <div className="ml-auto text-right">
             <p className="font-semibold tracking-wide text-foreground">Electro Mart</p>
-            <p className="mx-auto mt-1 w-fit whitespace-nowrap border-t border-foreground/40 px-2 pt-1 sm:mr-0">
+            <p className="ml-auto mt-1 w-fit whitespace-nowrap border-t border-foreground/40 px-2 pt-1">
               Checked against stock records
             </p>
           </div>

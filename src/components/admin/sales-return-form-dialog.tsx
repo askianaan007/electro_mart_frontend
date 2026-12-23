@@ -11,7 +11,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { useOrder } from '@/hooks/use-orders';
 import { useCreateSalesReturn, useSalesReturnsForOrder, useUpdateSalesReturn } from '@/hooks/use-sales-returns';
-import { useOrderUnits, useProductUnits, useSerialSuggestions, useWarrantySwapFor } from '@/hooks/use-product-units';
+import {
+  useAssignOrderUnits,
+  useOrderUnits,
+  useProductUnits,
+  useSerialSuggestions,
+  useWarrantySwapFor,
+} from '@/hooks/use-product-units';
 import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { getErrorMessage } from '@/lib/api/error';
 import { newIdempotencyKey, serialKey } from '@/lib/serial';
@@ -367,7 +373,7 @@ function CreditForm({
           .filter((u) => u.productId === item.productId)
           .map((u) => ({ serialNumber: u.serialNumber, warrantyExpiresAt: null })),
       ];
-      return { item, remaining, options, looseMax: Math.max(0, remaining - options.length) };
+      return { item, line, remaining, options, looseMax: Math.max(0, remaining - options.length) };
     });
   }, [order.items, units, existingReturns, editingReturn]);
 
@@ -557,6 +563,13 @@ function CreditForm({
                   />
                 </div>
               )}
+              {l.looseMax > 0 && l.line && l.item.product.trackSerials && !editingReturn && (
+                <AddMissingSerial
+                  order={order}
+                  line={l.line}
+                  onAdded={(serial) => setPicks((prev) => ({ ...prev, [serial]: { condition: 'GOOD', note: '' } }))}
+                />
+              )}
 
               {l.quantity > 0 && (
                 <p className="mt-2 text-right text-xs text-muted-foreground">
@@ -700,6 +713,17 @@ function WarrantyForm({
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [showErrors, setShowErrors] = useState(false);
   const swap = useWarrantySwapFor();
+  // Tracked lines with units sold before serials were kept.
+  const missing = units.filter((line) => line.product.trackSerials && line.assigned.length < line.required);
+  // A serial just added picks its unit once the refreshed list has it.
+  const [pendingPick, setPendingPick] = useState<string | null>(null);
+  if (pendingPick) {
+    const added = candidates.find((c) => serialKey(c.serialNumber) === serialKey(pendingPick));
+    if (added) {
+      setPendingPick(null);
+      setUnitId(added.id);
+    }
+  }
 
   const unit = candidates.find((c) => c.id === unitId) ?? null;
   const suggestions = useSerialSuggestions(unit ? findNew : '');
@@ -742,10 +766,15 @@ function WarrantyForm({
 
   return (
     <>
+      {missing.map((line) => (
+        <AddMissingSerial key={line.productId} order={order} line={line} onAdded={(serial) => setPendingPick(serial)} />
+      ))}
       {candidates.length === 0 ? (
-        <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-          No units with a serial are on this order, so there is nothing to replace under warranty.
-        </p>
+        missing.length === 0 && (
+          <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+            Nothing on this order can be replaced under warranty.
+          </p>
+        )
       ) : (
         <div className="space-y-2">
           <p className="text-sm font-semibold text-foreground">Which unit is defective</p>
@@ -921,5 +950,110 @@ function WarrantyForm({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/**
+ * Old orders sold before serials were kept: type the serial on the returned unit
+ * to put it on this order. It is dated to the delivery, warranty counted from
+ * then, so its certificate shows the full history. Then it can be returned.
+ */
+function AddMissingSerial({
+  order,
+  line,
+  onAdded,
+}: {
+  order: Order;
+  line: OrderUnitLine;
+  onAdded: (serial: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
+  const assign = useAssignOrderUnits(order.id);
+  const without = line.required - line.assigned.length;
+  const value = text.trim();
+
+  function save() {
+    if (!value) return;
+    if (line.assigned.some((u) => serialKey(u.serialNumber) === serialKey(value))) {
+      onAdded(value);
+      setText('');
+      return;
+    }
+    assign.mutate(
+      {
+        lines: [{ productId: line.productId, serials: [...line.assigned.map((u) => u.serialNumber), value] }],
+        idempotencyKey,
+      },
+      {
+        onSuccess: () => {
+          toast.success(`${value} added to ${order.orderNumber}`);
+          onAdded(value);
+          setText('');
+          setOpen(false);
+          setIdempotencyKey(newIdempotencyKey());
+        },
+        onError: (error) => {
+          toast.error(getErrorMessage(error));
+          setIdempotencyKey(newIdempotencyKey());
+        },
+      },
+    );
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-2.5 flex w-full items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/[0.03] px-3 py-2 text-left text-sm text-primary hover:bg-primary/5"
+      >
+        <Plus className="size-4 shrink-0" />
+        <span className="min-w-0">
+          <span className="block font-medium">Add the serial of a returned {line.product.name}</span>
+          <span className="block text-xs text-muted-foreground">
+            {without} sold without a serial. It gets a certificate dated to the sale
+          </span>
+        </span>
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2.5 space-y-2 rounded-lg border border-primary/40 bg-card p-3">
+      <Label htmlFor={`missing-${line.productId}`}>Serial on the returned {line.product.name}</Label>
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id={`missing-${line.productId}`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                save();
+              }
+            }}
+            placeholder="Type or scan the serial"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            maxLength={200}
+            className={cn('h-10 pl-9', value && 'font-mono')}
+          />
+        </div>
+        <Button type="button" onClick={save} loading={assign.isPending} disabled={!value} className="h-10">
+          Add
+        </Button>
+        <Button type="button" variant="ghost" className="h-10" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Recorded as sold on {order.orderNumber}
+        {order.deliveredAt ? `, delivered ${formatDate(order.deliveredAt)}` : ''}, with warranty from that date.
+      </p>
+    </div>
   );
 }

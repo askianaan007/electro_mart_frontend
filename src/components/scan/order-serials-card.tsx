@@ -23,7 +23,7 @@ import { useAssignOrderUnits, useOrderUnits } from '@/hooks/use-product-units';
 import { getErrorMessage } from '@/lib/api/error';
 import type { OrderStatus, OrderUnitLine } from '@/lib/api/types';
 import { newIdempotencyKey } from '@/lib/serial';
-import { formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 
 const ASSIGNABLE: OrderStatus[] = ['APPROVED', 'PACKED', 'DELIVERED', 'COMPLETED'];
 
@@ -45,7 +45,7 @@ export function OrderSerialsCard({ orderId, status }: { orderId: string; status:
         actions={
           tracked.length > 0 ? (
             missing > 0 ? (
-              <Badge variant="warning">{missing} still to scan</Badge>
+              <Badge variant="warning">{missing} without a serial</Badge>
             ) : (
               <Badge variant="success">All scanned</Badge>
             )
@@ -58,49 +58,75 @@ export function OrderSerialsCard({ orderId, status }: { orderId: string; status:
         ) : isError ? (
           <QueryErrorState error={error} onRetry={() => refetch()} />
         ) : (
-          <ul className="divide-y divide-border">
-            {tracked.map((line) => (
-              <li key={line.productId} className="space-y-2 px-4 py-3 sm:px-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="break-words font-medium text-foreground">{line.product.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {line.assigned.length} / {line.required} scanned
-                      {line.returnedQty > 0 && ` · ${line.returnedQty} returned`}
-                      {line.product.warrantyMonths ? ` · ${line.product.warrantyMonths} months warranty` : ''}
-                    </p>
-                  </div>
-                  {canEdit && (
-                    <Button size="sm" variant="outline" onClick={() => setEditing(line)}>
-                      <ScanLine />
-                      {line.assigned.length === 0 ? 'Scan serials' : 'Edit serials'}
-                    </Button>
-                  )}
-                </div>
-                {line.assigned.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {line.assigned.map((unit) => (
-                      <Link
-                        key={unit.id}
-                        href={`/admin/units/${unit.id}`}
-                        className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs [overflow-wrap:anywhere] hover:border-primary/40 hover:bg-primary/5"
-                        title={
-                          unit.warrantyExpiresAt ? `Warranty until ${formatDate(unit.warrantyExpiresAt)}` : undefined
-                        }
+          <>
+            {missing > 0 && (status === 'DELIVERED' || status === 'COMPLETED') && (
+              <p className="border-b border-border bg-warning/10 px-4 py-2.5 text-xs text-foreground sm:px-5">
+                Sold without serials. Add them now: each unit gets a certificate dated to the delivery, with its
+                warranty.
+              </p>
+            )}
+            <ul className="divide-y divide-border">
+              {tracked.map((line) => (
+                <li key={line.productId} className="space-y-2 px-4 py-3 sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words font-medium text-foreground">{line.product.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {line.assigned.length} of {line.required} with a serial
+                        {line.returnedQty > 0 && ` · ${line.returnedQty} returned`}
+                        {line.product.warrantyMonths ? ` · ${line.product.warrantyMonths} months warranty` : ''}
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <Button
+                        size="sm"
+                        variant={line.assigned.length < line.required ? 'default' : 'outline'}
+                        className="rounded-full"
+                        onClick={() => setEditing(line)}
                       >
-                        <Barcode className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 font-mono text-foreground">{unit.serialNumber}</span>
-                        <UnitStatusBadge status={unit.status} condition={unit.condition} />
-                        {unit.replacesSerial && (
-                          <span className="text-muted-foreground">replaces {unit.replacesSerial}</span>
-                        )}
-                      </Link>
-                    ))}
+                        <ScanLine />
+                        {line.assigned.length < line.required ? 'Add serials' : 'Edit serials'}
+                      </Button>
+                    )}
                   </div>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {line.required > 0 && (
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn(
+                          'h-full rounded-full',
+                          line.assigned.length >= line.required ? 'bg-success' : 'bg-warning',
+                        )}
+                        style={{ width: `${Math.min(100, (line.assigned.length / line.required) * 100)}%` }}
+                      />
+                    </div>
+                  )}
+                  {line.assigned.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {line.assigned.map((unit) => (
+                        <Link
+                          key={unit.id}
+                          href={`/admin/units/${unit.id}`}
+                          className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs [overflow-wrap:anywhere] hover:border-primary/40 hover:bg-primary/5"
+                          title={
+                            unit.warrantyExpiresAt ? `Warranty until ${formatDate(unit.warrantyExpiresAt)}` : undefined
+                          }
+                        >
+                          <Barcode className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 font-mono text-foreground">{unit.serialNumber}</span>
+                          <UnitStatusBadge status={unit.status} condition={unit.condition} />
+                          {unit.replacesSerial && (
+                            <span className="text-muted-foreground">
+                              warranty replacement for {unit.replacesSerial}
+                            </span>
+                          )}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
 

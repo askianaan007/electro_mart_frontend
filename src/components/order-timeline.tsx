@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import type { Order } from '@/lib/api/types';
 
 const STEPS = ['PENDING_APPROVAL', 'APPROVED', 'PACKED', 'DELIVERED', 'COMPLETED'] as const;
@@ -9,6 +9,14 @@ const STEP_LABEL: Record<string, string> = {
   PACKED: 'Packed',
   DELIVERED: 'Delivered',
   COMPLETED: 'Completed',
+};
+
+const STEP_DATE: Record<string, keyof Order> = {
+  PENDING_APPROVAL: 'createdAt',
+  APPROVED: 'approvedAt',
+  PACKED: 'packedAt',
+  DELIVERED: 'deliveredAt',
+  COMPLETED: 'completedAt',
 };
 
 export function OrderTimeline({ order, mobileVertical = false }: { order: Order; mobileVertical?: boolean }) {
@@ -35,13 +43,24 @@ export function OrderTimeline({ order, mobileVertical = false }: { order: Order;
           <li
             key={step}
             aria-current={index === currentIndex ? 'step' : undefined}
-            className={cn('flex items-center', !isLast && 'flex-1', mobileVertical && 'max-sm:flex-col max-sm:items-start')}
+            className={cn(
+              'flex items-center',
+              !isLast && 'flex-1',
+              mobileVertical && 'max-sm:flex-col max-sm:items-start',
+            )}
           >
-            <div className={cn('flex flex-col items-center gap-1 sm:gap-1.5', mobileVertical && 'max-sm:flex-row max-sm:gap-2.5')}>
+            <div
+              className={cn(
+                'flex flex-col items-center gap-1 sm:gap-1.5',
+                mobileVertical && 'max-sm:flex-row max-sm:gap-2.5',
+              )}
+            >
               <div
                 className={cn(
                   'flex size-6 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-medium sm:size-7 sm:text-xs',
-                  done ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground',
+                  done
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-background text-muted-foreground',
                   mobileVertical && index === currentIndex && 'ring-2 ring-primary/25 ring-offset-2 ring-offset-card',
                 )}
               >
@@ -49,12 +68,17 @@ export function OrderTimeline({ order, mobileVertical = false }: { order: Order;
               </div>
               <span
                 className={cn(
-                  'whitespace-nowrap text-[10px] sm:text-xs',
+                  'whitespace-nowrap text-center text-[10px] sm:text-xs',
                   done ? 'font-medium text-foreground' : 'text-muted-foreground',
                   mobileVertical && 'max-sm:text-xs',
                 )}
               >
                 {STEP_LABEL[step]}
+                {done && order[STEP_DATE[step]] && (
+                  <span className="block font-normal text-muted-foreground max-sm:inline max-sm:pl-2">
+                    {formatDate(order[STEP_DATE[step]] as string)}
+                  </span>
+                )}
               </span>
             </div>
             {!isLast && (
