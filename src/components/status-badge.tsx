@@ -1,7 +1,7 @@
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 
 const ORDER_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
-  PENDING_APPROVAL: { label: 'Pending Approval', variant: 'warning' },
+  PENDING_APPROVAL: { label: 'Pending approval', variant: 'warning' },
   APPROVED: { label: 'Approved', variant: 'success' },
   REJECTED: { label: 'Rejected', variant: 'destructive' },
   PACKED: { label: 'Packed', variant: 'info' },
@@ -11,7 +11,7 @@ const ORDER_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['var
 
 const PAYMENT_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
   PAID: { label: 'Paid', variant: 'success' },
-  CHEQUE_PENDING: { label: 'Cheque Pending', variant: 'info' },
+  CHEQUE_PENDING: { label: 'Cheque pending', variant: 'info' },
   PENDING: { label: 'Pending', variant: 'muted' },
   PARTIAL: { label: 'Partial', variant: 'warning' },
   OVERDUE: { label: 'Overdue', variant: 'destructive' },
@@ -23,8 +23,8 @@ const ACCOUNT_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['v
 };
 
 const STOCK_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
-  IN_STOCK: { label: 'In Stock', variant: 'success' },
-  OUT_OF_STOCK: { label: 'Out of Stock', variant: 'destructive' },
+  IN_STOCK: { label: 'In stock', variant: 'success' },
+  OUT_OF_STOCK: { label: 'Out of stock', variant: 'destructive' },
 };
 
 const CHEQUE_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {

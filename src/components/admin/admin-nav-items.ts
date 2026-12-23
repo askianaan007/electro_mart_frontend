@@ -65,7 +65,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     label: 'Sales',
     items: [
       { label: 'Orders', href: '/admin/orders', icon: ShoppingCart },
-      { label: 'Sales Returns', href: '/admin/sales-returns', icon: Undo2 },
+      { label: 'Customer returns', href: '/admin/sales-returns', icon: Undo2 },
     ],
   },
   {

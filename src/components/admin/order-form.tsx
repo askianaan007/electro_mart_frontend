@@ -8,16 +8,15 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import {
   AlertCircle,
+  Barcode,
   Calendar,
-  Camera,
   ChevronDown,
-  Loader2,
   Minus,
   PackagePlus,
   Plus,
-  ScanLine,
-  Search,
+  Store,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +27,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { SearchPicker } from '@/components/search-picker';
 import { ProductPickerRow, productForCode, productSearchText } from '@/components/admin/product-line-parts';
+import { ProductQuickAdd, Thumb } from '@/components/admin/product-quick-add';
 import { CameraScanDialog } from '@/components/scan/camera-scan-dialog';
 import { useAllCustomer } from '@/hooks/use-dealers';
 import { useAllProducts } from '@/hooks/use-products';
@@ -201,6 +201,15 @@ function Segmented<T extends string>({
   );
 }
 
+function SummaryRow({ label, tone, children }: { label: string; tone?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn('min-w-0 truncate text-right font-medium tabular-nums text-foreground', tone)}>{children}</dd>
+    </div>
+  );
+}
+
 function LineTotal({
   control,
   index,
@@ -252,7 +261,6 @@ export function OrderForm({ order }: { order?: Order }) {
   );
   // Open when it holds something already set (a discount, or the sale date of a completed order).
   const [moreOpen, setMoreOpen] = useState(discountChoice !== 'NONE' || (isEdit && defaults.recordAsCompleted));
-  const [scanText, setScanText] = useState('');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -268,6 +276,7 @@ export function OrderForm({ order }: { order?: Order }) {
   const { data: wallet } = useDealerWallet(isEdit ? undefined : dealerId || undefined);
   const [useWallet, setUseWallet] = useState(false);
   const perItemDiscount = discountChoice === 'PRODUCT';
+  const customer = dealers?.data.find((dealer) => dealer.id === dealerId);
 
   const subtotal = watchedItems.reduce(
     (sum, item) => sum + (Number(item.quantity) || 0) * unitPrice(productList, item.productId),
@@ -327,7 +336,7 @@ export function OrderForm({ order }: { order?: Order }) {
     }
     form.clearErrors('items');
     if (quantity > product.currentStock) {
-      toast.warning(`Only ${product.currentStock} of "${product.name}" in stock`);
+      toast.warning(`Only ${product.currentStock} of ${product.name} in stock`);
     }
     flash(product.id);
   }
@@ -341,7 +350,7 @@ export function OrderForm({ order }: { order?: Order }) {
       const merged = (Number(items[existing].quantity) || 0) + (Number(items[index].quantity) || 0);
       form.setValue(`items.${existing}.quantity`, String(merged), { shouldValidate: true });
       remove(index);
-      toast.info('Merged into the existing line for that product');
+      toast.info('Added to the line that already has this product');
     } else {
       form.setValue(`items.${index}.productId`, productId, { shouldValidate: true });
       // Scanned serials belong to the old product.
@@ -354,7 +363,7 @@ export function OrderForm({ order }: { order?: Order }) {
     const line = form.getValues(`items.${index}`);
     const min = Math.max(1, line.serials.length);
     if (next < min) {
-      if (line.serials.length >= 1 && next >= 1) toast.info('Remove a scanned serial first to lower the quantity');
+      if (line.serials.length >= 1 && next >= 1) toast.info('Remove a serial first to lower the quantity');
       return;
     }
     form.setValue(`items.${index}.quantity`, String(next), { shouldValidate: true });
@@ -389,7 +398,7 @@ export function OrderForm({ order }: { order?: Order }) {
       const result = await scanCode.mutateAsync(code);
       if (result.kind === 'PRODUCT') {
         const product = result.product && productList.find((p) => p.id === result.product!.id);
-        if (!product) throw new Error(`"${result.product?.name ?? code}" is not an active product`);
+        if (!product) throw new Error(`${result.product?.name ?? code} is not an active product`);
         scanBeep(true);
         addProduct(product);
         return;
@@ -400,16 +409,16 @@ export function OrderForm({ order }: { order?: Order }) {
       if (available.length !== 1) {
         const unit = result.units[0];
         if (result.units.length > 1 && available.length > 1) {
-          throw new Error(`${code} matches serials of several products; add the product by search instead`);
+          throw new Error(`${code} is a serial on several products. Pick the right one from the list`);
         }
         throw new Error(
           unit.condition === 'DEFECTIVE'
             ? `Serial ${code} is marked defective`
-            : `Serial ${code} is ${(UNIT_STATUS_LABEL[unit.status] ?? unit.status).toLowerCase()}; not available`,
+            : `Serial ${code} is ${(UNIT_STATUS_LABEL[unit.status] ?? unit.status).toLowerCase()}, so it cannot be sold`,
         );
       }
       const product = productList.find((p) => p.id === available[0].product.id);
-      if (!product) throw new Error(`"${available[0].product.name}" is not an active product`);
+      if (!product) throw new Error(`${available[0].product.name} is not an active product`);
       scanBeep(true);
       // Serials are only sent when creating; on edits they're managed from the order page.
       addProduct(product, isEdit ? undefined : available[0].serialNumber);
@@ -417,6 +426,17 @@ export function OrderForm({ order }: { order?: Order }) {
       scanBeep(false);
       toast.error(error instanceof Error && !('isAxiosError' in error) ? error.message : getErrorMessage(error));
     }
+  }
+
+  /** A serial picked from the suggestions: same checks as a scan, without the lookup. */
+  function addUnit(unit: { serialNumber: string; status: string; condition: string }, product: Product) {
+    const taken = form.getValues('items').flatMap((item) => item.serials);
+    if (taken.some((s) => serialKey(s) === serialKey(unit.serialNumber))) {
+      toast.error(`Serial ${unit.serialNumber} is already in this order`);
+      return;
+    }
+    scanBeep(true);
+    addProduct(product, isEdit ? undefined : unit.serialNumber);
   }
 
   // A USB/Bluetooth scanner works anywhere on the page, even with nothing focused.
@@ -475,531 +495,595 @@ export function OrderForm({ order }: { order?: Order }) {
       if (isEdit) {
         updateOrder.mutate(payload, {
           onSuccess: (updated) => {
-            toast.success('Order updated; stock and customer balance reconciled');
+            toast.success('Order updated');
             router.push(`/admin/orders/${updated.id}`);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
         });
       } else {
-        createOrder.mutate({ ...payload, ...(walletCredit > 0 && { walletCredit }) }, {
-          onSuccess: (created) => {
-            if (walletCredit > 0) toast.success(`${formatCurrency(walletCredit)} paid from the customer's wallet`);
-            toast.success(
-              values.recordAsCompleted
-                ? discountAmountTotal > 0
-                  ? 'Order recorded as completed with discount; stock reserved, invoice generated'
-                  : 'Order recorded as completed; stock reserved, invoice generated'
-                : "Order created and approved; use Mark as Completed on the order when it's fulfilled",
-            );
-            router.push(`/admin/orders/${created.id}`);
+        createOrder.mutate(
+          { ...payload, ...(walletCredit > 0 && { walletCredit }) },
+          {
+            onSuccess: (created) => {
+              if (walletCredit > 0) toast.success(`${formatCurrency(walletCredit)} paid from the customer's wallet`);
+              toast.success(
+                values.recordAsCompleted ? 'Sale completed and invoice made' : 'Order created and approved',
+              );
+              router.push(`/admin/orders/${created.id}`);
+            },
+            onError: (error) => toast.error(getErrorMessage(error)),
           },
-          onError: (error) => toast.error(getErrorMessage(error)),
-        });
+        );
       }
     },
     (errors) => {
       // Discount and sale date live in the folded section; unfold it so the error is visible.
       if (errors.discountValue || errors.saleDate) setMoreOpen(true);
-      toast.error('Please fix the highlighted fields');
+      toast.error('Fix the fields marked in red');
     },
   );
 
   const itemsError = form.formState.errors.items?.message ?? form.formState.errors.items?.root?.message;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-6xl space-y-4">
       <PageHeader
-        title={isEdit ? `Edit order #${order.orderNumber}` : 'New order'}
-        description={isEdit ? 'Change products, quantities or discount.' : 'Choose a customer, add products, done.'}
+        title={isEdit ? `Edit order ${order.orderNumber}` : 'New order'}
+        description={isEdit ? 'Change products, quantities or discount' : 'Pick the customer, then add products'}
         onBack={() => router.back()}
       />
 
       <Form {...form}>
-        <form onSubmit={onSubmit} className="space-y-4">
-          {/* 1 · Dealer */}
-          <Card>
-            <CardContent className="p-4 sm:p-5">
-              <FormField
-                control={form.control}
-                name="dealerId"
-                render={({ field, fieldState }) => (
-                  <FormItem>
-                    <FormLabel className="text-sm font-semibold">Customer</FormLabel>
-                    <FormControl>
-                      <SearchPicker
-                        items={dealers?.data ?? []}
-                        value={field.value}
-                        onChange={(id) => {
-                          field.onChange(id);
-                          // Using credit is asked for each dealer, never carried over.
-                          setUseWallet(false);
-                        }}
-                        getId={(dealer) => dealer.id}
-                        getSearchText={dealerSearchText}
-                        title="Select customer"
-                        placeholder="Choose customer"
-                        searchPlaceholder="Business, owner, phone or area"
-                        emptyText="No customers found"
-                        loading={dealersLoading}
-                        invalid={!!fieldState.error}
-                        className="min-h-11"
-                        renderValue={(dealer) => (
-                          <span className="block min-w-0">
-                            <span className="block truncate font-medium text-foreground">{dealer.businessName}</span>
-                            {dealer.ownerName && (
-                              <span className="block truncate text-xs text-muted-foreground">{dealer.ownerName}</span>
-                            )}
-                          </span>
-                        )}
-                        renderItem={(dealer) => (
-                          <>
-                            <span className="block truncate font-medium">{dealer.businessName}</span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {[dealer.ownerName, dealer.phone, dealer.district].filter(Boolean).join(' · ')}
+        <form onSubmit={onSubmit} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="min-w-0 space-y-4">
+            {/* 1 · Dealer */}
+            <Card>
+              <CardContent className="p-4 sm:p-5">
+                <FormField
+                  control={form.control}
+                  name="dealerId"
+                  render={({ field, fieldState }) => (
+                    <FormItem>
+                      <FormLabel className="flex items-center gap-2 text-sm font-semibold">
+                        <Store className="size-4 text-muted-foreground" />
+                        Customer
+                      </FormLabel>
+                      <FormControl>
+                        <SearchPicker
+                          items={dealers?.data ?? []}
+                          value={field.value}
+                          onChange={(id) => {
+                            field.onChange(id);
+                            // Using credit is asked for each dealer, never carried over.
+                            setUseWallet(false);
+                          }}
+                          getId={(dealer) => dealer.id}
+                          getSearchText={dealerSearchText}
+                          title="Select customer"
+                          placeholder="Choose customer"
+                          searchPlaceholder="Business, owner, phone or area"
+                          emptyText="No matching customers"
+                          loading={dealersLoading}
+                          invalid={!!fieldState.error}
+                          className="min-h-11"
+                          renderValue={(dealer) => (
+                            <span className="block min-w-0">
+                              <span className="block truncate font-medium text-foreground">{dealer.businessName}</span>
+                              {dealer.ownerName && (
+                                <span className="block truncate text-xs text-muted-foreground">{dealer.ownerName}</span>
+                              )}
                             </span>
-                          </>
-                        )}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              {walletAvailable > 0 && (
-                <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">
-                      Wallet credit {formatCurrency(walletAvailable)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {useWallet && walletCredit > 0
-                        ? `${formatCurrency(walletCredit)} comes off this bill`
-                        : 'Use it to pay this order?'}
-                      {(wallet?.pending ?? 0) > 0 && ` · ${formatCurrency(wallet?.pending ?? 0)} waiting for a cheque`}
-                    </span>
-                  </span>
-                  <Switch checked={useWallet} onCheckedChange={setUseWallet} aria-label="Use wallet credit" />
-                </label>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* 2 · Products */}
-          <Card>
-            <CardContent className="space-y-3 p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-foreground">Products</p>
-                {fields.length > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    {fields.length} {fields.length === 1 ? 'item' : 'items'} · {unitCount} pcs
-                  </span>
-                )}
-              </div>
-
-              <SearchPicker
-                items={productList}
-                value=""
-                onChange={(id) => {
-                  const product = productList.find((p) => p.id === id);
-                  if (product) addProduct(product);
-                }}
-                getId={(product) => product.id}
-                getSearchText={productSearchText}
-                title="Add product"
-                placeholder="Search product to add"
-                searchPlaceholder="Name, code, brand or model"
-                emptyText="No products found"
-                loading={productsLoading}
-                className="min-h-11"
-                icon={<Search className="size-4 shrink-0 text-muted-foreground" />}
-                renderValue={() => null}
-                renderItem={(product) => <ProductPickerRow product={product} price={product.wholesalePrice} />}
-              />
-
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={scanText}
-                    onChange={(e) => setScanText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || (e.key === 'Tab' && scanText.trim())) {
-                        e.preventDefault();
-                        const code = scanText;
-                        setScanText('');
-                        void handleCode(code);
-                      }
-                    }}
-                    placeholder="Scan barcode or serial"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    enterKeyHint="go"
-                    className="h-11 pl-9 font-mono text-base sm:text-sm"
-                  />
-                  {scanCode.isPending && (
-                    <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 shrink-0"
-                  onClick={() => setCameraOpen(true)}
-                  aria-label="Scan with camera"
-                >
-                  <Camera />
-                  <span className="hidden sm:inline">Camera</span>
-                </Button>
-              </div>
-
-              {itemsError && (
-                <p className="flex items-center gap-1.5 text-sm font-medium text-destructive">
-                  <AlertCircle className="size-4" /> {itemsError}
-                </p>
-              )}
-
-              {fields.length === 0 ? (
-                <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-4 py-8 text-center">
-                  <PackagePlus className="size-6 text-muted-foreground" />
-                  <p className="text-sm font-medium text-foreground">No products yet</p>
-                  <p className="text-xs text-muted-foreground">
-                    Search above, or scan a barcode. Scanning again adds one more.
-                  </p>
-                </div>
-              ) : (
-                <ul className="divide-y divide-border rounded-lg border border-border">
-                  {fields.map((rowField, index) => {
-                    const line = watchedItems[index];
-                    const product = productList.find((p) => p.id === line?.productId);
-                    const qty = Number(line?.quantity) || 0;
-                    const overStock = product && qty > product.currentStock;
-                    return (
-                      <li
-                        key={rowField.id}
-                        id={`line-${line?.productId}`}
-                        className={cn(
-                          'space-y-2 p-3 transition-colors duration-700',
-                          flashId === line?.productId && 'bg-primary/10',
-                        )}
-                      >
-                        <div className="flex items-start gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="line-clamp-2 text-sm font-medium text-foreground">
-                              {product?.name ?? 'Product unavailable'}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {product && (
-                                <>
-                                  <span className="font-mono">{product.productCode}</span> ·{' '}
-                                  {formatCurrency(product.wholesalePrice)} each
-                                </>
-                              )}
-                            </p>
-                            <SearchPicker
-                              items={productList}
-                              value=""
-                              onChange={(id) => changeProduct(index, id)}
-                              getId={(p) => p.id}
-                              getSearchText={productSearchText}
-                              title="Change product"
-                              placeholder="Change"
-                              searchPlaceholder="Name, code, brand or model"
-                              emptyText="No products found"
-                              loading={productsLoading}
-                              className="mt-0.5 min-h-0 w-auto gap-0.5 border-0 bg-transparent p-0 text-xs text-primary shadow-none hover:bg-transparent hover:underline dark:bg-transparent [&_span]:text-primary"
-                              renderValue={() => null}
-                              renderItem={(p) => <ProductPickerRow product={p} price={p.wholesalePrice} />}
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => remove(index)}
-                            aria-label="Remove product"
-                            className="-mr-1 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center rounded-md border border-input">
-                            <button
-                              type="button"
-                              aria-label="Less"
-                              onClick={() => setQuantity(index, qty - 1)}
-                              disabled={qty <= Math.max(1, line?.serials.length ?? 0)}
-                              className="flex size-10 items-center justify-center text-foreground disabled:opacity-40"
-                            >
-                              <Minus className="size-4" />
-                            </button>
-                            <FormField
-                              control={form.control}
-                              name={`items.${index}.quantity`}
-                              render={({ field }) => (
-                                <input
-                                  {...field}
-                                  type="number"
-                                  inputMode="numeric"
-                                  min={1}
-                                  aria-label="Quantity"
-                                  onFocus={(e) => e.target.select()}
-                                  className="h-10 w-14 border-x border-input bg-transparent text-center text-base tabular-nums outline-none [appearance:textfield] focus:bg-muted/40 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                />
-                              )}
-                            />
-                            <button
-                              type="button"
-                              aria-label="More"
-                              onClick={() => setQuantity(index, qty + 1)}
-                              className="flex size-10 items-center justify-center text-foreground"
-                            >
-                              <Plus className="size-4" />
-                            </button>
-                          </div>
-                          <LineTotal
-                            control={form.control}
-                            index={index}
-                            products={productList}
-                            perItemDiscount={perItemDiscount}
-                          />
-                        </div>
-
-                        {form.formState.errors.items?.[index]?.quantity && (
-                          <p className="text-xs font-medium text-destructive">
-                            Quantity must be a whole number, 1 or more
-                          </p>
-                        )}
-
-                        {overStock && (
-                          <p className="flex items-center gap-1 text-xs font-medium text-warning-foreground dark:text-warning">
-                            <AlertCircle className="size-3 shrink-0" />
-                            Requested {qty} but only {product.currentStock} in stock
-                          </p>
-                        )}
-
-                        {line && line.serials.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {line.serials.map((serial) => (
-                              <span
-                                key={serial}
-                                className="inline-flex items-center gap-1 rounded-md border border-success/30 bg-success/5 py-0.5 pl-2 pr-0.5 font-mono text-xs text-foreground"
-                              >
-                                {serial}
-                                <button
-                                  type="button"
-                                  aria-label={`Remove serial ${serial}`}
-                                  onClick={() => removeSerial(index, serial)}
-                                  className="flex size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                                >
-                                  <X className="size-3" />
-                                </button>
+                          )}
+                          renderItem={(dealer) => (
+                            <>
+                              <span className="block truncate font-medium">{dealer.businessName}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {[dealer.ownerName, dealer.phone, dealer.district].filter(Boolean).join(' · ')}
                               </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {perItemDiscount && (
-                          <div className="flex items-start gap-2">
-                            <span className="pt-2 text-xs text-muted-foreground">Discount</span>
-                            <FormField
-                              control={form.control}
-                              name={`items.${index}.discountType`}
-                              render={({ field }) => (
-                                <Segmented
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  options={[
-                                    { value: 'PERCENTAGE', label: '%' },
-                                    { value: 'FIXED', label: 'Amount' },
-                                  ]}
-                                />
-                              )}
-                            />
-                            <FormField
-                              control={form.control}
-                              name={`items.${index}.discountValue`}
-                              render={({ field }) => (
-                                <FormItem className="w-24">
-                                  <FormControl>
-                                    <Input
-                                      type="number"
-                                      inputMode="decimal"
-                                      min={0}
-                                      step="0.01"
-                                      placeholder="0"
-                                      className="h-9 text-base tabular-nums sm:text-sm"
-                                      {...field}
-                                    />
-                                  </FormControl>
-                                  <FormMessage className="text-xs" />
-                                </FormItem>
-                              )}
-                            />
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* 3 · Optional extras, folded away */}
-          <Card>
-            <button
-              type="button"
-              onClick={() => setMoreOpen((o) => !o)}
-              className="flex w-full items-center justify-between gap-3 p-4 text-left sm:px-5"
-              aria-expanded={moreOpen}
-            >
-              <span>
-                <span className="block text-sm font-semibold text-foreground">Discount & options</span>
-                <span className="block text-xs text-muted-foreground">
-                  {[
-                    discountChoice === 'NONE'
-                      ? 'No discount'
-                      : discountChoice === 'ORDER'
-                        ? 'Order discount'
-                        : 'Per-item discount',
-                    recordAsCompleted ? `Completed sale · ${saleDate}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </span>
-              <ChevronDown
-                className={cn('size-4 shrink-0 text-muted-foreground transition-transform', moreOpen && 'rotate-180')}
-              />
-            </button>
-            {moreOpen && (
-              <CardContent className="space-y-4 border-t border-border p-4 sm:p-5">
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-foreground">Discount</p>
-                  <Segmented
-                    value={discountChoice}
-                    onChange={chooseDiscount}
-                    options={[
-                      { value: 'NONE', label: 'None' },
-                      { value: 'ORDER', label: 'Whole order' },
-                      { value: 'PRODUCT', label: 'Per item' },
-                    ]}
-                  />
-                  {discountChoice === 'ORDER' && (
-                    <div className="flex items-start gap-2">
-                      <FormField
-                        control={form.control}
-                        name="discountType"
-                        render={({ field }) => (
-                          <Segmented
-                            value={field.value}
-                            onChange={field.onChange}
-                            options={[
-                              { value: 'PERCENTAGE', label: '%' },
-                              { value: 'FIXED', label: 'Amount' },
-                            ]}
-                          />
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="discountValue"
-                        render={({ field }) => (
-                          <FormItem className="w-32">
-                            <FormControl>
-                              <Input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step="0.01"
-                                placeholder="0"
-                                className="h-9 text-base tabular-nums sm:text-sm"
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage className="text-xs" />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
+                            </>
+                          )}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
                   )}
-                  {discountChoice === 'PRODUCT' && (
-                    <p className="text-xs text-muted-foreground">Set a discount on each product above.</p>
-                  )}
-                </div>
-
-                {!isEdit && (
-                  <FormField
-                    control={form.control}
-                    name="recordAsCompleted"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-center justify-between gap-3 border-t border-border pt-4">
-                        <div className="min-w-0">
-                          <FormLabel className="cursor-pointer text-sm font-medium">Already delivered</FormLabel>
-                          <p className="text-xs text-muted-foreground">Complete the sale now and create the invoice.</p>
-                        </div>
-                        <FormControl>
-                          <Switch checked={field.value} onCheckedChange={field.onChange} />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-                )}
-
-                {recordAsCompleted && (
-                  <FormField
-                    control={form.control}
-                    name="saleDate"
-                    render={({ field }) => (
-                      <FormItem className="sm:max-w-56">
-                        <FormLabel>Sale date</FormLabel>
-                        <FormControl>
-                          <div className="relative">
-                            <Calendar className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                              type="date"
-                              max={new Date().toISOString().slice(0, 10)}
-                              className="h-10 pl-9 text-base sm:text-sm"
-                              {...field}
-                            />
-                          </div>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                />
+                {walletAvailable > 0 && (
+                  <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5">
+                    <Wallet className="size-4 shrink-0 text-primary" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-foreground">
+                        Wallet credit {formatCurrency(walletAvailable)}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {useWallet && walletCredit > 0
+                          ? `${formatCurrency(walletCredit)} comes off this bill`
+                          : 'Use it to pay this order?'}
+                        {(wallet?.pending ?? 0) > 0 &&
+                          ` · ${formatCurrency(wallet?.pending ?? 0)} waiting for a cheque`}
+                      </span>
+                    </span>
+                    <Switch checked={useWallet} onCheckedChange={setUseWallet} aria-label="Use wallet credit" />
+                  </label>
                 )}
               </CardContent>
-            )}
-          </Card>
+            </Card>
 
-          {/* Total + submit, always in reach */}
-          <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-5 sm:shadow-lg">
+            {/* 2 · Products */}
+            <Card>
+              <CardContent className="space-y-3 p-4 sm:p-5">
+                <div className="flex items-center justify-between">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <PackagePlus className="size-4 text-muted-foreground" />
+                    Products
+                  </p>
+                  {fields.length > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {fields.length} {fields.length === 1 ? 'product' : 'products'} · {unitCount}{' '}
+                      {unitCount === 1 ? 'unit' : 'units'}
+                    </span>
+                  )}
+                </div>
+
+                <ProductQuickAdd
+                  products={productList}
+                  loading={productsLoading}
+                  takenSerials={allSerials}
+                  busy={scanCode.isPending}
+                  serialsAllowed={!isEdit}
+                  onProduct={(product) => addProduct(product)}
+                  onUnit={(unit, product) => addUnit(unit, product)}
+                  onCode={(code) => void handleCode(code)}
+                  onCamera={() => setCameraOpen(true)}
+                />
+
+                {itemsError && (
+                  <p className="flex items-center gap-1.5 text-sm font-medium text-destructive">
+                    <AlertCircle className="size-4" /> {itemsError}
+                  </p>
+                )}
+
+                {fields.length === 0 ? (
+                  <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-4 py-8 text-center">
+                    <PackagePlus className="size-6 text-muted-foreground" />
+                    <p className="text-sm font-medium text-foreground">No products yet</p>
+                    <p className="text-xs text-muted-foreground">
+                      Type a few letters of a name, code or serial, or scan. Scanning again adds one more.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border rounded-lg border border-border">
+                    {fields.map((rowField, index) => {
+                      const line = watchedItems[index];
+                      const product = productList.find((p) => p.id === line?.productId);
+                      const qty = Number(line?.quantity) || 0;
+                      const overStock = product && qty > product.currentStock;
+                      return (
+                        <li
+                          key={rowField.id}
+                          id={`line-${line?.productId}`}
+                          className={cn(
+                            'space-y-2 p-3 transition-colors duration-700',
+                            flashId === line?.productId && 'bg-primary/10',
+                          )}
+                        >
+                          <div className="flex items-start gap-3">
+                            <Thumb product={product} className="size-11" />
+                            <div className="min-w-0 flex-1">
+                              <p className="line-clamp-2 text-sm font-medium text-foreground">
+                                {product?.name ?? 'Product not for sale'}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {product && (
+                                  <>
+                                    Code <span className="font-mono">{product.productCode}</span> ·{' '}
+                                    {formatCurrency(product.wholesalePrice)} each ·{' '}
+                                    <span
+                                      className={cn(
+                                        'whitespace-nowrap tabular-nums',
+                                        product.currentStock - qty < 0
+                                          ? 'font-medium text-destructive'
+                                          : 'text-success',
+                                      )}
+                                    >
+                                      {Math.max(product.currentStock - qty, 0)} left
+                                    </span>
+                                  </>
+                                )}
+                              </p>
+                              <SearchPicker
+                                items={productList}
+                                value=""
+                                onChange={(id) => changeProduct(index, id)}
+                                getId={(p) => p.id}
+                                getSearchText={productSearchText}
+                                title="Change product"
+                                placeholder="Change"
+                                searchPlaceholder="Name, code, brand or model"
+                                emptyText="No products found"
+                                loading={productsLoading}
+                                className="mt-0.5 min-h-0 w-auto gap-0.5 border-0 bg-transparent p-0 text-xs text-primary shadow-none hover:bg-transparent hover:underline dark:bg-transparent [&_span]:text-primary"
+                                renderValue={() => null}
+                                renderItem={(p) => <ProductPickerRow product={p} price={p.wholesalePrice} />}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => remove(index)}
+                              aria-label="Remove product"
+                              className="-mr-1 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              <Trash2 className="size-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center rounded-md border border-input">
+                              <button
+                                type="button"
+                                aria-label="Less"
+                                onClick={() => setQuantity(index, qty - 1)}
+                                disabled={qty <= Math.max(1, line?.serials.length ?? 0)}
+                                className="flex size-10 items-center justify-center text-foreground disabled:opacity-40"
+                              >
+                                <Minus className="size-4" />
+                              </button>
+                              <FormField
+                                control={form.control}
+                                name={`items.${index}.quantity`}
+                                render={({ field }) => (
+                                  <input
+                                    {...field}
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={1}
+                                    aria-label="Quantity"
+                                    onFocus={(e) => e.target.select()}
+                                    className="h-10 w-14 border-x border-input bg-transparent text-center text-base tabular-nums outline-none [appearance:textfield] focus:bg-muted/40 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                  />
+                                )}
+                              />
+                              <button
+                                type="button"
+                                aria-label="More"
+                                onClick={() => setQuantity(index, qty + 1)}
+                                className="flex size-10 items-center justify-center text-foreground"
+                              >
+                                <Plus className="size-4" />
+                              </button>
+                            </div>
+                            <LineTotal
+                              control={form.control}
+                              index={index}
+                              products={productList}
+                              perItemDiscount={perItemDiscount}
+                            />
+                          </div>
+
+                          {form.formState.errors.items?.[index]?.quantity && (
+                            <p className="text-xs font-medium text-destructive">
+                              Quantity must be a whole number, 1 or more
+                            </p>
+                          )}
+
+                          {overStock && (
+                            <p className="flex items-center gap-1 text-xs font-medium text-warning-foreground dark:text-warning">
+                              <AlertCircle className="size-3 shrink-0" />
+                              Only {product.currentStock} in stock, this line asks for {qty}
+                            </p>
+                          )}
+
+                          {!isEdit && product?.trackSerials && (
+                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <Barcode className="size-3.5" />
+                              {line?.serials.length
+                                ? `${line.serials.length} of ${qty} serials added`
+                                : 'Serials can be scanned now or when packing'}
+                            </p>
+                          )}
+
+                          {line && line.serials.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {line.serials.map((serial) => (
+                                <span
+                                  key={serial}
+                                  className="inline-flex items-center gap-1 rounded-md border border-success/30 bg-success/5 py-0.5 pl-2 pr-0.5 font-mono text-xs text-foreground"
+                                >
+                                  {serial}
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove serial ${serial}`}
+                                    onClick={() => removeSerial(index, serial)}
+                                    className="flex size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                                  >
+                                    <X className="size-3" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {perItemDiscount && (
+                            <div className="flex items-start gap-2">
+                              <span className="pt-2 text-xs text-muted-foreground">Discount</span>
+                              <FormField
+                                control={form.control}
+                                name={`items.${index}.discountType`}
+                                render={({ field }) => (
+                                  <Segmented
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    options={[
+                                      { value: 'PERCENTAGE', label: '%' },
+                                      { value: 'FIXED', label: 'Amount' },
+                                    ]}
+                                  />
+                                )}
+                              />
+                              <FormField
+                                control={form.control}
+                                name={`items.${index}.discountValue`}
+                                render={({ field }) => (
+                                  <FormItem className="w-24">
+                                    <FormControl>
+                                      <Input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min={0}
+                                        step="0.01"
+                                        placeholder="0"
+                                        className="h-9 text-base tabular-nums sm:text-sm"
+                                        {...field}
+                                      />
+                                    </FormControl>
+                                    <FormMessage className="text-xs" />
+                                  </FormItem>
+                                )}
+                              />
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* 3 · Optional extras, folded away */}
+            <Card>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((o) => !o)}
+                className="flex w-full items-center justify-between gap-3 p-4 text-left sm:px-5"
+                aria-expanded={moreOpen}
+              >
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">Discount and options</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {[
+                      discountChoice === 'NONE'
+                        ? 'No discount'
+                        : discountChoice === 'ORDER'
+                          ? 'Order discount'
+                          : 'Discount per product',
+                      recordAsCompleted ? `Completed sale · ${saleDate}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', moreOpen && 'rotate-180')}
+                />
+              </button>
+              {moreOpen && (
+                <CardContent className="space-y-4 border-t border-border p-4 sm:p-5">
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-foreground">Discount</p>
+                    <Segmented
+                      value={discountChoice}
+                      onChange={chooseDiscount}
+                      options={[
+                        { value: 'NONE', label: 'None' },
+                        { value: 'ORDER', label: 'Whole order' },
+                        { value: 'PRODUCT', label: 'Per product' },
+                      ]}
+                    />
+                    {discountChoice === 'ORDER' && (
+                      <div className="flex items-start gap-2">
+                        <FormField
+                          control={form.control}
+                          name="discountType"
+                          render={({ field }) => (
+                            <Segmented
+                              value={field.value}
+                              onChange={field.onChange}
+                              options={[
+                                { value: 'PERCENTAGE', label: '%' },
+                                { value: 'FIXED', label: 'Amount' },
+                              ]}
+                            />
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="discountValue"
+                          render={({ field }) => (
+                            <FormItem className="w-32">
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="0.01"
+                                  placeholder="0"
+                                  className="h-9 text-base tabular-nums sm:text-sm"
+                                  {...field}
+                                />
+                              </FormControl>
+                              <FormMessage className="text-xs" />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    )}
+                    {discountChoice === 'PRODUCT' && (
+                      <p className="text-xs text-muted-foreground">Set a discount on each product above</p>
+                    )}
+                  </div>
+
+                  {!isEdit && (
+                    <FormField
+                      control={form.control}
+                      name="recordAsCompleted"
+                      render={({ field }) => (
+                        <FormItem className="flex flex-row items-center justify-between gap-3 border-t border-border pt-4">
+                          <div className="min-w-0">
+                            <FormLabel className="cursor-pointer text-sm font-medium">Already delivered</FormLabel>
+                            <p className="text-xs text-muted-foreground">Complete the sale now and make the invoice</p>
+                          </div>
+                          <FormControl>
+                            <Switch checked={field.value} onCheckedChange={field.onChange} />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  {recordAsCompleted && (
+                    <FormField
+                      control={form.control}
+                      name="saleDate"
+                      render={({ field }) => (
+                        <FormItem className="sm:max-w-56">
+                          <FormLabel>Sale date</FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <Calendar className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                              <Input
+                                type="date"
+                                max={new Date().toISOString().slice(0, 10)}
+                                className="h-10 pl-9 text-base sm:text-sm"
+                                {...field}
+                              />
+                            </div>
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </CardContent>
+              )}
+            </Card>
+          </div>
+
+          {/* Summary: pinned beside the order on wide screens, at the bottom on phones. */}
+          <aside className="space-y-4 lg:sticky lg:top-20">
+            <section className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:block">
+              {/* Navy band with the total, like the dashboard banner. */}
+              <div className="relative isolate overflow-hidden bg-brand-navy px-5 pb-5 pt-4 text-white">
+                <span
+                  aria-hidden
+                  className="absolute -right-16 -top-16 -z-10 size-48 rounded-full bg-primary/50 blur-3xl"
+                />
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/60">
+                  {isEdit ? 'New total' : recordAsCompleted ? 'Sale total' : 'Order total'}
+                </p>
+                <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">{formatCurrency(toPay)}</p>
+                <div className="mt-3 flex items-center gap-2 rounded-lg bg-white/10 px-2.5 py-2 ring-1 ring-white/10">
+                  <Store className="size-4 shrink-0 text-white/70" />
+                  <span className={cn('min-w-0 truncate text-sm', customer ? 'font-medium' : 'text-white/60')}>
+                    {customer?.businessName ?? 'No customer yet'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-4 p-5">
+                {fields.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                    Products you add show here
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {watchedItems.slice(0, 4).map((item) => {
+                      const product = productList.find((p) => p.id === item.productId);
+                      const qty = Number(item.quantity) || 0;
+                      return (
+                        <li key={item.productId} className="flex items-center gap-2.5 text-sm">
+                          <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-md bg-primary/10 px-1 text-xs font-semibold tabular-nums text-primary">
+                            {qty}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-foreground">{product?.name ?? 'Product'}</span>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">
+                            {formatCurrency(qty * unitPrice(productList, item.productId))}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {watchedItems.length > 4 && (
+                      <li className="pl-8 text-xs text-muted-foreground">And {watchedItems.length - 4} more</li>
+                    )}
+                  </ul>
+                )}
+
+                <dl className="space-y-2 rounded-xl bg-muted/50 p-3 text-sm">
+                  <SummaryRow label={`Subtotal · ${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`}>
+                    {formatCurrency(subtotal)}
+                  </SummaryRow>
+                  {discountAmountTotal > 0 && (
+                    <SummaryRow label="Discount" tone="text-success">
+                      {formatCurrency(discountAmountTotal)} off
+                    </SummaryRow>
+                  )}
+                  {walletCredit > 0 && (
+                    <SummaryRow label="From wallet" tone="text-success">
+                      {formatCurrency(walletCredit)} off
+                    </SummaryRow>
+                  )}
+                  <div className="flex items-center justify-between gap-3 border-t border-border pt-2">
+                    <dt className="font-semibold text-foreground">To pay</dt>
+                    <dd className="font-semibold tabular-nums text-foreground">{formatCurrency(toPay)}</dd>
+                  </div>
+                </dl>
+
+                {recordAsCompleted && (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Calendar className="size-3.5" /> Completed sale dated {saleDate}
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  <Button type="submit" loading={pending} className="h-11 w-full rounded-full text-[15px]">
+                    {isEdit ? 'Save changes' : recordAsCompleted ? 'Complete sale' : 'Create order'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => router.back()}
+                    className="w-full rounded-full text-muted-foreground"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </section>
+          </aside>
+
+          <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-xs text-muted-foreground">
-                  {discountAmountTotal > 0
-                    ? `${formatCurrency(subtotal)} − ${formatCurrency(discountAmountTotal)} discount`
-                    : `${unitCount} pcs`}
-                  {walletCredit > 0 && ` · ${formatCurrency(grandTotal)} − ${formatCurrency(walletCredit)} wallet`}
+                  {unitCount} {unitCount === 1 ? 'unit' : 'units'}
+                  {discountAmountTotal > 0 && ` · Discount ${formatCurrency(discountAmountTotal)}`}
+                  {walletCredit > 0 && ` · Wallet ${formatCurrency(walletCredit)}`}
                 </p>
                 <p className="text-lg font-semibold tabular-nums text-foreground">{formatCurrency(toPay)}</p>
               </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => router.back()}
-                  className="hidden h-11 sm:inline-flex"
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" loading={pending} className="h-11 px-6">
-                  {isEdit ? 'Save changes' : recordAsCompleted ? 'Complete sale' : 'Create order'}
-                </Button>
-              </div>
+              <Button type="submit" loading={pending} className="h-11 shrink-0 rounded-full px-6">
+                {isEdit ? 'Save changes' : recordAsCompleted ? 'Complete sale' : 'Create order'}
+              </Button>
             </div>
           </div>
         </form>
@@ -1011,7 +1095,7 @@ export function OrderForm({ order }: { order?: Order }) {
           onOpenChange={setCameraOpen}
           mode="multi"
           title="Scan products"
-          description="Scan each box's barcode or serial label. Each scan adds one."
+          description="Scan each box barcode or serial label. Each scan adds one."
           ignore={allSerials}
           onDetect={(code) => void handleCode(code)}
         />

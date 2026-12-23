@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Calendar, Clock, ShoppingCart, Wallet } from 'lucide-react';
+import { Calendar, Clock, ScanLine, ShoppingCart, Wallet } from 'lucide-react';
 
 function greetingForHour(hour: number) {
   if (hour < 12) return 'Good Morning';
@@ -64,9 +64,7 @@ export function GreetingHeader() {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
             {greeting}, Electro <span className="text-brand-red">Mart</span>
           </h1>
-          <p className="max-w-xl text-sm text-white/70">
-            Your business at a glance.
-          </p>
+          <p className="max-w-xl text-sm text-white/70">Your business at a glance.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
@@ -81,8 +79,17 @@ export function GreetingHeader() {
             href="/admin/payments"
             className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-white/10 px-3 text-sm sm:px-4 font-semibold text-white ring-1 ring-white/20 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15 active:translate-y-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-white/40"
           >
-            <Wallet className="size-4" />
+            <Wallet className="size-4 shrink-0" />
             Receive Payment
+          </Link>
+          <Link
+            href="/admin/scan"
+            aria-label="Scan a unit"
+            title="Scan a unit"
+            className="col-span-2 inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-white/10 px-3 text-sm sm:px-4 font-semibold text-white ring-1 ring-white/20 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15 active:translate-y-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-white/40"
+          >
+            <ScanLine className="size-4" />
+            Scan
           </Link>
         </div>
       </div>

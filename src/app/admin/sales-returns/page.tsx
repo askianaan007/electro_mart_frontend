@@ -1,331 +1,371 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight, DollarSign, PackageCheck, Receipt, Search, Undo2, X } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { useSearchParams } from 'next/navigation';
+import { ArrowRight, Repeat2, Search, Undo2 } from 'lucide-react';
+import { CountTiles } from '@/components/count-tiles';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
-import { FilterBar } from '@/components/filter-bar';
 import { SectionHeader } from '@/components/section-header';
 import { PageHeader } from '@/components/page-header';
-import { StatCard } from '@/components/stat-card';
 import { TableSkeleton } from '@/components/loading-state';
+import { ClearFiltersButton, SearchField } from '@/components/filters/list-filters';
+import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useSalesReturns } from '@/hooks/use-sales-returns';
+import { useWarrantyReplacements } from '@/hooks/use-product-units';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
-import type { SalesReturn } from '@/lib/api/types';
+import type { SalesReturn, WarrantyReplacement } from '@/lib/api/types';
 
-function ItemsBreakdown({ salesReturn }: { salesReturn: SalesReturn }) {
+type Tab = 'credit' | 'warranty';
+
+export default function SalesReturnsPage() {
   return (
-    <div className="space-y-3 border-t border-border bg-muted/30 p-4 sm:px-5">
-      <div className="flex items-center gap-2">
-        <PackageCheck className="size-4 text-muted-foreground" />
-        <span className="text-xs font-semibold text-muted-foreground">
-          Returned items ({salesReturn.items.length})
-        </span>
+    <Suspense>
+      <ReturnsScreen />
+    </Suspense>
+  );
+}
+
+function ReturnsScreen() {
+  const params = useSearchParams();
+  const [tab, setTabState] = useState<Tab>(params.get('tab') === 'warranty' ? 'warranty' : 'credit');
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const [page, setPage] = useState(1);
+  const q = useDebouncedValue(search.trim());
+
+  function setUrl(next: { tab?: Tab; q?: string }) {
+    const url = new URLSearchParams(window.location.search);
+    const t = next.tab ?? tab;
+    const text = next.q ?? search;
+    if (t === 'warranty') url.set('tab', 'warranty');
+    else url.delete('tab');
+    if (text) url.set('q', text);
+    else url.delete('q');
+    const query = url.toString();
+    window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
+  }
+  function setTab(next: Tab) {
+    setTabState(next);
+    setPage(1);
+    setUrl({ tab: next });
+  }
+  function onSearch(text: string) {
+    setSearch(text);
+    setPage(1);
+    setUrl({ q: text });
+  }
+
+  const returns = useSalesReturns({ page: tab === 'credit' ? page : 1, limit: 20, search: q || undefined });
+  const swaps = useWarrantyReplacements({ page: tab === 'warranty' ? page : 1, limit: 20, search: q || undefined });
+  const credited = Number(returns.data?.summary?.totalAmount ?? 0);
+  const active = tab === 'credit' ? returns : swaps;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Customer returns"
+        description="Items taken back for credit, and defective units replaced under warranty"
+      />
+
+      <CountTiles
+        className="grid-cols-2 lg:grid-cols-2"
+        tiles={[
+          {
+            key: 'credit',
+            label: 'Returns for credit',
+            note: returns.data ? `${formatCurrency(credited)} credited` : undefined,
+            value: returns.data?.meta.total ?? 0,
+            icon: Undo2,
+            tone: 'warning',
+            active: tab === 'credit',
+            onClick: () => setTab('credit'),
+          },
+          {
+            key: 'warranty',
+            label: 'Warranty replacements',
+            note: 'Defective unit swapped for a new one',
+            value: swaps.data?.meta.total ?? 0,
+            icon: Repeat2,
+            tone: 'primary',
+            active: tab === 'warranty',
+            onClick: () => setTab('warranty'),
+          },
+        ]}
+      />
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex w-fit rounded-full border border-border bg-card p-1 shadow-xs" role="tablist">
+          {(
+            [
+              ['credit', 'Returns for credit', Undo2],
+              ['warranty', 'Warranty replacements', Repeat2],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+                tab === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <Icon className="size-4" />
+              <span className="max-sm:hidden">{label}</span>
+              <span className="sm:hidden">{value === 'credit' ? 'Credit' : 'Warranty'}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 sm:w-96">
+          <SearchField
+            value={search}
+            onChange={onSearch}
+            label="Search returns"
+            placeholder={tab === 'credit' ? 'Return, order or customer' : 'Serial, product, order or customer'}
+            className="flex-1"
+          />
+          <ClearFiltersButton count={search ? 1 : 0} onClear={() => onSearch('')} />
+        </div>
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <Table>
+
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <SectionHeader
+          title={tab === 'credit' ? 'Returns for credit' : 'Warranty replacements'}
+          description={
+            tab === 'credit'
+              ? 'Back to stock, with the customer credited at the price paid'
+              : 'No stock or money changes; the new unit keeps the old warranty'
+          }
+          isFetching={active.isFetching && !active.isLoading}
+          className="pb-3"
+        />
+        {active.isLoading ? (
+          <TableSkeleton rows={6} />
+        ) : active.isError ? (
+          <QueryErrorState error={active.error} onRetry={() => active.refetch()} />
+        ) : tab === 'credit' ? (
+          <CreditList rows={returns.data?.data ?? []} search={q} />
+        ) : (
+          <WarrantyList rows={swaps.data?.data ?? []} search={q} />
+        )}
+        {active.data && active.data.meta.totalPages > 1 && (
+          <PaginationBar meta={active.data.meta} onPageChange={setPage} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Empty({ search, kind }: { search: string; kind: string }) {
+  return search ? (
+    <EmptyState icon={Search} title={`No matching ${kind}`} description="Try another search" />
+  ) : (
+    <EmptyState
+      icon={kind === 'returns' ? Undo2 : Repeat2}
+      title={`No ${kind} yet`}
+      description="Open an order and use Customer return"
+    />
+  );
+}
+
+function ReturnedSerials({ salesReturn, search }: { salesReturn: SalesReturn; search: string }) {
+  if (!salesReturn.serials?.length) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {salesReturn.serials.map((unit) => (
+        <Link
+          key={unit.unitId}
+          href={`/admin/units/${unit.unitId}`}
+          title={unit.faultNote ?? undefined}
+          className={cn(
+            'rounded-md border px-1.5 py-0.5 font-mono text-[11px] hover:border-primary/50',
+            unit.condition === 'DEFECTIVE' ? 'border-warning/40 bg-warning/10' : 'border-border bg-muted/40',
+          )}
+        >
+          <HighlightedSerial serial={unit.serialNumber} search={search} />
+          <span className="font-sans text-muted-foreground">
+            {' '}
+            · {unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'}
+          </span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function itemsLine(salesReturn: SalesReturn) {
+  return salesReturn.items.map((item) => `${item.quantity} × ${item.product?.name ?? 'Product'}`).join(', ');
+}
+
+function CreditList({ rows, search }: { rows: SalesReturn[]; search: string }) {
+  if (rows.length === 0) return <Empty search={search} kind="returns" />;
+  return (
+    <>
+      <div className="hidden lg:block">
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>Product</TableHead>
-              <TableHead className="text-right">Returned Qty</TableHead>
-              <TableHead className="text-right">Wholesale Price</TableHead>
-              <TableHead className="text-right">Discount Deducted</TableHead>
-              <TableHead className="text-right">Net Refund Amount</TableHead>
+              <TableHead className="w-44">Return</TableHead>
+              <TableHead>Customer and items</TableHead>
+              <TableHead className="w-[26%]">Reason</TableHead>
+              <TableHead className="w-36 text-right">Credit</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {salesReturn.items.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell className="font-medium">{item.product?.name ?? item.productId}</TableCell>
-                <TableCell className="text-right tabular-nums">{item.quantity} units</TableCell>
-                <TableCell className="text-right tabular-nums text-muted-foreground">
-                  {formatCurrency(item.unitPrice)}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    'text-right tabular-nums',
-                    Number(item.allocatedDiscount) > 0 ? 'text-destructive' : 'text-muted-foreground',
+            {rows.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell>
+                  <p className="font-medium tabular-nums text-foreground">{r.returnNumber}</p>
+                  <p className="text-xs text-muted-foreground">{formatDate(r.returnDate)}</p>
+                  {r.order && (
+                    <Link
+                      href={`/admin/orders/${r.order.id}`}
+                      className="text-xs font-medium tabular-nums text-primary hover:underline"
+                    >
+                      {r.order.orderNumber}
+                    </Link>
                   )}
-                >
-                  {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
                 </TableCell>
-                <TableCell className="text-right font-medium tabular-nums text-destructive">
-                  {formatCurrency(item.lineTotal)}
+                <TableCell className="whitespace-normal">
+                  {r.dealer ? (
+                    <Link
+                      href={`/admin/dealers/${r.dealer.id}`}
+                      className="break-words font-medium text-primary hover:underline"
+                    >
+                      {r.dealer.businessName}
+                    </Link>
+                  ) : null}
+                  <p className="text-xs text-muted-foreground">{itemsLine(r)}</p>
+                  <ReturnedSerials salesReturn={r} search={search} />
+                </TableCell>
+                <TableCell className="whitespace-normal break-words text-sm text-muted-foreground">
+                  {r.reason}
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums text-foreground">
+                  {formatCurrency(r.totalAmount)}
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-    </div>
+      <ul className="divide-y divide-border border-t border-border lg:hidden">
+        {rows.map((r) => (
+          <li key={r.id} className="space-y-1 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium tabular-nums text-foreground">{r.returnNumber}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatDate(r.returnDate)}
+                  {r.order && (
+                    <>
+                      {' · '}
+                      <Link href={`/admin/orders/${r.order.id}`} className="font-medium text-primary">
+                        {r.order.orderNumber}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                {formatCurrency(r.totalAmount)}
+              </span>
+            </div>
+            {r.dealer && (
+              <Link href={`/admin/dealers/${r.dealer.id}`} className="block text-sm font-medium text-primary">
+                {r.dealer.businessName}
+              </Link>
+            )}
+            <p className="text-xs text-muted-foreground">{itemsLine(r)}</p>
+            <p className="text-sm text-foreground">{r.reason}</p>
+            <ReturnedSerials salesReturn={r} search={search} />
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
-function ItemsBreakdownMobile({ salesReturn }: { salesReturn: SalesReturn }) {
+function SerialLink({ id, serial, search }: { id: string | null; serial: string; search: string }) {
+  const body = <HighlightedSerial serial={serial} search={search} />;
+  return id ? (
+    <Link href={`/admin/units/${id}`} className="font-mono text-sm font-medium text-foreground hover:text-primary">
+      {body}
+    </Link>
+  ) : (
+    <span className="font-mono text-sm font-medium text-foreground">{body}</span>
+  );
+}
+
+function WarrantyList({ rows, search }: { rows: WarrantyReplacement[]; search: string }) {
+  if (rows.length === 0) return <Empty search={search} kind="warranty replacements" />;
   return (
-    <div className="mt-3 space-y-2 border-t border-border pt-3">
-      <p className="text-xs font-semibold text-muted-foreground">Returned items</p>
-      {salesReturn.items.map((item) => (
-        <div
-          key={item.id}
-          className="flex items-start justify-between gap-2 rounded-md border border-border bg-muted/30 p-2 text-xs"
+    <ul className="divide-y divide-border border-t border-border">
+      {rows.map((r) => (
+        <li
+          key={r.id}
+          className="grid gap-3 p-4 sm:px-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1.6fr)] lg:items-center"
         >
           <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{item.product?.name ?? item.productId}</p>
-            <p className="text-muted-foreground tabular-nums">
-              {item.quantity} units &times; {formatCurrency(item.unitPrice)}
-              {Number(item.allocatedDiscount) > 0 && (
-                <span className="text-destructive"> (−{formatCurrency(item.allocatedDiscount)} disc)</span>
-              )}
-            </p>
+            <p className="text-sm font-medium text-foreground">{formatDate(r.date)}</p>
+            {r.order && (
+              <Link
+                href={`/admin/orders/${r.order.id}`}
+                className="text-xs font-medium tabular-nums text-primary hover:underline"
+              >
+                {r.order.orderNumber}
+              </Link>
+            )}
+            {r.order?.invoice && (
+              <Link
+                href={`/admin/invoices/${r.order.invoice.id}`}
+                className="block text-xs tabular-nums text-muted-foreground hover:text-primary"
+              >
+                {r.order.invoice.invoiceNumber}
+              </Link>
+            )}
           </div>
-          <span className="shrink-0 font-medium tabular-nums text-destructive">{formatCurrency(item.lineTotal)}</span>
-        </div>
+          <div className="min-w-0">
+            {r.order && (
+              <Link
+                href={`/admin/dealers/${r.order.dealer.id}`}
+                className="break-words text-sm font-medium text-primary hover:underline"
+              >
+                {r.order.dealer.businessName}
+              </Link>
+            )}
+            <p className="text-xs text-muted-foreground">{r.product.name}</p>
+            {(r.faultNote || r.reason) && <p className="mt-0.5 text-xs text-foreground">{r.faultNote ?? r.reason}</p>}
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-lg bg-muted/40 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-warning-foreground dark:text-warning">
+                Defective back
+              </p>
+              <div className="truncate">
+                <SerialLink id={r.defective.id} serial={r.defective.serialNumber} search={search} />
+              </div>
+            </div>
+            <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-success">Given</p>
+              <div className="truncate">
+                {r.replacement ? (
+                  <SerialLink id={r.replacement.id} serial={r.replacement.serialNumber} search={search} />
+                ) : (
+                  <span className="text-sm text-muted-foreground">Not recorded</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </li>
       ))}
-    </div>
-  );
-}
-
-export default function SalesReturnsPage() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const debouncedSearch = useDebouncedValue(search);
-  const filtersActive = !!search;
-
-  const { data, isLoading, isFetching, isError, error, refetch } = useSalesReturns({
-    page,
-    limit: 20,
-    search: debouncedSearch || undefined,
-  });
-
-  function toggleExpanded(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function clearFilters() {
-    setSearch('');
-    setPage(1);
-  }
-
-  // Summary Metrics Calculations
-  const returnsList = data?.data ?? [];
-  const totalReturnCases = data?.meta?.total ?? 0;
-  const totalReturnedValue = returnsList.reduce((sum, r) => sum + Number(r.totalAmount), 0);
-  const avgReturnValue = totalReturnCases > 0 ? totalReturnedValue / Math.min(returnsList.length, totalReturnCases) : 0;
-
-  return (
-    <div className="space-y-6 select-none">
-      <PageHeader
-        title="Sales Returns"
-        description="Product returns from customers, with automatic restocking and customer credit adjustments."
-      />
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Total Returns Value"
-          value={isLoading ? '-' : formatCurrency(totalReturnedValue)}
-          icon={DollarSign}
-          tone="destructive"
-        />
-        <StatCard label="Return Records" value={isLoading ? '-' : totalReturnCases} icon={Undo2} tone="warning" />
-        <StatCard
-          label="Avg Refund Per Return"
-          value={isLoading ? '-' : formatCurrency(avgReturnValue)}
-          icon={Receipt}
-          tone="info"
-        />
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader
-          title="Returns register"
-          description="Click a row to see its returned line items."
-          isFetching={isFetching && !isLoading}
-          className="pb-3"
-        />
-
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search return # or customer..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className="pl-9"
-            />
-          </div>
-
-          {filtersActive && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="size-3.5" />
-              Clear filters
-            </Button>
-          )}
-        </FilterBar>
-
-        {isLoading ? (
-          <TableSkeleton rows={6} />
-        ) : isError ? (
-          <QueryErrorState error={error} onRetry={() => refetch()} />
-        ) : !data || data.data.length === 0 ? (
-          filtersActive ? (
-            <EmptyState
-              icon={Search}
-              title="No matching returns"
-              description="Try adjusting or clearing your search term"
-              action={
-                <Button variant="outline" size="sm" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={Undo2}
-              title="No sales returns recorded yet"
-              description="Returned customer items will display here with full line item breakdowns"
-            />
-          )
-        ) : (
-          <>
-            {/* Desktop Table View */}
-            <div className={cn('hidden lg:block', isFetching && 'opacity-60 transition-opacity')}>
-              <Table className="min-w-[700px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-8" />
-                    <TableHead>Return Date</TableHead>
-                    <TableHead>Return #</TableHead>
-                    <TableHead>Original Order</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Reason / Notes</TableHead>
-                    <TableHead className="text-right">Items</TableHead>
-                    <TableHead className="text-right">Total Refund</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.data.map((salesReturn) => {
-                    const isExpanded = expanded.has(salesReturn.id);
-                    return (
-                      <Fragment key={salesReturn.id}>
-                        <TableRow
-                          className={cn('cursor-pointer', isExpanded && 'bg-muted/40')}
-                          onClick={() => toggleExpanded(salesReturn.id)}
-                        >
-                          <TableCell className="w-8 pr-0">
-                            {isExpanded ? (
-                              <ChevronDown className="size-4 text-muted-foreground" />
-                            ) : (
-                              <ChevronRight className="size-4 text-muted-foreground" />
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">{formatDate(salesReturn.returnDate)}</TableCell>
-                          <TableCell className="font-medium">{salesReturn.returnNumber}</TableCell>
-                          <TableCell>
-                            {salesReturn.order ? (
-                              <Link
-                                href={`/admin/orders/${salesReturn.order.id}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="font-medium text-primary hover:underline"
-                              >
-                                {salesReturn.order.orderNumber}
-                              </Link>
-                            ) : (
-                              '-'
-                            )}
-                          </TableCell>
-                          <TableCell className="max-w-[14rem] truncate">
-                            {salesReturn.dealer?.businessName ?? '-'}
-                          </TableCell>
-                          <TableCell className="max-w-xs whitespace-normal break-words text-muted-foreground">
-                            {salesReturn.reason}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {salesReturn.items.length} item{salesReturn.items.length === 1 ? '' : 's'}
-                          </TableCell>
-                          <TableCell className="text-right font-medium tabular-nums text-destructive">
-                            −{formatCurrency(salesReturn.totalAmount)}
-                          </TableCell>
-                        </TableRow>
-                        {isExpanded && (
-                          <TableRow className="hover:bg-transparent">
-                            <TableCell colSpan={8} className="whitespace-normal p-0">
-                              <ItemsBreakdown salesReturn={salesReturn} />
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            {/* Mobile Cards View */}
-            <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
-              {data.data.map((salesReturn) => {
-                const isExpanded = expanded.has(salesReturn.id);
-                return (
-                  <div
-                    key={salesReturn.id}
-                    className="cursor-pointer space-y-2 rounded-lg border border-border bg-card p-4"
-                    onClick={() => toggleExpanded(salesReturn.id)}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                        <span className="break-words font-medium">{salesReturn.returnNumber}</span>
-                        {salesReturn.order && (
-                          <Link
-                            href={`/admin/orders/${salesReturn.order.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-xs font-medium text-primary hover:underline"
-                          >
-                            {salesReturn.order.orderNumber}
-                          </Link>
-                        )}
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums text-destructive">
-                        −{formatCurrency(salesReturn.totalAmount)}
-                      </span>
-                    </div>
-
-                    <p className="break-words text-sm text-muted-foreground">{salesReturn.reason}</p>
-
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="truncate font-medium text-foreground">
-                        {salesReturn.dealer?.businessName ?? '-'}
-                      </span>
-                      <span className="shrink-0 tabular-nums">
-                        {formatDate(salesReturn.returnDate)} &middot; {salesReturn.items.length} item
-                        {salesReturn.items.length === 1 ? '' : 's'}
-                      </span>
-                    </div>
-
-                    {isExpanded && <ItemsBreakdownMobile salesReturn={salesReturn} />}
-                  </div>
-                );
-              })}
-            </div>
-
-            <PaginationBar meta={data.meta} onPageChange={setPage} />
-          </>
-        )}
-      </div>
-    </div>
+    </ul>
   );
 }

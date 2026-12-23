@@ -10,9 +10,9 @@ import {
   ClipboardCopy,
   History,
   Hourglass,
-  Package,
+  MoreHorizontal,
   PencilLine,
-  Receipt,
+  Printer,
   Repeat,
   ShieldCheck,
   StickyNote,
@@ -40,6 +40,15 @@ import { PageSkeleton } from '@/components/loading-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { OrderStatusBadge, PaymentStatusBadge } from '@/components/status-badge';
 import { UnitStatusBadge } from '@/components/scan/unit-status-badge';
+import { UnitCertificate } from '@/components/scan/unit-certificate';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { PRIMARY_ACTION, SECONDARY_ACTION } from '@/lib/action-classes';
 import {
   ConditionDialog,
   CorrectSerialDialog,
@@ -73,6 +82,29 @@ const TONE_DOT: Record<UnitTone, string> = {
 
 type ActionKey = 'correct' | 'warranty' | 'notes' | 'condition' | 'swap' | 'replacement' | 'writeoff' | 'delete';
 
+const EVENT_TONE: Record<string, string> = {
+  REGISTERED: 'bg-success',
+  MARKED_SOLD: 'bg-primary',
+  ASSIGNED_TO_ORDER: 'bg-info',
+  RETURNED_BY_DEALER: 'bg-warning',
+  RETURNED_TO_SUPPLIER: 'bg-purple',
+  MARKED_DEFECTIVE: 'bg-warning',
+  WARRANTY_SWAP_OUT: 'bg-warning',
+  WARRANTY_SWAP_IN: 'bg-success',
+  WRITTEN_OFF: 'bg-destructive',
+  SERIAL_CORRECTED: 'bg-muted-foreground',
+  WARRANTY_UPDATED: 'bg-muted-foreground',
+};
+
+function SideRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-right font-medium text-foreground">{children}</dd>
+    </div>
+  );
+}
+
 /** One labelled line inside a section card. */
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -95,7 +127,7 @@ function Section({
   actions?: React.ReactNode;
 }) {
   return (
-    <Card>
+    <Card className="print:hidden">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
           <Icon className="size-4 text-muted-foreground" />
@@ -109,13 +141,13 @@ function Section({
 }
 
 function money(value: string | null | undefined) {
-  return value == null ? '-' : formatCurrency(value);
+  return value == null ? 'N/A' : formatCurrency(value);
 }
 
 export default function UnitDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { data, isLoading, isError, error, refetch } = useProductUnit(id);
+  const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useProductUnit(id);
   const [action, setAction] = useState<ActionKey | null>(null);
   const removeUnit = useRemoveUnit();
 
@@ -163,246 +195,183 @@ export default function UnitDetailPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={<span className="font-mono">{unit.serialNumber}</span>}
-        onBack={() => router.back()}
-        meta={<UnitStatusBadge status={unit.status} condition={unit.condition} />}
-        description={product.name}
-        actions={
-          // K. Actions: only what the current status allows (the server re-checks every rule).
-          <div className="flex flex-wrap gap-2">
-            {onOrder && (
-              <Button variant="outline" onClick={() => setAction('swap')}>
-                <Repeat />
-                Warranty swap
+      <div className="print:hidden">
+        <PageHeader
+          title="Unit certificate"
+          onBack={() => router.back()}
+          meta={<UnitStatusBadge status={unit.status} condition={unit.condition} />}
+          description={`${product.name} · Serial ${unit.serialNumber}`}
+          actions={
+            // Only what the current status allows; the server checks every rule again.
+            <div className="flex flex-wrap gap-2">
+              <Button className={PRIMARY_ACTION} onClick={() => window.print()}>
+                <Printer />
+                Print certificate
               </Button>
-            )}
-            {awaitingReplacement && (
-              <Button variant="outline" onClick={() => setAction('replacement')}>
-                <Truck />
-                Register supplier replacement
-              </Button>
-            )}
-            {inStock && (
-              <Button variant="outline" onClick={() => setAction('condition')}>
-                {unit.condition === 'GOOD' ? <Wrench /> : <CheckCircle2 />}
-                {unit.condition === 'GOOD' ? 'Mark defective' : 'Mark good'}
-              </Button>
-            )}
-            {inStock && (
-              <Button variant="outline" onClick={() => setAction('writeoff')}>
-                <Ban />
-                Write off
-              </Button>
-            )}
-            {inStock && neverOnOrder && (
-              <Button variant="outline" onClick={() => setAction('correct')}>
-                <PencilLine />
-                Correct serial
-              </Button>
-            )}
-            <Button variant="outline" onClick={() => setAction('notes')}>
-              <StickyNote />
-              Notes
-            </Button>
-            <Button variant="ghost" onClick={copyLink}>
-              <ClipboardCopy />
-              Copy link
-            </Button>
-            {inStock && neverOnOrder && (
-              <Button
-                variant="outline"
-                onClick={() => setAction('delete')}
-                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 />
-                Remove
-              </Button>
-            )}
-          </div>
-        }
-      />
-
-      {/* A. Status header */}
-      <div className={cn('rounded-xl border p-4 sm:p-5', TONE_CLASS[statusSummary.tone])}>
-        <div className="flex items-start gap-3">
-          <span className={cn('mt-1.5 size-2.5 shrink-0 rounded-full', TONE_DOT[statusSummary.tone])} />
-          <div className="min-w-0 space-y-1">
-            <p className="text-lg font-semibold text-foreground">{statusSummary.headline}</p>
-            <p className="text-sm text-muted-foreground">{statusSummary.subline}</p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <UnitStatusBadge status={unit.status} />
-              <Badge variant={unit.condition === 'GOOD' ? 'success' : 'warning'}>
-                {unit.condition === 'GOOD' ? 'Good' : 'Defective'}
-              </Badge>
-              <Badge
-                variant={
-                  warranty.state === 'VALID' ? 'success' : warranty.state === 'EXPIRED' ? 'destructive' : 'muted'
-                }
-              >
-                {warranty.state === 'VALID'
-                  ? `Warranty valid · ${warranty.daysLeft} day(s) left`
-                  : warranty.state === 'EXPIRED'
-                    ? 'Warranty expired'
-                    : 'Warranty not set'}
-              </Badge>
-              {warranty.manual && <Badge variant="outline">Warranty edited by hand</Badge>}
+              {onOrder && (
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setAction('swap')}>
+                  <Repeat />
+                  Warranty swap
+                </Button>
+              )}
+              {unit.status === 'SOLD' && (
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setAction('warranty')}>
+                  <ShieldCheck />
+                  Edit warranty
+                </Button>
+              )}
+              {awaitingReplacement && (
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setAction('replacement')}>
+                  <Truck />
+                  Add replacement
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className={SECONDARY_ACTION} aria-label="More actions">
+                    <MoreHorizontal />
+                    More
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem onClick={() => setAction('notes')}>
+                    <StickyNote className="size-4" />
+                    {unit.notes ? 'Edit note' : 'Add note'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={copyLink}>
+                    <ClipboardCopy className="size-4" />
+                    Copy link
+                  </DropdownMenuItem>
+                  {inStock && (
+                    <DropdownMenuItem onClick={() => setAction('condition')}>
+                      {unit.condition === 'GOOD' ? <Wrench className="size-4" /> : <CheckCircle2 className="size-4" />}
+                      {unit.condition === 'GOOD' ? 'Mark defective' : 'Mark good'}
+                    </DropdownMenuItem>
+                  )}
+                  {inStock && neverOnOrder && (
+                    <DropdownMenuItem onClick={() => setAction('correct')}>
+                      <PencilLine className="size-4" />
+                      Correct serial
+                    </DropdownMenuItem>
+                  )}
+                  {inStock && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setAction('writeoff')}>
+                        <Ban className="size-4" />
+                        Write off
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {inStock && neverOnOrder && (
+                    <DropdownMenuItem variant="destructive" onClick={() => setAction('delete')}>
+                      <Trash2 className="size-4" />
+                      Remove serial
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          </div>
-        </div>
-        {unit.notes && (
-          <p className="mt-3 border-t border-border/60 pt-3 text-sm text-foreground">Note: {unit.notes}</p>
-        )}
+          }
+        />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        {/* B. Product */}
-        <Section title="Product" icon={Package}>
-          <div className="flex gap-4">
-            {(product.images?.[0]?.url ?? product.imageUrl) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={product.images?.[0]?.url ?? product.imageUrl ?? ''}
-                alt=""
-                className="size-20 shrink-0 rounded-lg border border-border object-cover"
-              />
-            )}
-            <dl className="min-w-0 flex-1">
-              <Row label="Name">{product.name}</Row>
-              <Row label="Code">
-                <span className="font-mono">{product.productCode}</span>
-              </Row>
-              {product.brand && <Row label="Brand">{product.brand}</Row>}
-              {product.model && <Row label="Model">{product.model}</Row>}
-              {product.category && <Row label="Category">{product.category}</Row>}
-              <Row label="Warranty terms">
-                {[product.warranty, warranty.months ? `${warranty.months} months` : null].filter(Boolean).join(' · ') ||
-                  '-'}
-              </Row>
-            </dl>
-          </div>
-        </Section>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <UnitCertificate data={data} now={dataUpdatedAt} />
 
-        {/* C. Received from */}
-        <Section title="Received from" icon={Truck}>
-          <dl>
-            {unit.purchase ? (
-              <>
-                <Row label="Purchase">
-                  <Link href={`/admin/purchases/${unit.purchase.id}`} className="text-primary hover:underline">
-                    {unit.purchase.invoiceNumber}
-                  </Link>{' '}
-                  · {formatDate(unit.purchase.purchaseDate)}
-                </Row>
-                <Row label="Supplier">
+        {/* Where the unit is now, and what only staff should see. */}
+        <aside className="space-y-4 print:hidden">
+          <div className={cn('rounded-xl border p-4', TONE_CLASS[statusSummary.tone])}>
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className={cn('size-2 rounded-full', TONE_DOT[statusSummary.tone])} />
+              Right now
+            </p>
+            <p className="mt-1.5 font-semibold text-foreground">{statusSummary.headline}</p>
+            <p className="text-sm text-muted-foreground">{statusSummary.subline}</p>
+            {warranty.manual && (
+              <Badge variant="outline" className="mt-2">
+                Warranty changed by hand
+              </Badge>
+            )}
+            {unit.notes && (
+              <p className="mt-3 rounded-lg bg-background/70 p-2.5 text-sm text-foreground">
+                <StickyNote className="mr-1.5 inline size-3.5 text-muted-foreground" />
+                {unit.notes}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Staff only</p>
+            <dl className="mt-2 divide-y divide-border text-sm">
+              <SideRow label="Unit cost">
+                {money(
+                  unit.purchase?.items?.find((i) => i.productId === unit.productId)?.unitCost ??
+                    data.timeline.find((e) => e.type === 'REGISTERED')?.amount,
+                )}
+              </SideRow>
+              {currentSale && <SideRow label="Sold for">{money(currentSale.netUnitPrice)}</SideRow>}
+              {unit.purchase && (
+                <SideRow label="Supplier">
                   <Link href={`/admin/suppliers/${unit.purchase.supplier.id}`} className="text-primary hover:underline">
                     {unit.purchase.supplier.name}
                   </Link>
-                  {unit.purchase.supplier.phone ? ` · ${unit.purchase.supplier.phone}` : ''}
-                </Row>
-                <Row label="Unit cost">
-                  {money(
-                    unit.purchase.items?.find((i) => i.productId === unit.productId)?.unitCost ??
-                      data.timeline.find((e) => e.type === 'REGISTERED')?.amount,
-                  )}
-                </Row>
-              </>
-            ) : unit.source === 'REPLACEMENT' ? (
-              <Row label="Supplier replacement">
-                for{' '}
-                {unit.replacesUnit ? (
+                </SideRow>
+              )}
+              {unit.purchase && (
+                <SideRow label="Purchase">
+                  <Link href={`/admin/purchases/${unit.purchase.id}`} className="text-primary hover:underline">
+                    {unit.purchase.invoiceNumber}
+                  </Link>
+                </SideRow>
+              )}
+              {currentSale && (
+                <SideRow label="Order">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Link href={`/admin/orders/${currentSale.order.id}`} className="text-primary hover:underline">
+                      {currentSale.order.orderNumber}
+                    </Link>
+                    <OrderStatusBadge status={currentSale.order.status} />
+                  </span>
+                </SideRow>
+              )}
+              {currentSale?.invoice && (
+                <SideRow label="Invoice">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Link href={`/admin/invoices/${currentSale.invoice.id}`} className="text-primary hover:underline">
+                      {currentSale.invoice.invoiceNumber}
+                    </Link>
+                    <PaymentStatusBadge status={currentSale.invoice.paymentStatus} />
+                  </span>
+                </SideRow>
+              )}
+              {currentSale?.dealer.phone && <SideRow label="Customer phone">{currentSale.dealer.phone}</SideRow>}
+              {currentSale?.rep && <SideRow label="Representative">{currentSale.rep.name}</SideRow>}
+              {unit.replacesUnit && (
+                <SideRow label="Replaces">
                   <Link
                     href={`/admin/units/${unit.replacesUnit.id}`}
                     className="font-mono text-primary hover:underline"
                   >
                     {unit.replacesUnit.serialNumber}
                   </Link>
-                ) : (
-                  'a returned unit'
-                )}
-                {unit.replacement && ` · ${unit.replacement.replacementNumber}`}
-              </Row>
-            ) : (
-              <Row label="Source">Registered from existing stock</Row>
-            )}
-            <Row label="Received">{formatDate(unit.receivedAt)}</Row>
-            <Row label="Registered by">
-              {unit.createdByAdminName ?? '-'} · {formatDateTime(unit.createdAt)}
-            </Row>
-          </dl>
-        </Section>
-      </div>
-
-      {/* D. Current sale */}
-      {currentSale && (
-        <Section
-          title={unit.status === 'ALLOCATED' ? 'Allocated to order' : 'Current sale'}
-          icon={Receipt}
-          actions={
-            unit.status === 'SOLD' ? (
-              <Button size="sm" variant="outline" onClick={() => setAction('warranty')}>
-                <ShieldCheck />
-                Edit warranty
-              </Button>
-            ) : undefined
-          }
-        >
-          <div className="grid gap-x-8 lg:grid-cols-2">
-            <dl>
-              <Row label="Order">
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  <Link href={`/admin/orders/${currentSale.order.id}`} className="text-primary hover:underline">
-                    {currentSale.order.orderNumber}
+                </SideRow>
+              )}
+              {unit.replacedBy && (
+                <SideRow label="Replaced by">
+                  <Link href={`/admin/units/${unit.replacedBy.id}`} className="font-mono text-primary hover:underline">
+                    {unit.replacedBy.serialNumber}
                   </Link>
-                  <OrderStatusBadge status={currentSale.order.status} />
-                </span>
-              </Row>
-              {currentSale.invoice && (
-                <Row label="Invoice">
-                  <span className="inline-flex flex-wrap items-center gap-2">
-                    <Link href={`/admin/invoices/${currentSale.invoice.id}`} className="text-primary hover:underline">
-                      {currentSale.invoice.invoiceNumber}
-                    </Link>
-                    <PaymentStatusBadge status={currentSale.invoice.paymentStatus} />
-                  </span>
-                </Row>
+                </SideRow>
               )}
-              <Row label="Sale price (this unit)">{money(currentSale.netUnitPrice)}</Row>
-              {currentSale.order.deliveredAt && (
-                <Row label="Delivered">{formatDate(currentSale.order.deliveredAt)}</Row>
-              )}
-              {currentSale.order.completedAt && (
-                <Row label="Completed">{formatDate(currentSale.order.completedAt)}</Row>
-              )}
-            </dl>
-            <dl>
-              <Row label="Buyer">
-                <Link href={`/admin/dealers/${currentSale.dealer.id}`} className="text-primary hover:underline">
-                  {currentSale.dealer.businessName}
-                </Link>
-              </Row>
-              {currentSale.dealer.ownerName && <Row label="Owner">{currentSale.dealer.ownerName}</Row>}
-              {currentSale.dealer.phone && <Row label="Phone">{currentSale.dealer.phone}</Row>}
-              {currentSale.dealer.address && <Row label="Address">{currentSale.dealer.address}</Row>}
-              {currentSale.rep && (
-                <Row label="Representative">
-                  {currentSale.rep.name}
-                  {currentSale.rep.phone ? ` · ${currentSale.rep.phone}` : ''}
-                </Row>
-              )}
-              <Row label="Warranty">
-                {warranty.startsAt ? `${formatDate(warranty.startsAt)} → ` : ''}
-                {warranty.expiresAt ? formatDate(warranty.expiresAt) : 'not set'}
-                {warranty.daysLeft !== null && warranty.daysLeft >= 0 ? ` · ${warranty.daysLeft} day(s) left` : ''}
-              </Row>
             </dl>
           </div>
-        </Section>
-      )}
+        </aside>
+      </div>
 
       {/* E. Customer returns */}
       {data.customerReturns.length > 0 && (
-        <Section title={`Customer returns (${data.customerReturns.length})`} icon={Undo2}>
+        <Section title={`Customer returns · ${data.customerReturns.length}`} icon={Undo2}>
           <div className="space-y-3">
             {data.customerReturns.map((r) => (
               <div
@@ -413,15 +382,15 @@ export default function UnitDetailPage() {
                 )}
               >
                 <p className="text-sm font-medium text-foreground">
-                  ↩ {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · from {r.dealer.businessName ?? '-'}
+                  {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · from{' '}
+                  {r.dealer.businessName ?? 'a customer'}
                   {r.order && (
                     <>
-                      {' '}
-                      (
+                      {' · Order '}
                       <Link href={`/admin/orders/${r.order.id}`} className="text-primary hover:underline">
                         {r.order.orderNumber}
                       </Link>
-                      {r.order.invoice && ` / ${r.order.invoice.invoiceNumber}`})
+                      {r.order.invoice && ` · Invoice ${r.order.invoice.invoiceNumber}`}
                     </>
                   )}
                   {r.reversed && (
@@ -436,15 +405,15 @@ export default function UnitDetailPage() {
                   )}
                 </p>
                 <dl className="mt-1">
-                  <Row label="Reason (on the return)">
-                    {r.reasonNow ?? r.reasonAtTime ?? '-'}
+                  <Row label="Reason">
+                    {r.reasonNow ?? r.reasonAtTime ?? 'No reason given'}
                     {r.reasonEdited && (
-                      <span className="text-muted-foreground"> (originally: &ldquo;{r.reasonAtTime}&rdquo;)</span>
+                      <span className="block text-xs text-muted-foreground">First written as {r.reasonAtTime}</span>
                     )}
                   </Row>
                   <Row label="This unit">
                     {r.condition === 'DEFECTIVE' ? 'Defective' : 'Good'}
-                    {r.faultNote ? `: “${r.faultNote}”` : ''}
+                    {r.faultNote ? ` · ${r.faultNote}` : ''}
                   </Row>
                   <Row label="Credited for this unit">{money(r.creditedAmount)}</Row>
                   <Row label="Recorded by">
@@ -465,7 +434,7 @@ export default function UnitDetailPage() {
 
       {/* F. Returns to supplier */}
       {data.supplierReturns.length > 0 && (
-        <Section title={`Returns to supplier (${data.supplierReturns.length})`} icon={ArrowLeftRight}>
+        <Section title={`Returns to supplier · ${data.supplierReturns.length}`} icon={ArrowLeftRight}>
           <div className="space-y-3">
             {data.supplierReturns.map((r) => (
               <div
@@ -476,22 +445,20 @@ export default function UnitDetailPage() {
                 )}
               >
                 <p className="text-sm font-medium text-foreground">
-                  ↪ {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · to{' '}
+                  {r.returnNumber ?? 'Return'} · {formatDate(r.returnDate)} · to{' '}
                   {r.supplier.id ? (
                     <Link href={`/admin/suppliers/${r.supplier.id}`} className="text-primary hover:underline">
                       {r.supplier.name}
                     </Link>
                   ) : (
-                    (r.supplier.name ?? '-')
+                    (r.supplier.name ?? 'a supplier')
                   )}
                   {r.purchase && (
                     <>
-                      {' '}
-                      (linked to{' '}
+                      {' · Purchase '}
                       <Link href={`/admin/purchases/${r.purchase.id}`} className="text-primary hover:underline">
                         {r.purchase.invoiceNumber}
                       </Link>
-                      )
                     </>
                   )}
                   {r.isCancellation && (
@@ -511,12 +478,12 @@ export default function UnitDetailPage() {
                   )}
                 </p>
                 <dl className="mt-1">
-                  <Row label="Reason (on the return)">
+                  <Row label="Reason">
                     {r.isCancellation && r.purchase?.cancelReason
                       ? r.purchase.cancelReason
-                      : (r.reasonNow ?? r.reasonAtTime ?? '-')}
+                      : (r.reasonNow ?? r.reasonAtTime ?? 'No reason given')}
                     {r.reasonEdited && (
-                      <span className="text-muted-foreground"> (originally: &ldquo;{r.reasonAtTime}&rdquo;)</span>
+                      <span className="block text-xs text-muted-foreground">First written as {r.reasonAtTime}</span>
                     )}
                   </Row>
                   <Row label="This unit">
@@ -540,10 +507,10 @@ export default function UnitDetailPage() {
                       ) : (
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           <Hourglass className="size-4 text-warning" />
-                          Awaiting · {r.replacement.days} day(s)
+                          Waiting {r.replacement.days} {r.replacement.days === 1 ? 'day' : 'days'}
                           {awaitingReplacement && (
                             <Button size="sm" variant="link" onClick={() => setAction('replacement')}>
-                              Register supplier replacement
+                              Add replacement
                             </Button>
                           )}
                         </span>
@@ -573,40 +540,22 @@ export default function UnitDetailPage() {
                   {swap.documentRef ? ` · ${swap.documentRef}` : ''}
                 </p>
                 <p className="text-muted-foreground">
-                  {swap.reason ? `“${swap.reason}”` : ''}
-                  {swap.faultNote ? ` · fault: ${swap.faultNote}` : ''}
-                  {swap.details ? ` · ${swap.details}` : ''} · by {swap.recordedBy}
+                  {[swap.reason, swap.faultNote && `Fault ${swap.faultNote}`, swap.details, `By ${swap.recordedBy}`]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </li>
             ))}
           </ul>
-          {unit.replacesUnit && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              This unit replaces{' '}
-              <Link href={`/admin/units/${unit.replacesUnit.id}`} className="font-mono text-primary hover:underline">
-                {unit.replacesUnit.serialNumber}
-              </Link>
-              .
-            </p>
-          )}
-          {unit.replacedBy && (
-            <p className="mt-1 text-sm text-muted-foreground">
-              Replaced by{' '}
-              <Link href={`/admin/units/${unit.replacedBy.id}`} className="font-mono text-primary hover:underline">
-                {unit.replacedBy.serialNumber}
-              </Link>
-              .
-            </p>
-          )}
         </Section>
       )}
 
       {/* H. Write-off */}
       {data.writeOff && (
-        <Section title="Write-off" icon={Ban}>
+        <Section title="Write off" icon={Ban}>
           <dl>
             <Row label="Date">{formatDate(data.writeOff.eventDate)}</Row>
-            <Row label="Reason">{data.writeOff.reason ?? '-'}</Row>
+            <Row label="Reason">{data.writeOff.reason ?? 'No reason given'}</Row>
             <Row label="Recorded by">{data.writeOff.recordedBy}</Row>
           </dl>
         </Section>
@@ -626,7 +575,7 @@ export default function UnitDetailPage() {
                   ) : (
                     (sale.documentRef ?? 'Order')
                   )}{' '}
-                  · {sale.partyName ?? '-'}
+                  · {sale.partyName ?? 'A customer'}
                 </span>
                 <span className="text-muted-foreground">
                   {formatDate(sale.eventDate)} · {money(sale.amount)}
@@ -637,35 +586,39 @@ export default function UnitDetailPage() {
         </Section>
       )}
 
-      {/* J. Full timeline */}
+      {/* Full timeline, newest last, as the server sends it. */}
       <Section title="Full history" icon={History}>
-        <ol className="relative space-y-4 border-l border-border pl-5">
-          {data.timeline.map((event) => (
-            <li key={event.id} className="relative">
-              <span className="absolute -left-[25px] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <p className="text-sm font-medium text-foreground">{UNIT_EVENT_LABEL[event.type] ?? event.type}</p>
-                <p className="text-xs text-muted-foreground">{formatDateTime(event.createdAt)}</p>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {[
-                  event.documentRef,
-                  event.partyName,
-                  event.reason && `“${event.reason}”`,
-                  event.faultNote && `fault: ${event.faultNote}`,
-                  event.details,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                → {UNIT_STATUS_LABEL[event.statusAfter]} · {event.conditionAfter === 'GOOD' ? 'good' : 'defective'} · by{' '}
-                {event.adminName}
-                {event.eventDate.slice(0, 10) !== event.createdAt.slice(0, 10) &&
-                  ` · dated ${formatDate(event.eventDate)}`}
-              </p>
-            </li>
-          ))}
+        <ol className="space-y-0">
+          {data.timeline.map((event, index) => {
+            const tone = EVENT_TONE[event.type] ?? 'bg-primary';
+            const last = index === data.timeline.length - 1;
+            const detail = [
+              event.documentRef,
+              event.partyName,
+              event.reason,
+              event.faultNote && `Fault ${event.faultNote}`,
+              event.details,
+            ].filter(Boolean);
+            return (
+              <li key={event.id} className="relative flex gap-3 pb-5 last:pb-0">
+                {!last && <span aria-hidden className="absolute left-[7px] top-5 h-[calc(100%-1rem)] w-px bg-border" />}
+                <span className={cn('relative mt-1.5 size-[15px] shrink-0 rounded-full ring-4 ring-card', tone)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <p className="text-sm font-medium text-foreground">{UNIT_EVENT_LABEL[event.type] ?? event.type}</p>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(event.createdAt)}</p>
+                  </div>
+                  {detail.length > 0 && <p className="text-xs text-muted-foreground">{detail.join(' · ')}</p>}
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Now {UNIT_STATUS_LABEL[event.statusAfter]?.toLowerCase()},{' '}
+                    {event.conditionAfter === 'GOOD' ? 'good' : 'defective'} · By {event.adminName}
+                    {event.eventDate.slice(0, 10) !== event.createdAt.slice(0, 10) &&
+                      ` · Dated ${formatDate(event.eventDate)}`}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       </Section>
 
@@ -688,8 +641,8 @@ export default function UnitDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove serial {unit.serialNumber}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Only for a serial registered by mistake. The physical unit stays in stock without a serial; the removal is
-              kept in the activity log.
+              Only for a serial added by mistake. The unit stays in stock without a serial. The removal stays in the
+              activity log.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

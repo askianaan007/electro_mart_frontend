@@ -27,6 +27,7 @@ import { useAllCustomer } from '@/hooks/use-dealers';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useRowLink } from '@/hooks/use-row-link';
 import { ChipGroup, FilterChip, getDatePresets } from '@/components/filters/list-filters';
+import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { Invoice, InvoiceStatusFilter } from '@/lib/api/types';
 
@@ -67,7 +68,9 @@ function InvoicesContent() {
   const searchTerm = search.trim();
   const debouncedSearch = useDebouncedValue(searchTerm);
   const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
-  const activeCount = [!!searchTerm, status !== 'all', dealerId !== 'all', !!dateFrom || !!dateTo].filter(Boolean).length;
+  const activeCount = [!!searchTerm, status !== 'all', dealerId !== 'all', !!dateFrom || !!dateTo].filter(
+    Boolean,
+  ).length;
   const filtersActive = activeCount > 0;
   const datePresets = getDatePresets();
 
@@ -90,7 +93,9 @@ function InvoicesContent() {
   // PDF of every invoice matching the filters, not just this page.
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  const canExport = Boolean(data?.data.length && !isError && !isFetching && !filtersUpdating && !invalidRange && !exporting);
+  const canExport = Boolean(
+    data?.data.length && !isError && !isFetching && !filtersUpdating && !invalidRange && !exporting,
+  );
 
   async function handleExportPdf() {
     if (!canExport) return;
@@ -109,11 +114,15 @@ function InvoicesContent() {
               filters.dateTo ? formatStatementDate(filters.dateTo) : 'Today'
             }`
           : 'All dates';
-      await downloadInvoicesReportPdf(all, [
-        ['Customer', filters.dealerId ? (customerName ?? 'Selected customer') : 'All customers'],
-        ['Status', status === 'all' ? 'All statuses' : statusLabel],
-        ['Dates', filters.search ? `${dateLabel}  |  Search: ${filters.search}` : dateLabel],
-      ], { status });
+      await downloadInvoicesReportPdf(
+        all,
+        [
+          ['Customer', filters.dealerId ? (customerName ?? 'Selected customer') : 'All customers'],
+          ['Status', status === 'all' ? 'All statuses' : statusLabel],
+          ['Dates', filters.search ? `${dateLabel}  |  Search: ${filters.search}` : dateLabel],
+        ],
+        { status },
+      );
     } catch (error) {
       setExportError(
         error instanceof PaginationConsistencyError ? error.message : 'Could not download the PDF. Try again.',
@@ -346,9 +355,7 @@ function InvoicesContent() {
             >
               <X className="size-3.5" />
               Clear all
-              <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums">
-                {activeCount}
-              </span>
+              <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums">{activeCount}</span>
             </Button>
           )}
         </div>
@@ -449,12 +456,7 @@ function InvoicesContent() {
                           <TableCell className="text-right tabular-nums text-muted-foreground">
                             {formatCurrency(money.paid + money.credit)}
                           </TableCell>
-                          <TableCell
-                            className={cn(
-                              'text-right font-semibold tabular-nums',
-                              leftToPayTone(money),
-                            )}
-                          >
+                          <TableCell className={cn('text-right font-semibold tabular-nums', leftToPayTone(money))}>
                             {formatCurrency(money.due)}
                           </TableCell>
                           <TableCell>
@@ -516,12 +518,7 @@ function InvoicesContent() {
 
                       <div className="flex items-center justify-between border-t border-border pt-2.5">
                         <span className="text-xs text-muted-foreground">Left to pay</span>
-                        <span
-                          className={cn(
-                            'text-sm font-semibold tabular-nums',
-                            leftToPayTone(money),
-                          )}
-                        >
+                        <span className={cn('text-sm font-semibold tabular-nums', leftToPayTone(money))}>
                           {formatCurrency(money.due)}
                         </span>
                       </div>
@@ -538,7 +535,6 @@ function InvoicesContent() {
           )}
         </section>
       )}
-
     </div>
   );
 }
@@ -563,7 +559,9 @@ function MatchedSerials({ serials, search }: { serials?: string[]; search: strin
 function SuggestionGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="border-b border-border py-1.5 last:border-b-0">
-      <p className="px-3 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <p className="px-3 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </p>
       {children}
     </div>
   );
@@ -610,29 +608,6 @@ function Highlight({ text, search }: { text: string; search: string }) {
 }
 
 /** Marks the part of the serial that matches the search, ignoring case and spaces. */
-function HighlightedSerial({ serial, search }: { serial: string; search: string }) {
-  const key = search.replace(/\s+/g, '').toUpperCase();
-  // Map each character of the compact, uppercase serial back to its index in the original.
-  const positions: number[] = [];
-  let compact = '';
-  for (let i = 0; i < serial.length; i++) {
-    if (/\s/.test(serial[i])) continue;
-    compact += serial[i].toUpperCase();
-    positions.push(i);
-  }
-  const at = key ? compact.indexOf(key) : -1;
-  if (at < 0) return <>{serial}</>;
-  const start = positions[at];
-  const end = positions[at + key.length - 1] + 1;
-  return (
-    <>
-      {serial.slice(0, start)}
-      <mark className="rounded-sm bg-warning/25 px-0.5 font-semibold text-foreground">{serial.slice(start, end)}</mark>
-      {serial.slice(end)}
-    </>
-  );
-}
-
 function InvoiceLink({ invoice, className }: { invoice: Invoice; className?: string }) {
   return (
     <Link href={`/admin/invoices/${invoice.id}`} className={cn('font-medium text-primary hover:underline', className)}>

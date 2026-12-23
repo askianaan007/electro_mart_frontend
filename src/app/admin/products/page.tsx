@@ -1,24 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import {
-  AlertTriangle,
   Barcode,
+  BadgePercent,
+  Boxes,
   CheckCircle2,
-  Layers,
+  EyeOff,
   MoreHorizontal,
   Package,
+  PackageX,
+  Pencil,
   Plus,
+  Power,
   Search,
   Tags,
   Trash2,
-  X,
+  UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
@@ -46,10 +49,11 @@ import { CategoryManagerDialog } from '@/components/admin/category-manager-dialo
 import { ProductAvailabilityOverrideDialog } from '@/components/admin/product-availability-override-dialog';
 import { ProductCommissionRulesDialog } from '@/components/admin/product-commission-rules-dialog';
 import { ProductBarcodesDialog } from '@/components/scan/product-barcodes-dialog';
-import { FilterBar } from '@/components/filter-bar';
 import { SectionHeader } from '@/components/section-header';
 import { PageHeader } from '@/components/page-header';
-import { StatCard } from '@/components/stat-card';
+import { CountTiles } from '@/components/count-tiles';
+import { ChoiceChips, ClearFiltersButton, SearchField } from '@/components/filters/list-filters';
+import { PRIMARY_ACTION, SECONDARY_ACTION } from '@/lib/action-classes';
 import { TableSkeleton } from '@/components/loading-state';
 import { useDeleteProduct, useProducts, useSetProductStatus } from '@/hooks/use-products';
 import { useAllCategories } from '@/hooks/use-categories';
@@ -65,12 +69,14 @@ function ProductRowActions({
   onAvailabilityOverride,
   onCommissionRules,
   onAddBarcodes,
+  onEdit,
 }: {
   product: Product;
   onDeleteRequest: () => void;
   onAvailabilityOverride: () => void;
   onCommissionRules: () => void;
   onAddBarcodes: () => void;
+  onEdit?: () => void;
 }) {
   const setStatus = useSetProductStatus();
 
@@ -79,7 +85,7 @@ function ProductRowActions({
     setStatus.mutate(
       { id: product.id, status: next },
       {
-        onSuccess: () => toast.success(`Product ${next === 'ACTIVE' ? 'activated' : 'deactivated'}`),
+        onSuccess: () => toast.success(next === 'ACTIVE' ? 'Product is active' : 'Product is inactive'),
         onError: (error) => toast.error(getErrorMessage(error)),
       },
     );
@@ -88,11 +94,17 @@ function ProductRowActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Product actions">
+        <Button variant="ghost" size="icon" className="size-9 rounded-full" aria-label="Product actions">
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-52">
+        {onEdit && (
+          <DropdownMenuItem onClick={onEdit}>
+            <Pencil className="size-4" />
+            Edit
+          </DropdownMenuItem>
+        )}
         {product.currentStock > 0 && (
           <DropdownMenuItem onClick={onAddBarcodes}>
             <Barcode className="size-4" />
@@ -100,10 +112,17 @@ function ProductRowActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={toggleStatus}>
-          {product.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+          {product.status === 'ACTIVE' ? <EyeOff className="size-4" /> : <Power className="size-4" />}
+          {product.status === 'ACTIVE' ? 'Make inactive' : 'Make active'}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onAvailabilityOverride}>Rep availability override</DropdownMenuItem>
-        <DropdownMenuItem onClick={onCommissionRules}>Commission rules</DropdownMenuItem>
+        <DropdownMenuItem onClick={onAvailabilityOverride}>
+          <UserCheck className="size-4" />
+          Rep availability
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onCommissionRules}>
+          <BadgePercent className="size-4" />
+          Commission rules
+        </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={onDeleteRequest}>
           <Trash2 className="size-4" />
           Delete
@@ -129,7 +148,7 @@ function MissingBarcodesBadge({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground transition-colors hover:bg-warning/20 dark:text-warning',
+        'inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground transition-colors hover:bg-warning/20 dark:text-warning',
         className,
       )}
     >
@@ -139,13 +158,72 @@ function MissingBarcodesBadge({
   );
 }
 
+const STATUS_CHIPS = [
+  { value: 'all' as const, label: 'All' },
+  { value: 'ACTIVE' as const, label: 'Active', dot: 'bg-success' },
+  { value: 'INACTIVE' as const, label: 'Inactive', dot: 'bg-muted-foreground' },
+];
+const STOCK_CHIPS = [
+  { value: 'all' as const, label: 'All' },
+  { value: 'out' as const, label: 'Out of stock', dot: 'bg-destructive' },
+];
+
+function ProductThumb({ product }: { product: Product }) {
+  return (
+    <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
+      {product.imageUrl ? (
+        <Image src={product.imageUrl} alt={product.name} width={44} height={44} className="size-full object-cover" />
+      ) : (
+        <Package className="size-5 text-muted-foreground" />
+      )}
+    </div>
+  );
+}
+
+function StockCount({ stock, large }: { stock: number; large?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'font-semibold tabular-nums',
+        large ? 'text-base' : 'text-sm',
+        stock <= 0 ? 'text-destructive' : 'text-foreground',
+      )}
+    >
+      {stock}
+      <span className="ml-1 text-xs font-normal text-muted-foreground">{stock === 1 ? 'unit' : 'units'}</span>
+    </span>
+  );
+}
+
 export default function ProductsPage() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
-  const [category, setCategory] = useState('all');
-  const [outOfStockOnly, setOutOfStockOnly] = useState(false);
-  const debouncedSearch = useDebouncedValue(search);
+  return (
+    <Suspense fallback={<TableSkeleton rows={6} />}>
+      <Products />
+    </Suspense>
+  );
+}
+
+function Products() {
+  const params = useSearchParams();
+  // Filters live in the URL, so Back from a dialog or another page keeps them.
+  const search = params.get('q') ?? '';
+  const statusParam = params.get('status');
+  const status: 'ACTIVE' | 'INACTIVE' | 'all' =
+    statusParam === 'ACTIVE' || statusParam === 'INACTIVE' ? statusParam : 'all';
+  const category = params.get('category') ?? '';
+  const outOfStockOnly = params.get('stock') === 'out';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const debouncedSearch = useDebouncedValue(search.trim());
+
+  function setFilters(updates: Partial<Record<'q' | 'status' | 'category' | 'stock' | 'page', string | number>>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value && value !== 'all' && !(key === 'page' && value === 1)) url.searchParams.set(key, String(value));
+      else url.searchParams.delete(key);
+    }
+    if (!('page' in updates)) url.searchParams.delete('page');
+    window.history.replaceState(null, '', url);
+  }
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | undefined>(undefined);
@@ -164,18 +242,23 @@ export default function ProductsPage() {
     limit: 20,
     search: debouncedSearch || undefined,
     status: status === 'all' ? undefined : status,
-    category: category === 'all' ? undefined : category,
+    category: category || undefined,
     outOfStockOnly: outOfStockOnly || undefined,
   });
+  // Counts for the tiles cover every product, not just this page.
+  const allCount = useProducts({ page: 1, limit: 1 });
+  const activeCount = useProducts({ page: 1, limit: 1, status: 'ACTIVE' });
+  const outCount = useProducts({ page: 1, limit: 1, outOfStockOnly: true });
+  const totalProducts = allCount.data?.meta.total ?? 0;
+  const activeProducts = activeCount.data?.meta.total ?? 0;
+  const outOfStock = outCount.data?.meta.total ?? 0;
+  const totalCategories = categories?.data?.length ?? 0;
 
-  const filtersActive = !!search || status !== 'all' || category !== 'all' || outOfStockOnly;
+  const filterCount = [search.trim(), status !== 'all', category, outOfStockOnly].filter(Boolean).length;
+  const filtersActive = filterCount > 0;
 
   function clearFilters() {
-    setSearch('');
-    setStatus('all');
-    setCategory('all');
-    setOutOfStockOnly(false);
-    setPage(1);
+    setFilters({ q: '', status: 'all', category: '', stock: '' });
   }
 
   function openEdit(product: Product) {
@@ -202,89 +285,102 @@ export default function ProductsPage() {
     });
   }
 
-  // Summary counts for top KPI cards
-  const totalProducts = data?.meta?.total ?? 0;
-  const activeProducts = data?.data.filter((p) => p.status === 'ACTIVE').length ?? 0;
-  const outOfStockCount = data?.data.filter((p) => p.isOutOfStock).length ?? 0;
-  const totalCategories = categories?.data?.length ?? 0;
+  const actionsFor = (product: Product) => ({
+    product,
+    onDeleteRequest: () => setDeletingProduct(product),
+    onAvailabilityOverride: () => setAvailabilityOverrideProduct(product),
+    onCommissionRules: () => setCommissionRulesProduct(product),
+    onAddBarcodes: () => setBarcodesProduct(product),
+  });
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Products"
-        description="Manage product listings, categories, pricing, stock levels, and commission rules."
+        description="Prices and stock for every product"
         actions={
           <>
-            <Button variant="outline" onClick={() => setCategoryManagerOpen(true)}>
+            <Button variant="outline" onClick={() => setCategoryManagerOpen(true)} className={SECONDARY_ACTION}>
               <Tags />
               Categories
             </Button>
-            <Button onClick={openCreate}>
+            <Button onClick={openCreate} className={PRIMARY_ACTION}>
               <Plus />
-              Add Product
+              Add product
             </Button>
           </>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total Catalog SKUs" value={isLoading ? '-' : totalProducts} icon={Layers} tone="info" />
-        <StatCard label="Active Listings" value={isLoading ? '-' : activeProducts} icon={CheckCircle2} tone="success" />
-        <StatCard
-          label="Out of Stock Alert"
-          value={isLoading ? '-' : outOfStockCount}
-          icon={AlertTriangle}
-          tone="destructive"
-        />
-        <StatCard label="Product Categories" value={totalCategories} icon={Tags} tone="purple" />
-      </div>
+      <CountTiles
+        tiles={[
+          {
+            key: 'all',
+            label: 'Products',
+            note: 'All products',
+            value: totalProducts,
+            icon: Boxes,
+            tone: 'primary',
+            active: !filtersActive,
+            onClick: clearFilters,
+          },
+          {
+            key: 'active',
+            label: 'Active',
+            note: 'Shown for sale',
+            value: activeProducts,
+            icon: CheckCircle2,
+            tone: 'success',
+            active: status === 'ACTIVE' && !outOfStockOnly,
+            onClick: () => setFilters({ status: 'ACTIVE', stock: '' }),
+          },
+          {
+            key: 'out',
+            label: 'Out of stock',
+            note: outOfStock > 0 ? 'Need restocking' : 'Nothing to restock',
+            value: outOfStock,
+            icon: PackageX,
+            tone: 'destructive',
+            alert: true,
+            active: outOfStockOnly,
+            onClick: () => setFilters({ stock: 'out', status: 'all' }),
+          },
+          {
+            key: 'categories',
+            label: 'Categories',
+            note: 'Tap to manage',
+            value: totalCategories,
+            icon: Tags,
+            tone: 'purple',
+            onClick: () => setCategoryManagerOpen(true),
+          },
+        ]}
+      />
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader title="All Catalog Products" isFetching={isFetching && !isLoading} className="pb-3" />
-
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search name, SKU, code..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className="pl-9"
-            />
-          </div>
-
-          <Select
-            value={status}
-            onValueChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-36">
-              <SelectValue placeholder="Status" />
+      {/* One filter card: search and category, then chips. */}
+      <section
+        aria-label="Product filters"
+        className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
+      >
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <SearchField
+            value={search}
+            onChange={(value) => setFilters({ q: value })}
+            placeholder="Product name or code"
+            label="Search products"
+          />
+          <Select value={category || 'all'} onValueChange={(v) => setFilters({ category: v === 'all' ? '' : v })}>
+            <SelectTrigger
+              aria-label="Category"
+              className={cn('h-11 w-full rounded-lg', category && 'border-primary/50 bg-primary/5')}
+            >
+              <div className="flex min-w-0 items-center gap-2 [&>span]:truncate">
+                <Tags aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                <SelectValue />
+              </div>
             </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="ACTIVE">Active</SelectItem>
-              <SelectItem value="INACTIVE">Inactive</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={category}
-            onValueChange={(v) => {
-              setCategory(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-40">
-              <SelectValue placeholder="Category" />
-            </SelectTrigger>
-            <SelectContent searchable searchPlaceholder="Search categories…">
-              <SelectItem value="all">All Categories</SelectItem>
+            <SelectContent searchable searchPlaceholder="Search categories">
+              <SelectItem value="all">All categories</SelectItem>
               {categories?.data.map((c) => (
                 <SelectItem key={c.id} value={c.name}>
                   {c.name}
@@ -292,26 +388,33 @@ export default function ProductsPage() {
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+            <ChoiceChips
+              label="Status"
+              value={status}
+              options={STATUS_CHIPS}
+              onChange={(value) => setFilters({ status: value })}
+            />
+            <ChoiceChips
+              label="Stock"
+              value={outOfStockOnly ? 'out' : 'all'}
+              options={STOCK_CHIPS}
+              onChange={(value) => setFilters({ stock: value === 'out' ? 'out' : '' })}
+            />
+          </div>
+          <ClearFiltersButton count={filterCount} onClear={clearFilters} />
+        </div>
+      </section>
 
-          <Button
-            variant={outOfStockOnly ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setOutOfStockOnly((v) => !v);
-              setPage(1);
-            }}
-          >
-            <AlertTriangle />
-            Out of Stock
-          </Button>
-
-          {filtersActive && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X />
-              Clear filters
-            </Button>
-          )}
-        </FilterBar>
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <SectionHeader
+          title="Products"
+          description={data ? `${data.meta.total} products, A to Z` : 'Every product, A to Z'}
+          isFetching={isFetching && !isLoading}
+          className="pb-3"
+        />
 
         {isLoading ? (
           <TableSkeleton rows={6} />
@@ -319,100 +422,78 @@ export default function ProductsPage() {
           <QueryErrorState error={error} onRetry={() => refetch()} />
         ) : !data || data.data.length === 0 ? (
           filtersActive ? (
-            <EmptyState
-              icon={Search}
-              title="No matching products"
-              description="Try adjusting or clearing your filters"
-              action={
-                <Button variant="outline" size="sm" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
+            <EmptyState icon={Search} title="No matching products" description="Try other filters" />
           ) : (
             <EmptyState
               icon={Package}
-              title="No products found"
-              description="Products added to catalog will display here"
+              title="No products yet"
+              description="Add your first product to start selling"
+              action={
+                <Button onClick={openCreate} className={PRIMARY_ACTION}>
+                  <Plus /> Add product
+                </Button>
+              }
             />
           )
         ) : (
           <>
-            {/* Desktop Table View */}
+            {/* Wide screens */}
             <div className={cn('hidden sm:block', isFetching && 'opacity-60 transition-opacity')}>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
                     <TableHead className="hidden md:table-cell">Category</TableHead>
-                    <TableHead className="text-right">Wholesale Price</TableHead>
-                    <TableHead className="text-right">Current Stock</TableHead>
+                    <TableHead className="text-right">Wholesale price</TableHead>
+                    <TableHead className="text-right">In stock</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="w-10" />
+                    <TableHead className="w-12">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.data.map((product) => (
-                    <TableRow key={product.id}>
+                    <TableRow
+                      key={product.id}
+                      className={cn('cursor-pointer', product.status !== 'ACTIVE' && 'opacity-70')}
+                      onClick={(event) => {
+                        // The row opens the product; buttons and menus inside keep their own click.
+                        if ((event.target as HTMLElement).closest('button, a, [role="menuitem"]')) return;
+                        openEdit(product);
+                      }}
+                    >
                       <TableCell>
-                        <button onClick={() => openEdit(product)} className="group flex items-center gap-3 text-left">
-                          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-                            {product.imageUrl ? (
-                              <Image
-                                src={product.imageUrl}
-                                alt={product.name}
-                                width={40}
-                                height={40}
-                                className="object-cover"
-                              />
-                            ) : (
-                              <Package className="size-[18px] text-muted-foreground" />
-                            )}
-                          </div>
+                        <div className="flex items-center gap-3">
+                          <ProductThumb product={product} />
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
-                              {product.name}
+                            <p className="truncate font-medium text-foreground">{product.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {product.productCode ? `Code ${product.productCode}` : 'No code'}
+                              {product.brand && ` · ${product.brand}`}
                             </p>
-                            {product.productCode && (
-                              <div className="font-mono text-xs text-muted-foreground">SKU: {product.productCode}</div>
-                            )}
+                            <MissingBarcodesBadge
+                              count={missingSerials?.get(product.id)}
+                              onClick={() => setBarcodesProduct(product)}
+                              className="mt-1"
+                            />
                           </div>
-                        </button>
-                        <MissingBarcodesBadge
-                          count={missingSerials?.get(product.id)}
-                          onClick={() => setBarcodesProduct(product)}
-                          className="ml-12 mt-1"
-                        />
+                        </div>
                       </TableCell>
                       <TableCell className="hidden text-muted-foreground md:table-cell">
-                        {product.category ?? '-'}
+                        {product.category ?? 'No category'}
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
+                      <TableCell className="text-right font-semibold tabular-nums">
                         {formatCurrency(product.wholesalePrice)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {product.isOutOfStock ? (
-                          <Badge variant="destructive" className="tabular-nums">
-                            {product.currentStock} units
-                          </Badge>
-                        ) : (
-                          <span className="font-medium tabular-nums">
-                            {product.currentStock}{' '}
-                            <span className="text-xs font-normal text-muted-foreground">units</span>
-                          </span>
-                        )}
+                        <StockCount stock={product.currentStock} />
                       </TableCell>
                       <TableCell>
                         <AccountStatusBadge status={product.status} />
                       </TableCell>
                       <TableCell>
-                        <ProductRowActions
-                          product={product}
-                          onDeleteRequest={() => setDeletingProduct(product)}
-                          onAvailabilityOverride={() => setAvailabilityOverrideProduct(product)}
-                          onCommissionRules={() => setCommissionRulesProduct(product)}
-                          onAddBarcodes={() => setBarcodesProduct(product)}
-                        />
+                        <ProductRowActions {...actionsFor(product)} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -420,72 +501,52 @@ export default function ProductsPage() {
               </Table>
             </div>
 
-            {/* Mobile Cards View */}
-            <div className={cn('space-y-3 p-4 sm:hidden', isFetching && 'opacity-60 transition-opacity')}>
+            {/* Phones */}
+            <ul className={cn('divide-y divide-border sm:hidden', isFetching && 'opacity-60 transition-opacity')}>
               {data.data.map((product) => (
-                <div key={product.id} className="space-y-3 rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-3">
+                <li key={product.id} className={cn('space-y-3 px-4 py-4', product.status !== 'ACTIVE' && 'opacity-75')}>
+                  <div className="flex items-start gap-3">
                     <button
+                      type="button"
                       onClick={() => openEdit(product)}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
                     >
-                      <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-                        {product.imageUrl ? (
-                          <Image
-                            src={product.imageUrl}
-                            alt={product.name}
-                            width={40}
-                            height={40}
-                            className="object-cover"
-                          />
-                        ) : (
-                          <Package className="size-[18px] text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{product.name}</p>
-                        {product.productCode && (
-                          <p className="font-mono text-xs text-muted-foreground">SKU: {product.productCode}</p>
-                        )}
-                      </div>
+                      <ProductThumb product={product} />
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-semibold text-foreground">{product.name}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {product.productCode ? `Code ${product.productCode}` : 'No code'}
+                          {product.category && ` · ${product.category}`}
+                        </span>
+                      </span>
                     </button>
-                    <AccountStatusBadge status={product.status} />
+                    <ProductRowActions {...actionsFor(product)} onEdit={() => openEdit(product)} />
                   </div>
                   <MissingBarcodesBadge
                     count={missingSerials?.get(product.id)}
                     onClick={() => setBarcodesProduct(product)}
                     className="w-full justify-center py-2"
                   />
-
-                  <div className="flex items-center justify-between border-t border-border pt-3">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Price</p>
-                      <p className="text-sm font-medium tabular-nums">{formatCurrency(product.wholesalePrice)}</p>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-muted-foreground">Wholesale price</p>
+                      <p className="truncate text-sm font-semibold tabular-nums">
+                        {formatCurrency(product.wholesalePrice)}
+                      </p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">Stock</p>
-                      <span
-                        className={cn(
-                          'text-sm font-medium tabular-nums',
-                          product.isOutOfStock ? 'text-destructive' : 'text-foreground',
-                        )}
-                      >
-                        {product.currentStock} units
-                      </span>
+                      <p className="text-[11px] text-muted-foreground">In stock</p>
+                      <StockCount stock={product.currentStock} />
                     </div>
-                    <ProductRowActions
-                      product={product}
-                      onDeleteRequest={() => setDeletingProduct(product)}
-                      onAvailabilityOverride={() => setAvailabilityOverrideProduct(product)}
-                      onCommissionRules={() => setCommissionRulesProduct(product)}
-                      onAddBarcodes={() => setBarcodesProduct(product)}
-                    />
+                    <div className="flex flex-col items-end justify-center">
+                      <AccountStatusBadge status={product.status} />
+                    </div>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
 
-            <PaginationBar meta={data.meta} onPageChange={setPage} />
+            <PaginationBar meta={data.meta} onPageChange={(next) => setFilters({ page: next })} />
           </>
         )}
       </div>
@@ -510,14 +571,17 @@ export default function ProductsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this product?</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deletingProduct?.name}&quot; will be permanently removed. This only works if it has no order or
-              purchase history; otherwise deactivate it instead.
+              {deletingProduct?.name} will be removed for good.
+              <br />
+              This works only if it has no orders or purchases.
+              <br />
+              Otherwise make it inactive instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete} className={buttonVariants({ variant: 'destructive' })}>
-              Delete Product
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

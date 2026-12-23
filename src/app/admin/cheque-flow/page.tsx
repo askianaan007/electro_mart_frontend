@@ -622,10 +622,10 @@ function FilterSelect({
         aria-label={label}
         className={cn('h-11 w-full min-w-0 rounded-lg', value && 'border-primary/50 bg-primary/5')}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 [&>span]:truncate">
           <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <SelectValue />
-        </span>
+        </div>
       </SelectTrigger>
       <SelectContent
         className="max-h-72"

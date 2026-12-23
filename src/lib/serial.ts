@@ -67,7 +67,7 @@ export function scanBeep(ok: boolean) {
 
 export const UNIT_STATUS_LABEL: Record<string, string> = {
   IN_STOCK: 'In stock',
-  ALLOCATED: 'Allocated',
+  ALLOCATED: 'On an order',
   SOLD: 'Sold',
   RETURNED_TO_SUPPLIER: 'With supplier',
   WRITTEN_OFF: 'Written off',
@@ -76,9 +76,9 @@ export const UNIT_STATUS_LABEL: Record<string, string> = {
 export const UNIT_EVENT_LABEL: Record<string, string> = {
   REGISTERED: 'Registered',
   SERIAL_CORRECTED: 'Serial corrected',
-  ASSIGNED_TO_ORDER: 'Assigned to order',
+  ASSIGNED_TO_ORDER: 'Added to an order',
   UNASSIGNED_FROM_ORDER: 'Removed from order',
-  MARKED_SOLD: 'Delivered / sold',
+  MARKED_SOLD: 'Delivered and sold',
   RETURNED_BY_DEALER: 'Returned by customer',
   DEALER_RETURN_REVERSED: 'Customer return reversed',
   RETURNED_TO_SUPPLIER: 'Returned to supplier',
@@ -86,10 +86,10 @@ export const UNIT_EVENT_LABEL: Record<string, string> = {
   SUPPLIER_RETURN_RELINKED: 'Supplier return relinked',
   MARKED_DEFECTIVE: 'Marked defective',
   MARKED_GOOD: 'Marked good',
-  WARRANTY_SWAP_OUT: 'Swapped out (warranty)',
-  WARRANTY_SWAP_IN: 'Given as warranty replacement',
+  WARRANTY_SWAP_OUT: 'Swapped out under warranty',
+  WARRANTY_SWAP_IN: 'Given as a warranty replacement',
   WRITTEN_OFF: 'Written off',
-  WRITE_OFF_REVERSED: 'Write-off reversed',
+  WRITE_OFF_REVERSED: 'Write off reversed',
   WARRANTY_UPDATED: 'Warranty updated',
-  RELEASED_BY_DATA_CLEAR: 'Released (customer data cleared)',
+  RELEASED_BY_DATA_CLEAR: 'Released, customer data cleared',
 };

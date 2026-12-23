@@ -1,74 +1,168 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
-import { z } from 'zod';
+import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Plus, Trash2, Undo2 } from 'lucide-react';
+import { Check, Minus, Plus, Repeat2, ScanLine, ShieldAlert, ShieldCheck, Undo2, X } from 'lucide-react';
 import { OrderDialogHeading, ORDER_FORM_CONTENT, ORDER_FORM_FOOTER } from '@/components/admin/order-dialog-heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useOrder } from '@/hooks/use-orders';
 import { useCreateSalesReturn, useSalesReturnsForOrder, useUpdateSalesReturn } from '@/hooks/use-sales-returns';
-import { useOrderUnits } from '@/hooks/use-product-units';
-import { SerialScanInput, type SerialScanState } from '@/components/scan/serial-scan-input';
+import { useOrderUnits, useProductUnits, useSerialSuggestions, useWarrantySwapFor } from '@/hooks/use-product-units';
+import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { getErrorMessage } from '@/lib/api/error';
-import { serialKey } from '@/lib/serial';
-import { cn, formatCurrency } from '@/lib/utils';
+import { newIdempotencyKey, serialKey } from '@/lib/serial';
+import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import type { Order, OrderUnitLine, ProductUnitCondition, SalesReturn } from '@/lib/api/types';
 
-type SerialPick = { serial: string; condition: ProductUnitCondition; faultNote: string };
+type Mode = 'CREDIT' | 'WARRANTY';
+type Pick = { condition: ProductUnitCondition; note: string };
+type SerialOption = { serialNumber: string; warrantyExpiresAt: string | null };
 
-const schema = z.object({
-  reason: z.string().min(1, 'Reason is required'),
-  returnDate: z.string().min(1, 'Date is required'),
-  items: z
-    .array(
-      z.object({
-        productId: z.string().min(1, 'Select a product'),
-        quantity: z.string().refine((v) => Number(v) >= 1, 'Min 1'),
-      }),
-    )
-    .min(1, 'Add at least one item'),
-});
+const compact = (text: string) => text.replace(/\s+/g, '').toUpperCase();
 
-type FormValues = z.infer<typeof schema>;
+type FinderOption = { key: string; serialNumber: string; sub: ReactNode; disabledReason?: string };
 
 /**
- * The refund is never the original unit price: if the order had a
- * discount, the customer already paid less than that. This spells out the
- * math (original price, this line's share of the discount, and the actual
- * refund) so it's clear why the number is lower than the sale price.
+ * Type part of a serial, or scan it: matches show as you type, with the typed part marked.
+ * Arrow keys and Enter pick; a scanner's Enter picks the exact or only match.
  */
-function RefundBreakdown({ order, productId, quantity }: { order: Order; productId: string; quantity: number }) {
-  const orderItem = order.items.find((item) => item.productId === productId);
-  if (!orderItem || !quantity) return null;
+function SerialFinder({
+  id,
+  text,
+  onTextChange,
+  options,
+  onPick,
+  placeholder,
+  minChars = 1,
+  loading,
+  emptyText,
+}: {
+  id: string;
+  text: string;
+  onTextChange: (text: string) => void;
+  options: FinderOption[];
+  onPick: (key: string) => void;
+  placeholder: string;
+  minChars?: number;
+  loading?: boolean;
+  emptyText: string;
+}) {
+  const [active, setActive] = useState(0);
+  const key = compact(text);
+  const open = key.length >= minChars;
+  const shown = open ? options.slice(0, 6) : [];
+  const usable = shown.filter((o) => !o.disabledReason);
 
-  const originalPrice = Number(orderItem.unitPrice);
-  const netUnitPrice = Number(orderItem.netUnitPrice);
-  const allocatedDiscount = (originalPrice - netUnitPrice) * quantity;
-  const refundAmount = netUnitPrice * quantity;
+  function pick(option: FinderOption | undefined) {
+    if (!option || option.disabledReason) return;
+    onPick(option.key);
+    onTextChange('');
+    setActive(0);
+  }
 
-  if (allocatedDiscount <= 0) {
-    return (
-      <p className="text-xs text-muted-foreground">Refund: {formatCurrency(refundAmount)} (no discount on this order)</p>
-    );
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (shown.length === 0) return;
+      setActive((i) => (i + (event.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const exact = usable.find((o) => compact(o.serialNumber) === key);
+      pick(
+        exact ??
+          (shown[active] && !shown[active].disabledReason
+            ? shown[active]
+            : usable.length === 1
+              ? usable[0]
+              : undefined),
+      );
+    } else if (event.key === 'Escape' && text) {
+      event.stopPropagation();
+      onTextChange('');
+    }
   }
 
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-      <span>Original: {formatCurrency(originalPrice)} &times; {quantity}</span>
-      <span className="text-destructive">−{formatCurrency(allocatedDiscount)} discount</span>
-      <span className="font-medium text-foreground">= {formatCurrency(refundAmount)} refund</span>
+    <div className="space-y-1.5">
+      <div className="relative">
+        <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={id}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => {
+            onTextChange(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          className={cn('h-11 pl-9 pr-9', text && 'font-mono')}
+        />
+        {text && (
+          <button
+            type="button"
+            aria-label="Clear"
+            onClick={() => onTextChange('')}
+            className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul
+          id={`${id}-list`}
+          role="listbox"
+          className="overflow-hidden rounded-lg border border-border bg-popover shadow-sm"
+        >
+          {shown.length === 0 ? (
+            <li className="px-3 py-2.5 text-sm text-muted-foreground">{loading ? 'Searching' : emptyText}</li>
+          ) : (
+            shown.map((o, index) => (
+              <li key={o.key} role="option" aria-selected={index === active} aria-disabled={!!o.disabledReason}>
+                <button
+                  type="button"
+                  disabled={!!o.disabledReason}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => pick(o)}
+                  className={cn(
+                    'flex w-full items-center gap-3 px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-55',
+                    index === active && !o.disabledReason && 'bg-muted',
+                  )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-sm text-foreground">
+                      <HighlightedSerial serial={o.serialNumber} search={text} />
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">{o.sub}</span>
+                  </span>
+                  {o.disabledReason && (
+                    <span className="shrink-0 text-xs text-muted-foreground">{o.disabledReason}</span>
+                  )}
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
     </div>
   );
 }
 
+/**
+ * Customer return, started from one order. Two kinds:
+ * Return for credit: units of this order come back to stock, the customer is credited.
+ * Warranty replacement: a defective unit comes back and a new one goes out; no money changes.
+ * Only this order's own units and products can be picked.
+ */
 export function SalesReturnFormDialog({
   open,
   onOpenChange,
@@ -80,496 +174,752 @@ export function SalesReturnFormDialog({
   orderId: string | null;
   editingReturn?: SalesReturn | null;
 }) {
-  const isEdit = !!editingReturn;
   const effectiveOrderId = editingReturn?.orderId ?? orderId;
-  const createSalesReturn = useCreateSalesReturn();
-  const updateSalesReturn = useUpdateSalesReturn();
-  const pending = createSalesReturn.isPending || updateSalesReturn.isPending;
-  const { data: order, isLoading: orderLoading } = useOrder(open ? (effectiveOrderId ?? undefined) : undefined);
-  const { data: existingReturns } = useSalesReturnsForOrder(open ? (effectiveOrderId ?? undefined) : undefined);
-
-  const remainingByProduct = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of order?.items ?? []) {
-      map.set(item.productId, item.quantity);
-    }
-    for (const salesReturn of existingReturns ?? []) {
-      if (isEdit && salesReturn.id === editingReturn!.id) continue;
-      for (const item of salesReturn.items) {
-        map.set(item.productId, (map.get(item.productId) ?? 0) - item.quantity);
-      }
-    }
-    return map;
-  }, [order, existingReturns, isEdit, editingReturn]);
-
-  const returnableItems = (order?.items ?? []).filter((item) => (remainingByProduct.get(item.productId) ?? 0) > 0);
-
-  // Serial picks per product (one picker per product, under its first row).
-  const { data: orderUnits } = useOrderUnits(open ? (effectiveOrderId ?? undefined) : undefined);
-  const [picks, setPicks] = useState<Record<string, SerialPick[]>>({});
-  const [scanStates, setScanStates] = useState<Record<string, SerialScanState>>({});
-  // Fresh serial picks each time the dialog opens (adjusted during render, not in an effect).
-  const session = open ? `${orderId}:${editingReturn?.id ?? 'new'}` : null;
-  const [pickSession, setPickSession] = useState<string | null>(null);
-  if (session !== pickSession) {
-    setPickSession(session);
-    if (session) {
-      const initial: Record<string, SerialPick[]> = {};
-      for (const unit of editingReturn?.serials ?? []) {
-        (initial[unit.productId] ??= []).push({
-          serial: unit.serialNumber,
-          condition: unit.condition,
-          faultNote: unit.faultNote ?? '',
-        });
-      }
-      setPicks(initial);
-      setScanStates({});
-    }
-  }
-
-  const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: {
-      reason: '',
-      returnDate: new Date().toISOString().slice(0, 10),
-      items: [{ productId: '', quantity: '1' }],
-    },
-  });
-
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: 'items' });
-  const watchedItems = useWatch({ control: form.control, name: 'items' });
-
-  useEffect(() => {
-    if (open) {
-      form.reset(
-        editingReturn
-          ? {
-              reason: editingReturn.reason,
-              returnDate: editingReturn.returnDate.slice(0, 10),
-              items: editingReturn.items.map((item) => ({
-                productId: item.productId,
-                quantity: String(item.quantity),
-              })),
-            }
-          : {
-              reason: '',
-              returnDate: new Date().toISOString().slice(0, 10),
-              items: [{ productId: '', quantity: '1' }],
-            },
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, orderId, editingReturn?.id]);
-
-  function remainingForRow(productId: string, rowIndex: number) {
-    if (!productId) return null;
-    const total = remainingByProduct.get(productId) ?? 0;
-    const usedByOtherRows = (watchedItems ?? []).reduce((sum, row, i) => {
-      if (i === rowIndex || row.productId !== productId) return sum;
-      return sum + (Number(row.quantity) || 0);
-    }, 0);
-    return total - usedByOtherRows;
-  }
-
-  const editingSerialsByProduct = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const unit of editingReturn?.serials ?? []) {
-      map.set(unit.productId, [...(map.get(unit.productId) ?? []), unit.serialNumber]);
-    }
-    return map;
-  }, [editingReturn]);
-
-  function quantityFor(productId: string) {
-    return (watchedItems ?? []).reduce(
-      (sum, row) => (row.productId === productId ? sum + (Number(row.quantity) || 0) : sum),
-      0,
-    );
-  }
-
-  /**
-   * Same rule as the server: units of this line that never got a serial can
-   * be returned without one; beyond that, each returned unit must be scanned.
-   */
-  function serialRule(productId: string) {
-    const line = orderUnits?.find((l) => l.productId === productId);
-    const editingSerials = editingSerialsByProduct.get(productId)?.length ?? 0;
-    const editingQty = isEdit
-      ? (editingReturn!.items.find((i) => i.productId === productId)?.quantity ?? 0)
-      : 0;
-    if (!line || (!line.product.trackSerials && line.assigned.length === 0 && editingSerials === 0)) return null;
-    const soldWithSerial = line.assigned.filter((u) => u.status === 'SOLD').length + editingSerials;
-    const unserialized = Math.max(0, line.required + editingQty - soldWithSerial);
-    const qty = quantityFor(productId);
-    return { line, min: Math.max(0, qty - unserialized), max: qty };
-  }
-
-  const onSubmit = form.handleSubmit((values) => {
-    if (!order) return;
-
-    const productIds = [...new Set(values.items.map((i) => i.productId))];
-    for (const productId of productIds) {
-      const rule = serialRule(productId);
-      const chosen = picks[productId] ?? [];
-      const rowIndex = values.items.findIndex((i) => i.productId === productId);
-      if (!rule) continue;
-      if (chosen.length < rule.min) {
-        form.setError(`items.${rowIndex}.quantity`, {
-          message: `Scan at least ${rule.min} serial(s): those units were sold with serials`,
-        });
-        return;
-      }
-      if (chosen.length > rule.max) {
-        form.setError(`items.${rowIndex}.quantity`, { message: `${chosen.length} serials for ${rule.max} unit(s)` });
-        return;
-      }
-      const state = scanStates[productId];
-      if (state && (!state.ok || state.pending)) {
-        form.setError(`items.${rowIndex}.quantity`, { message: 'Fix the serials marked in red first' });
-        return;
-      }
-    }
-
-    const usedByProduct = new Map<string, number>();
-    for (let i = 0; i < values.items.length; i++) {
-      const item = values.items[i];
-      const qty = Number(item.quantity);
-      const usedSoFar = usedByProduct.get(item.productId) ?? 0;
-      const remaining = (remainingByProduct.get(item.productId) ?? 0) - usedSoFar;
-      if (qty > remaining) {
-        form.setError(`items.${i}.quantity`, {
-          message: `Only ${Math.max(remaining, 0)} left to return`,
-        });
-        return;
-      }
-      usedByProduct.set(item.productId, usedSoFar + qty);
-    }
-
-    // Serials ride on the first row of their product.
-    const seen = new Set<string>();
-    const items = values.items.map((item) => {
-      const first = !seen.has(item.productId);
-      seen.add(item.productId);
-      const chosen = first ? (picks[item.productId] ?? []) : [];
-      return {
-        productId: item.productId,
-        quantity: Number(item.quantity),
-        ...(chosen.length > 0 && {
-          serials: chosen.map((p) => ({
-            serial: p.serial,
-            condition: p.condition,
-            faultNote: p.faultNote.trim() || undefined,
-          })),
-        }),
-      };
-    });
-
-    if (isEdit && editingReturn) {
-      updateSalesReturn.mutate(
-        { id: editingReturn.id, orderId: order.id, reason: values.reason, returnDate: values.returnDate, items },
-        {
-          onSuccess: () => {
-            toast.success('Return updated');
-            onOpenChange(false);
-          },
-          onError: (error) => toast.error(getErrorMessage(error)),
-        },
-      );
-    } else {
-      createSalesReturn.mutate(
-        { orderId: order.id, reason: values.reason, returnDate: values.returnDate, items },
-        {
-          onSuccess: () => {
-            toast.success('Return recorded; stock restored and customer credited');
-            onOpenChange(false);
-          },
-          onError: (error) => toast.error(getErrorMessage(error)),
-        },
-      );
-    }
-  });
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title={isEdit ? 'Edit return' : 'Record sales return'}
+        title={editingReturn ? 'Edit return' : 'Customer return'}
         mobileFullScreen
-        className={`${ORDER_FORM_CONTENT} sm:max-w-xl`}
+        className={`${ORDER_FORM_CONTENT} sm:max-w-2xl`}
         onInteractOutside={(event) => event.preventDefault()}
       >
-        <OrderDialogHeading icon={Undo2} tone="warning" title={isEdit ? 'Edit return' : 'Record sales return'} description={order ? `Choose items from order ${order.orderNumber} for ${order.dealer.businessName}.` : 'Choose the items being returned.'} />
-        <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4">
-            {orderLoading || !order ? (
-              <div className="space-y-2" aria-busy="true" aria-label="Loading order">
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-16 w-full" />
-              </div>
-            ) : order.status !== 'COMPLETED' ? (
-              <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                Only completed orders can have items returned.
-              </p>
-            ) : returnableItems.length === 0 ? (
-              <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                Every item on this order has already been fully returned.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm font-semibold">Items to return</p>
-                {fields.map((rowField, index) => {
-                  const selectedProductId = watchedItems?.[index]?.productId ?? '';
-                  const remaining = remainingForRow(selectedProductId, index);
-                  const enteredQuantity = Number(watchedItems?.[index]?.quantity) || 0;
-                  return (
-                    <div key={rowField.id} className="space-y-2 rounded-xl border border-border bg-muted/30 p-3.5">
-                      <div className="flex items-start gap-2">
-                        <FormField
-                          control={form.control}
-                          name={`items.${index}.productId`}
-                          render={({ field }) => (
-                            <FormItem className="min-w-0 flex-1">
-                              <FormLabel>Product</FormLabel>
-                              <Select value={field.value} onValueChange={field.onChange}>
-                                <FormControl>
-                                  <SelectTrigger>
-                                    <SelectValue placeholder="Select product" />
-                                  </SelectTrigger>
-                                </FormControl>
-                                <SelectContent searchable searchPlaceholder="Search items…">
-                                  {returnableItems.map((item) => (
-                                    <SelectItem key={item.productId} value={item.productId}>
-                                      {item.product?.name ?? item.productId}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={form.control}
-                          name={`items.${index}.quantity`}
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Quantity</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="number"
-                                  min={1}
-                                  max={remaining ?? undefined}
-                                  className="w-16 sm:w-24"
-                                  {...field}
-                                />
-                              </FormControl>
-                              {remaining !== null && (
-                                <p className="text-xs text-muted-foreground">{remaining} returnable</p>
-                              )}
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Remove item"
-                          className="mt-6 text-muted-foreground hover:text-destructive"
-                          disabled={fields.length === 1}
-                          onClick={() => remove(index)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      </div>
-                      {order && selectedProductId && (
-                        <RefundBreakdown order={order} productId={selectedProductId} quantity={enteredQuantity} />
-                      )}
-                      {selectedProductId &&
-                        (watchedItems ?? []).findIndex((r) => r.productId === selectedProductId) === index &&
-                        (() => {
-                          const rule = serialRule(selectedProductId);
-                          if (!rule) return null;
-                          return (
-                            <ReturnSerialPicker
-                              orderId={order.id}
-                              line={rule.line}
-                              min={rule.min}
-                              max={rule.max}
-                              picks={picks[selectedProductId] ?? []}
-                              editingSerials={editingSerialsByProduct.get(selectedProductId)}
-                              onChange={(next) => setPicks((prev) => ({ ...prev, [selectedProductId]: next }))}
-                              onStateChange={(state) =>
-                                setScanStates((prev) => ({ ...prev, [selectedProductId]: state }))
-                              }
-                            />
-                          );
-                        })()}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {order && (watchedItems ?? []).some((row) => row.productId && Number(row.quantity) > 0) && (
-              <div className="flex justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm font-semibold">
-                <span>Total refund</span>
-                <span className="tabular-nums">
-                  {formatCurrency(
-                    (watchedItems ?? []).reduce((sum, row) => {
-                      const orderItem = order.items.find((item) => item.productId === row.productId);
-                      const qty = Number(row.quantity) || 0;
-                      return orderItem ? sum + Number(orderItem.netUnitPrice) * qty : sum;
-                    }, 0),
-                  )}
-                </span>
-              </div>
-            )}
-            {order?.status === 'COMPLETED' && returnableItems.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => append({ productId: '', quantity: '1' })}
-              >
-                <Plus />
-                Add Item
-              </Button>
-            )}
-
-            <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
-            <FormField
-              control={form.control}
-              name="reason"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Reason</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Not selling well, damaged, wrong item..." {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="returnDate"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Return date</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            </div>
-
-            <DialogFooter className={ORDER_FORM_FOOTER}>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={pending}
-                disabled={order?.status !== 'COMPLETED' || returnableItems.length === 0}
-              >
-                {isEdit ? 'Save changes' : 'Record return'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
+        {open && effectiveOrderId && (
+          <ReturnBody
+            key={`${effectiveOrderId}:${editingReturn?.id ?? 'new'}`}
+            orderId={effectiveOrderId}
+            editingReturn={editingReturn ?? null}
+            close={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ReturnSerialPicker({
+function ReturnBody({
   orderId,
-  line,
-  min,
-  max,
-  picks,
-  editingSerials,
-  onChange,
-  onStateChange,
+  editingReturn,
+  close,
 }: {
   orderId: string;
-  line: OrderUnitLine;
-  min: number;
-  max: number;
-  picks: SerialPick[];
-  editingSerials?: string[];
-  onChange: (next: SerialPick[]) => void;
-  onStateChange: (state: SerialScanState) => void;
+  editingReturn: SalesReturn | null;
+  close: () => void;
 }) {
-  const accepted = useMemo(
-    () => (editingSerials?.length ? { serials: editingSerials, message: 'On this return' } : undefined),
-    [editingSerials],
+  const { data: order, isLoading, dataUpdatedAt } = useOrder(orderId);
+  const { data: units } = useOrderUnits(orderId);
+  const [chosen, setChosen] = useState<Mode | null>(editingReturn ? 'CREDIT' : null);
+  const creditAllowed = order?.status === 'COMPLETED';
+  const swapAllowed = order?.status === 'DELIVERED' || order?.status === 'COMPLETED';
+  const mode: Mode = chosen ?? (creditAllowed || !swapAllowed ? 'CREDIT' : 'WARRANTY');
+
+  return (
+    <>
+      <OrderDialogHeading
+        icon={mode === 'WARRANTY' ? Repeat2 : Undo2}
+        tone="warning"
+        title={editingReturn ? 'Edit return' : 'Customer return'}
+        description={
+          order
+            ? `Order ${order.orderNumber} for ${order.dealer.businessName}. Only items from this order can come back.`
+            : 'Loading the order'
+        }
+      />
+      {isLoading || !order || !units ? (
+        <div className="space-y-2" aria-busy="true" aria-label="Loading order">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : !swapAllowed ? (
+        <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+          Items can come back once the order is delivered.
+        </p>
+      ) : (
+        <>
+          {!editingReturn && (
+            <div role="radiogroup" aria-label="Kind of return" className="grid gap-2 sm:grid-cols-2">
+              <ModeCard
+                active={mode === 'CREDIT'}
+                disabled={!creditAllowed}
+                onSelect={() => setChosen('CREDIT')}
+                icon={Undo2}
+                title="Return for credit"
+                text={creditAllowed ? 'Back to stock, customer credited' : 'Complete the order first'}
+              />
+              <ModeCard
+                active={mode === 'WARRANTY'}
+                onSelect={() => setChosen('WARRANTY')}
+                icon={Repeat2}
+                title="Warranty replacement"
+                text="Defective unit back, new unit out, no money"
+              />
+            </div>
+          )}
+          {mode === 'CREDIT' ? (
+            <CreditForm order={order} units={units} editingReturn={editingReturn} close={close} />
+          ) : (
+            <WarrantyForm order={order} units={units} now={dataUpdatedAt} close={close} />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function ModeCard({
+  active,
+  disabled,
+  onSelect,
+  icon: Icon,
+  title,
+  text,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+  icon: typeof Undo2;
+  title: string;
+  text: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      disabled={disabled}
+      onClick={onSelect}
+      className={cn(
+        'flex items-start gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        active ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50',
+      )}
+    >
+      <span
+        className={cn(
+          'grid size-9 shrink-0 place-items-center rounded-lg',
+          active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+        )}
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-foreground">{title}</span>
+        <span className="block text-xs text-muted-foreground">{text}</span>
+      </span>
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Return for credit
+
+function CreditForm({
+  order,
+  units,
+  editingReturn,
+  close,
+}: {
+  order: Order;
+  units: OrderUnitLine[];
+  editingReturn: SalesReturn | null;
+  close: () => void;
+}) {
+  const { data: existingReturns } = useSalesReturnsForOrder(order.id);
+  const createReturn = useCreateSalesReturn();
+  const updateReturn = useUpdateSalesReturn();
+  const pending = createReturn.isPending || updateReturn.isPending;
+
+  // Serial picks keyed by serial number; loose counts are units without a serial.
+  const [picks, setPicks] = useState<Record<string, Pick>>(() =>
+    Object.fromEntries(
+      (editingReturn?.serials ?? []).map((u) => [u.serialNumber, { condition: u.condition, note: u.faultNote ?? '' }]),
+    ),
+  );
+  const [loose, setLoose] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const item of editingReturn?.items ?? []) {
+      const withSerial = (editingReturn?.serials ?? []).filter((u) => u.productId === item.productId).length;
+      map[item.productId] = Math.max(0, item.quantity - withSerial);
+    }
+    return map;
+  });
+  const [reason, setReason] = useState(editingReturn?.reason ?? '');
+  const [returnDate, setReturnDate] = useState(
+    () => editingReturn?.returnDate.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+  );
+  const [showErrors, setShowErrors] = useState(false);
+  const [find, setFind] = useState('');
+
+  const rows = useMemo(() => {
+    const returnedByOthers = new Map<string, number>();
+    for (const r of existingReturns ?? []) {
+      if (r.id === editingReturn?.id) continue;
+      for (const item of r.items) {
+        returnedByOthers.set(item.productId, (returnedByOthers.get(item.productId) ?? 0) + item.quantity);
+      }
+    }
+    return order.items.map((item) => {
+      const remaining = item.quantity - (returnedByOthers.get(item.productId) ?? 0);
+      const line = units.find((l) => l.productId === item.productId);
+      const options: SerialOption[] = [
+        ...(line?.assigned ?? [])
+          .filter((u) => u.status === 'SOLD')
+          .map((u) => ({ serialNumber: u.serialNumber, warrantyExpiresAt: u.warrantyExpiresAt })),
+        ...(editingReturn?.serials ?? [])
+          .filter((u) => u.productId === item.productId)
+          .map((u) => ({ serialNumber: u.serialNumber, warrantyExpiresAt: null })),
+      ];
+      return { item, remaining, options, looseMax: Math.max(0, remaining - options.length) };
+    });
+  }, [order.items, units, existingReturns, editingReturn]);
+
+  const lines = rows.map((row) => {
+    const picked = row.options.filter((o) => picks[o.serialNumber]);
+    const looseCount = Math.min(loose[row.item.productId] ?? 0, row.looseMax);
+    return { ...row, picked, looseCount, quantity: picked.length + looseCount };
+  });
+  const chosenLines = lines.filter((l) => l.quantity > 0);
+  const refund = chosenLines.reduce((sum, l) => sum + Number(l.item.netUnitPrice) * l.quantity, 0);
+  const missingNote = chosenLines.some((l) =>
+    l.picked.some((o) => picks[o.serialNumber].condition === 'DEFECTIVE' && !picks[o.serialNumber].note.trim()),
   );
 
-  function setSerials(serials: string[]) {
-    const byKey = new Map(picks.map((p) => [serialKey(p.serial), p]));
-    onChange(serials.map((serial) => byKey.get(serialKey(serial)) ?? { serial, condition: 'GOOD', faultNote: '' }));
+  function toggle(serial: string) {
+    setPicks((prev) => {
+      const next = { ...prev };
+      if (next[serial]) delete next[serial];
+      else next[serial] = { condition: 'GOOD', note: '' };
+      return next;
+    });
   }
 
-  function update(index: number, patch: Partial<SerialPick>) {
-    onChange(picks.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+  function submit() {
+    setShowErrors(true);
+    if (chosenLines.length === 0) return toast.error('Pick what came back');
+    if (missingNote) return toast.error('Say what is wrong with each defective unit');
+    if (!reason.trim()) return toast.error('Add a reason');
+    const items = chosenLines.map((l) => ({
+      productId: l.item.productId,
+      quantity: l.quantity,
+      ...(l.picked.length > 0 && {
+        serials: l.picked.map((o) => ({
+          serial: o.serialNumber,
+          condition: picks[o.serialNumber].condition,
+          faultNote: picks[o.serialNumber].note.trim() || undefined,
+        })),
+      }),
+    }));
+    const done = {
+      onSuccess: () => {
+        toast.success(editingReturn ? 'Return updated' : 'Return recorded, stock and credit updated');
+        close();
+      },
+      onError: (error: unknown) => toast.error(getErrorMessage(error)),
+    };
+    if (editingReturn) {
+      updateReturn.mutate({ id: editingReturn.id, orderId: order.id, reason: reason.trim(), returnDate, items }, done);
+    } else {
+      createReturn.mutate({ orderId: order.id, reason: reason.trim(), returnDate, items }, done);
+    }
+  }
+
+  const anyLeft = lines.some((l) => l.remaining > 0);
+
+  return (
+    <>
+      {!anyLeft ? (
+        <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+          Everything on this order has already come back.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-foreground">What came back</p>
+          {lines.some((l) => l.options.length > 0 && l.remaining > 0) && (
+            <SerialFinder
+              id="return-find"
+              text={find}
+              onTextChange={setFind}
+              placeholder="Type or scan a serial from this order"
+              emptyText="No serial on this order matches"
+              options={lines
+                .filter((l) => l.remaining > 0)
+                .flatMap((l) =>
+                  l.options
+                    .filter((o) => compact(o.serialNumber).includes(compact(find)))
+                    .map((o) => ({
+                      key: o.serialNumber,
+                      serialNumber: o.serialNumber,
+                      sub: l.item.product.name,
+                      disabledReason: picks[o.serialNumber] ? 'Picked' : undefined,
+                    })),
+                )}
+              onPick={(serial) => toggle(serial)}
+            />
+          )}
+          {lines.map((l) => (
+            <div
+              key={l.item.productId}
+              className={cn(
+                'rounded-xl border p-3.5',
+                l.quantity > 0 ? 'border-primary/40 bg-primary/[0.03]' : 'border-border bg-card',
+                l.remaining <= 0 && 'opacity-60',
+              )}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <p className="min-w-0 font-medium text-foreground">{l.item.product.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {l.remaining <= 0
+                    ? 'All returned'
+                    : `${l.remaining} with the customer · ${formatCurrency(l.item.netUnitPrice)} each`}
+                </p>
+              </div>
+
+              {l.options.length > 0 && l.remaining > 0 && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {l.options.map((o) => {
+                    const pick = picks[o.serialNumber];
+                    return (
+                      <li key={serialKey(o.serialNumber)} className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggle(o.serialNumber)}
+                          aria-pressed={!!pick}
+                          className={cn(
+                            'flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors',
+                            pick ? 'border-primary bg-card' : 'border-dashed border-border hover:bg-muted/50',
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'grid size-5 shrink-0 place-items-center rounded border',
+                              pick ? 'border-primary bg-primary text-primary-foreground' : 'border-border',
+                            )}
+                          >
+                            {pick && <Check className="size-3.5" />}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground">
+                            {o.serialNumber}
+                          </span>
+                          {pick && (
+                            <span
+                              className={cn(
+                                'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                pick.condition === 'GOOD'
+                                  ? 'bg-success/10 text-success'
+                                  : 'bg-warning/15 text-warning-foreground dark:text-warning',
+                              )}
+                            >
+                              {pick.condition === 'GOOD' ? 'Good' : 'Defective'}
+                            </span>
+                          )}
+                        </button>
+                        {pick && (
+                          <div className="grid gap-1.5 pl-7 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
+                            <ConditionToggle
+                              value={pick.condition}
+                              onChange={(condition) =>
+                                setPicks((prev) => ({
+                                  ...prev,
+                                  [o.serialNumber]: { ...prev[o.serialNumber], condition },
+                                }))
+                              }
+                            />
+                            <Input
+                              value={pick.note}
+                              onChange={(e) =>
+                                setPicks((prev) => ({
+                                  ...prev,
+                                  [o.serialNumber]: { ...prev[o.serialNumber], note: e.target.value },
+                                }))
+                              }
+                              placeholder={
+                                pick.condition === 'DEFECTIVE' ? 'What is wrong, e.g. no display' : 'Note, optional'
+                              }
+                              aria-invalid={showErrors && pick.condition === 'DEFECTIVE' && !pick.note.trim()}
+                              className="h-9 text-sm"
+                              maxLength={500}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {l.looseMax > 0 && (
+                <div className="mt-2.5 flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">
+                    {l.options.length > 0 ? 'Units without a serial' : 'Quantity back'}
+                  </span>
+                  <Stepper
+                    value={l.looseCount}
+                    max={l.looseMax}
+                    onChange={(n) => setLoose((prev) => ({ ...prev, [l.item.productId]: n }))}
+                  />
+                </div>
+              )}
+
+              {l.quantity > 0 && (
+                <p className="mt-2 text-right text-xs text-muted-foreground">
+                  {l.quantity} {l.quantity === 1 ? 'unit' : 'units'} ·{' '}
+                  <span className="font-medium text-foreground">
+                    {formatCurrency(Number(l.item.netUnitPrice) * l.quantity)} credit
+                  </span>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="return-reason">Reason</Label>
+          <Input
+            id="return-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Not selling, damaged, wrong model"
+            aria-invalid={showErrors && !reason.trim()}
+            maxLength={500}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="return-date">Return date</Label>
+          <Input id="return-date" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
+        </div>
+      </div>
+
+      {refund > 0 && (
+        <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3 text-sm">
+          <span className="text-muted-foreground">
+            Credit to {order.dealer.businessName}
+            {Number(order.discount) > 0 && <span className="block text-xs">At the price paid after discount</span>}
+          </span>
+          <span className="text-lg font-semibold tabular-nums text-foreground">{formatCurrency(refund)}</span>
+        </div>
+      )}
+
+      <DialogFooter className={ORDER_FORM_FOOTER}>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={submit} loading={pending} disabled={!anyLeft}>
+          {editingReturn ? 'Save changes' : 'Record return'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function ConditionToggle({
+  value,
+  onChange,
+}: {
+  value: ProductUnitCondition;
+  onChange: (value: ProductUnitCondition) => void;
+}) {
+  return (
+    <div className="grid w-fit grid-cols-2 gap-0.5 rounded-lg border border-border bg-muted/60 p-0.5 text-xs">
+      {(['GOOD', 'DEFECTIVE'] as const).map((condition) => (
+        <button
+          key={condition}
+          type="button"
+          onClick={() => onChange(condition)}
+          aria-pressed={value === condition}
+          className={cn(
+            'rounded-md px-3 py-1.5 font-medium',
+            value === condition
+              ? condition === 'GOOD'
+                ? 'bg-card text-success shadow-xs'
+                : 'bg-card text-warning-foreground shadow-xs dark:text-warning'
+              : 'text-muted-foreground',
+          )}
+        >
+          {condition === 'GOOD' ? 'Good' : 'Defective'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Stepper({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center rounded-lg border border-border">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-9 rounded-r-none"
+        aria-label="One less"
+        disabled={value <= 0}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus className="size-4" />
+      </Button>
+      <span className="w-10 text-center text-sm tabular-nums">{value}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-9 rounded-l-none"
+        aria-label="One more"
+        disabled={value >= max}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus className="size-4" />
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Warranty replacement
+
+function WarrantyForm({
+  order,
+  units,
+  now,
+  close,
+}: {
+  order: Order;
+  units: OrderUnitLine[];
+  now: number;
+  close: () => void;
+}) {
+  const candidates = units.flatMap((line) =>
+    line.assigned
+      .filter((u) => u.status === 'SOLD' || u.status === 'ALLOCATED')
+      .map((u) => ({ ...u, productId: line.productId, productName: line.product.name })),
+  );
+  const [unitId, setUnitId] = useState<string | null>(candidates.length === 1 ? candidates[0].id : null);
+  const [fault, setFault] = useState('');
+  const [reason, setReason] = useState('Warranty claim');
+  const [serials, setSerials] = useState<string[]>([]);
+  const [findOld, setFindOld] = useState('');
+  const [findNew, setFindNew] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
+  const [showErrors, setShowErrors] = useState(false);
+  const swap = useWarrantySwapFor();
+
+  const unit = candidates.find((c) => c.id === unitId) ?? null;
+  const suggestions = useSerialSuggestions(unit ? findNew : '');
+  const fresh = !suggestions.isFetching && suggestions.data?.query === compact(findNew);
+  const newOptions: FinderOption[] = (fresh ? (suggestions.data?.units ?? []) : [])
+    .filter((u) => u.product.id === unit?.productId && u.id !== unit?.id)
+    .map((u) => ({
+      key: u.serialNumber,
+      serialNumber: u.serialNumber,
+      sub: u.order ? `On ${u.order.orderNumber}, ${u.order.dealer.businessName}` : u.product.name,
+      disabledReason: u.status !== 'IN_STOCK' ? 'Not in stock' : u.condition !== 'GOOD' ? 'Defective' : undefined,
+    }));
+  const inStock = useProductUnits(
+    { productId: unit?.productId, status: 'IN_STOCK', condition: 'GOOD', limit: 6 },
+    !!unit,
+  );
+
+  function submit() {
+    setShowErrors(true);
+    if (!unit) return toast.error('Pick the defective unit');
+    if (!fault.trim()) return toast.error('Say what is wrong with it');
+    if (serials.length !== 1) return toast.error('Scan or pick the replacement unit');
+    swap.mutate(
+      {
+        id: unit.id,
+        data: { replacementSerial: serials[0], reason: reason.trim(), faultNote: fault.trim(), idempotencyKey },
+      },
+      {
+        onSuccess: () => {
+          toast.success(`${unit.serialNumber} replaced with ${serials[0]}`);
+          close();
+        },
+        onError: (error) => {
+          toast.error(getErrorMessage(error));
+          setIdempotencyKey(newIdempotencyKey());
+        },
+      },
+    );
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-border bg-card p-2.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <p className="text-xs font-semibold text-foreground">Returned serials</p>
-        <p className="text-[11px] text-muted-foreground">
-          {min > 0 ? `Scan at least ${min}` : 'Optional'} · {line.assigned.filter((u) => u.status === 'SOLD').length}{' '}
-          sold with serials
+    <>
+      {candidates.length === 0 ? (
+        <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+          No units with a serial are on this order, so there is nothing to replace under warranty.
         </p>
-      </div>
-      <SerialScanInput
-        productId={line.productId}
-        context="SALES_RETURN"
-        orderId={orderId}
-        value={picks.map((p) => p.serial)}
-        onChange={setSerials}
-        max={max || undefined}
-        accepted={accepted}
-        onStateChange={onStateChange}
-      />
-      {picks.length > 0 && (
-        <ul className="space-y-1.5">
-          {picks.map((pick, index) => (
-            <li key={serialKey(pick.serial)} className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)] sm:items-center">
-              <span className="truncate font-mono text-xs text-foreground">{pick.serial}</span>
-              <div className="grid grid-cols-2 gap-0.5 rounded-md border border-border bg-muted/60 p-0.5 text-[11px]">
-                {(['GOOD', 'DEFECTIVE'] as const).map((condition) => (
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-foreground">Which unit is defective</p>
+          {candidates.length > 3 && (
+            <SerialFinder
+              id="swap-find"
+              text={findOld}
+              onTextChange={setFindOld}
+              placeholder="Type or scan the defective serial"
+              emptyText="No serial on this order matches"
+              options={candidates
+                .filter((c) => compact(c.serialNumber).includes(compact(findOld)))
+                .map((c) => ({ key: c.id, serialNumber: c.serialNumber, sub: c.productName }))}
+              onPick={(id) => {
+                setUnitId(id);
+                setSerials([]);
+              }}
+            />
+          )}
+          <ul className="grid max-h-72 gap-1.5 overflow-y-auto" role="radiogroup" aria-label="Defective unit">
+            {(unit && candidates.length > 3 ? [unit] : candidates).map((c) => {
+              const expired = !!c.warrantyExpiresAt && new Date(c.warrantyExpiresAt).getTime() < now;
+              const active = c.id === unitId;
+              return (
+                <li key={c.id}>
                   <button
-                    key={condition}
                     type="button"
-                    onClick={() => update(index, { condition })}
-                    aria-pressed={pick.condition === condition}
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setUnitId(c.id);
+                      setSerials([]);
+                    }}
                     className={cn(
-                      'rounded px-2 py-1 font-medium',
-                      pick.condition === condition
-                        ? condition === 'GOOD'
-                          ? 'bg-card text-success shadow-xs'
-                          : 'bg-card text-warning-foreground shadow-xs dark:text-warning'
-                        : 'text-muted-foreground',
+                      'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                      active ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50',
                     )}
                   >
-                    {condition === 'GOOD' ? 'Good' : 'Defective'}
+                    <span
+                      className={cn(
+                        'grid size-4 shrink-0 place-items-center rounded-full border',
+                        active ? 'border-primary' : 'border-muted-foreground/40',
+                      )}
+                    >
+                      {active && <span className="size-2 rounded-full bg-primary" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-sm text-foreground">{c.serialNumber}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {c.productName}
+                        {c.replacesSerial && ` · already a replacement for ${c.replacesSerial}`}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        'flex shrink-0 items-center gap-1 text-xs',
+                        !c.warrantyExpiresAt ? 'text-muted-foreground' : expired ? 'text-destructive' : 'text-success',
+                      )}
+                    >
+                      {expired ? <ShieldAlert className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
+                      {!c.warrantyExpiresAt
+                        ? 'No warranty date'
+                        : expired
+                          ? `Ended ${formatDate(c.warrantyExpiresAt)}`
+                          : `Until ${formatDate(c.warrantyExpiresAt)}`}
+                    </span>
                   </button>
-                ))}
-              </div>
-              <Input
-                value={pick.faultNote}
-                onChange={(e) => update(index, { faultNote: e.target.value })}
-                placeholder={pick.condition === 'DEFECTIVE' ? 'What is wrong? e.g. no display' : 'Note (optional)'}
-                className="h-8 text-xs"
-                maxLength={500}
-              />
-            </li>
-          ))}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
-    </div>
+
+      {unit && (
+        <div className="space-y-4 rounded-xl border border-border bg-muted/30 p-3.5">
+          <div className="space-y-1.5">
+            <Label htmlFor="swap-fault">What is wrong with {unit.serialNumber}</Label>
+            <Input
+              id="swap-fault"
+              value={fault}
+              onChange={(e) => setFault(e.target.value)}
+              placeholder="No display, lines on screen, no sound"
+              aria-invalid={showErrors && !fault.trim()}
+              maxLength={500}
+              autoFocus
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="swap-new">Replacement unit given to the customer</Label>
+            {serials.length === 1 ? (
+              <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
+                <Check className="size-4 shrink-0 text-success" />
+                <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-foreground">
+                  {serials[0]}
+                </span>
+                <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setSerials([])}>
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <SerialFinder
+                id="swap-new"
+                text={findNew}
+                onTextChange={setFindNew}
+                minChars={2}
+                loading={!fresh}
+                placeholder={`Type or scan a ${unit.productName} serial`}
+                emptyText={`No ${unit.productName} serial matches`}
+                options={newOptions}
+                onPick={(serial) => setSerials([serial])}
+              />
+            )}
+            {serials.length === 0 && !findNew && (inStock.data?.data.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-xs text-muted-foreground">In stock:</span>
+                {inStock
+                  .data!.data.filter((u) => u.id !== unit.id)
+                  .map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => setSerials([u.serialNumber])}
+                      className="rounded-full border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground hover:border-primary hover:text-primary"
+                    >
+                      {u.serialNumber}
+                    </button>
+                  ))}
+              </div>
+            )}
+            {inStock.data && inStock.data.data.length === 0 && (
+              <p className="text-xs text-destructive">No good {unit.productName} in stock to give</p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="swap-reason">Reason</Label>
+            <Input
+              id="swap-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              aria-invalid={showErrors && !reason.trim()}
+              maxLength={500}
+            />
+          </div>
+        </div>
+      )}
+
+      {unit && serials.length === 1 && (
+        <div className="grid gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm sm:grid-cols-2">
+          <div>
+            <p className="text-xs text-muted-foreground">Comes back as defective</p>
+            <p className="font-mono font-medium text-foreground">{unit.serialNumber}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Goes to {order.dealer.businessName}</p>
+            <p className="font-mono font-medium text-foreground">{serials[0]}</p>
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            The new unit keeps the same warranty
+            {unit.warrantyExpiresAt ? `, until ${formatDate(unit.warrantyExpiresAt)}` : ''}. Both serials show on
+            {order.invoice ? ` invoice ${order.invoice.invoiceNumber}` : ' the invoice'} and on each unit&apos;s
+            certificate. No stock count or money changes.
+          </p>
+        </div>
+      )}
+
+      <DialogFooter className={ORDER_FORM_FOOTER}>
+        <Button type="button" variant="outline" onClick={close}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={submit} loading={swap.isPending} disabled={candidates.length === 0}>
+          Replace unit
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
