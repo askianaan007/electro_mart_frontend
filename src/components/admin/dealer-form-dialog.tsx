@@ -5,17 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import {
-  Building2,
-  CreditCard,
-  Lock,
-  Mail,
-  MapPin,
-  Pencil,
-  Phone,
-  User,
-  UserPlus,
-} from 'lucide-react';
+import { Building2, CreditCard, Lock, Mail, MapPin, Pencil, Phone, User, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,18 +16,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useCreateDealer, useUpdateDealer } from '@/hooks/use-dealers';
+import { RepresentativePicker } from '@/components/admin/representative-picker';
 import { getErrorMessage } from '@/lib/api/error';
 import type { Dealer } from '@/lib/api/types';
 
@@ -56,6 +39,7 @@ const schema = z.object({
   status: z.enum(['ACTIVE', 'INACTIVE']),
   resetPassword: z.boolean(),
   password: z.string(),
+  representativeIds: z.array(z.string()),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -83,6 +67,7 @@ function defaultValuesFor(dealer?: Dealer): FormValues {
     status: dealer?.status ?? 'ACTIVE',
     resetPassword: false,
     password: '',
+    representativeIds: dealer?.representatives?.map((rep) => rep.id) ?? [],
   };
 }
 
@@ -139,6 +124,7 @@ export function DealerFormDialog({
       username: values.username,
       creditLimit: Number(values.creditLimit),
       unlimitedCredit: values.unlimitedCredit,
+      representativeIds: values.representativeIds,
     };
 
     if (isEdit) {
@@ -147,7 +133,7 @@ export function DealerFormDialog({
 
       updateDealer.mutate(payload, {
         onSuccess: () => {
-          toast.success('Customer account updated successfully');
+          toast.success('Customer saved');
           onOpenChange(false);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -157,7 +143,7 @@ export function DealerFormDialog({
 
       createDealer.mutate(payload, {
         onSuccess: (result) => {
-          toast.success('Customer account registered successfully');
+          toast.success('Customer added');
           onOpenChange(false);
           if (result.temporaryPassword) {
             onCreated?.({ username: values.username, temporaryPassword: result.temporaryPassword });
@@ -171,7 +157,7 @@ export function DealerFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title={isEdit ? 'Edit customer profile' : 'Register new customer'}
+        title={isEdit ? 'Edit customer' : 'Add customer'}
         className="flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl"
       >
         <DialogHeader className="shrink-0">
@@ -179,15 +165,9 @@ export function DealerFormDialog({
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               {isEdit ? <Pencil className="size-4" /> : <UserPlus className="size-4" />}
             </div>
-            <DialogTitle>
-              {isEdit ? 'Edit Customer Profile' : 'Register New Customer Account'}
-            </DialogTitle>
+            <DialogTitle>{isEdit ? 'Edit customer' : 'Add customer'}</DialogTitle>
           </div>
-          <DialogDescription>
-            {isEdit
-              ? 'Update business details, contact information, and allocated credit terms'
-              : 'Add an authorized customer to the platform with custom credit limits and login credentials'}
-          </DialogDescription>
+          <DialogDescription>Details, representatives, credit and login</DialogDescription>
         </DialogHeader>
 
         {/* Scrollable Form Content */}
@@ -196,273 +176,173 @@ export function DealerFormDialog({
             <form id="dealer-form" onSubmit={onSubmit} className="space-y-6">
               <section className="space-y-3">
                 <h3 className="text-sm font-semibold">Business &amp; contact</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="businessName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Business Name</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Building2 className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            placeholder="e.g. Apex Electronics Ltd"
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name="businessName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Business name</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <Building2 className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input placeholder="e.g. Apex Electronics Ltd" className="pl-9" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name="ownerName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Owner Name</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <User className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            placeholder="e.g. John Doe"
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="ownerName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Owner name</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <User className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input placeholder="e.g. John Doe" className="pl-9" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Contact Phone</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            placeholder="+1 (555) 000-0000"
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Phone</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <Phone className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input placeholder="077 123 4567" className="pl-9" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email (Optional)</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            type="email"
-                            placeholder="customer@company.com"
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <Mail className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input type="email" placeholder="customer@company.com" className="pl-9" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name="address"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Business Address</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <MapPin className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            placeholder="Street address..."
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="address"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Address</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <MapPin className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input placeholder="Street and town" className="pl-9" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
+                  <FormField
+                    control={form.control}
+                    name="district"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>District</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Colombo" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </section>
+
+              <section className="space-y-3 border-t border-border pt-5">
+                <div>
+                  <h3 className="text-sm font-semibold">Representatives</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Electro Mart by default. Choose one or more representatives to hand the customer over.
+                  </p>
+                </div>
                 <FormField
                   control={form.control}
-                  name="district"
-                  render={({ field }) => (
+                  name="representativeIds"
+                  render={({ field, fieldState }) => (
                     <FormItem>
-                      <FormLabel>District / Region</FormLabel>
                       <FormControl>
-                        <Input
-                          placeholder="e.g. Central District"
-                                                    {...field}
+                        <RepresentativePicker
+                          value={field.value}
+                          onChange={field.onChange}
+                          invalid={!!fieldState.error}
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-
-              </div>
               </section>
 
               <section className="space-y-3 border-t border-border pt-5">
                 <h3 className="text-sm font-semibold">Login &amp; credit</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="username"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Login Username</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="username"
-                          className="font-medium"
-                          {...field}
-                          onChange={(e) => {
-                            usernameTouched.current = true;
-                            field.onChange(e);
-                          }}
-                        />
-                      </FormControl>
-                      {!isEdit && (
-                        <FormDescription className="text-xs">
-                          Auto-suggested from business name
-                        </FormDescription>
-                      )}
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="creditLimit"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Allocated Credit Limit</FormLabel>
-                      <FormControl>
-                        <div className="relative">
-                          <CreditCard className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            disabled={unlimitedCredit}
-                            className="pl-9"
-                            {...field}
-                          />
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              {/* Credit Options & Status */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="unlimitedCredit"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between gap-3 rounded-lg border border-border p-3">
-                      <div className="space-y-0.5">
-                        <FormLabel className="cursor-pointer">
-                          Unlimited Credit Access
-                        </FormLabel>
-                        <FormDescription className="text-xs">
-                          Bypasses credit evaluation checks
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-
-                {isEdit && (
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
-                    name="status"
+                    name="username"
                     render={({ field }) => (
-                      <FormItem className="rounded-lg border border-border p-3">
-                        <FormLabel>Account Status</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
-                          <FormControl>
-                            <SelectTrigger className="mt-1 w-full">
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="ACTIVE">Active Account</SelectItem>
-                            <SelectItem value="INACTIVE">Inactive Account</SelectItem>
-                          </SelectContent>
-                        </Select>
+                      <FormItem>
+                        <FormLabel>Username</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder="username"
+                            className="font-medium"
+                            {...field}
+                            onChange={(e) => {
+                              usernameTouched.current = true;
+                              field.onChange(e);
+                            }}
+                          />
+                        </FormControl>
+                        {!isEdit && <FormDescription className="text-xs">Made from the business name</FormDescription>}
+                        <FormMessage />
                       </FormItem>
                     )}
                   />
-                )}
-              </div>
-              </section>
 
-              {/* Password Management */}
-              <section className="space-y-3 border-t border-border pt-5">
-                <h3 className="text-sm font-semibold">Password</h3>
-              <div className="space-y-3 rounded-lg border border-border p-3">
-                <FormField
-                  control={form.control}
-                  name="resetPassword"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <FormLabel className="cursor-pointer">
-                          {isEdit ? 'Set Custom Password' : 'Specify Initial Password'}
-                        </FormLabel>
-                        <FormDescription className="text-xs">
-                          {isEdit
-                            ? 'Enable to manually override the customer password'
-                            : 'Leave off to auto-generate a secure temporary password'}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-                {resetPassword && (
                   <FormField
                     control={form.control}
-                    name="password"
+                    name="creditLimit"
                     render={({ field }) => (
-                      <FormItem className="pt-1">
-                        <FormLabel>Password</FormLabel>
+                      <FormItem>
+                        <FormLabel>Credit limit</FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <CreditCard className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
-                              type="password"
-                              placeholder="••••••••"
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              disabled={unlimitedCredit}
                               className="pl-9"
                               {...field}
                             />
@@ -472,8 +352,93 @@ export function DealerFormDialog({
                       </FormItem>
                     )}
                   />
-                )}
-              </div>
+                </div>
+
+                {/* Credit Options & Status */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name="unlimitedCredit"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between gap-3 rounded-lg border border-border p-3">
+                        <div className="space-y-0.5">
+                          <FormLabel className="cursor-pointer">Unlimited credit</FormLabel>
+                          <FormDescription className="text-xs">Orders are never stopped by the limit</FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+
+                  {isEdit && (
+                    <FormField
+                      control={form.control}
+                      name="status"
+                      render={({ field }) => (
+                        <FormItem className="rounded-lg border border-border p-3">
+                          <FormLabel>Status</FormLabel>
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <FormControl>
+                              <SelectTrigger className="mt-1 w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="ACTIVE">Active</SelectItem>
+                              <SelectItem value="INACTIVE">Inactive</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
+              </section>
+
+              {/* Password Management */}
+              <section className="space-y-3 border-t border-border pt-5">
+                <h3 className="text-sm font-semibold">Password</h3>
+                <div className="space-y-3 rounded-lg border border-border p-3">
+                  <FormField
+                    control={form.control}
+                    name="resetPassword"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <FormLabel className="cursor-pointer">
+                            {isEdit ? 'Set a new password' : 'Choose the password'}
+                          </FormLabel>
+                          <FormDescription className="text-xs">
+                            {isEdit ? 'Turn on to type a new one' : 'Leave off to make one for you'}
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                  {resetPassword && (
+                    <FormField
+                      control={form.control}
+                      name="password"
+                      render={({ field }) => (
+                        <FormItem className="pt-1">
+                          <FormLabel>Password</FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                              <Input type="password" placeholder="••••••••" className="pl-9" {...field} />
+                            </div>
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
               </section>
             </form>
           </Form>
@@ -485,7 +450,7 @@ export function DealerFormDialog({
             Cancel
           </Button>
           <Button type="submit" form="dealer-form" disabled={pending} loading={pending}>
-            {isEdit ? 'Save Changes' : 'Register Customer'}
+            {isEdit ? 'Save' : 'Add customer'}
           </Button>
         </DialogFooter>
       </DialogContent>

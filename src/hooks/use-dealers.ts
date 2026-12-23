@@ -1,10 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/endpoints';
-import { orderKeys } from './use-orders';
-import { invoiceKeys } from './use-invoices';
-import { paymentKeys } from './use-payments';
-import { productKeys } from './use-products';
-import { inventoryKeys } from './use-inventory';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import type { PaginationParams } from '@/lib/api/types';
 
@@ -15,7 +10,7 @@ export const dealerKeys = {
   detail: (id: string) => [...dealerKeys.all, 'detail', id] as const,
 };
 
-export function useCustomer(params: PaginationParams & { status?: string }) {
+export function useCustomer(params: PaginationParams & { status?: string; representativeId?: string }) {
   return useQuery({
     queryKey: dealerKeys.list(params),
     queryFn: () => api.dealers.list(params),
@@ -83,20 +78,3 @@ export function useDeleteDealer() {
   });
 }
 
-export function useClearDealerData(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (password: string) => api.dealers.clearData(id, password),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: dealerKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: dealerKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: orderKeys.all });
-      queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
-      queryClient.invalidateQueries({ queryKey: paymentKeys.all });
-      queryClient.invalidateQueries({ queryKey: productKeys.all });
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ['product-units'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-  });
-}

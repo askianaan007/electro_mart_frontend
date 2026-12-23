@@ -25,6 +25,7 @@ import { ApiError } from '@/lib/api/client';
 import { SIDE_META, STATUS_META, STATUS_ORDER } from '@/lib/cheque-flow';
 import { businessToday, cn } from '@/lib/utils';
 import type { ChequeFlowDirection, ChequeFlowEntry, ChequeFlowStatus } from '@/lib/api/types';
+import { BankSelect } from '@/components/cheque/bank-select';
 
 const schema = z
   .object({
@@ -224,17 +225,12 @@ export function ChequeFormDialog({
               <FormField
                 control={form.control}
                 name="bankName"
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem>
                     <FormLabel>Bank</FormLabel>
                     <FormControl>
-                      <Input list={`${listId}-banks`} autoComplete="off" placeholder="e.g. BOC" {...field} />
+                      <BankSelect value={field.value ?? ''} onChange={field.onChange} invalid={!!fieldState.error} />
                     </FormControl>
-                    <datalist id={`${listId}-banks`}>
-                      {options?.banks.map((b) => (
-                        <option key={b} value={b} />
-                      ))}
-                    </datalist>
                     <FormMessage />
                   </FormItem>
                 )}

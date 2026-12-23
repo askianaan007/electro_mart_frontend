@@ -38,6 +38,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { HeroKpiCard } from '@/components/admin/dashboard/hero-kpi-card';
 import { useAdminDashboard } from '@/hooks/use-dashboard';
 import { TableSkeleton } from '@/components/loading-state';
+import { ChequeViewButton, paymentCheque, paymentChequeDetails } from '@/components/cheque/cheque-view';
 import { PaymentStatusBadge, ChequeStatusBadge } from '@/components/status-badge';
 import { RecordPaymentDialog } from '@/components/admin/record-payment-dialog';
 import { RowActionsMenu, StatusMenuBadge } from '@/components/row-actions';
@@ -539,14 +540,19 @@ function PaymentHistoryTab({
   function chequeDetails(payment: Payment) {
     if (payment.mode !== 'CHEQUE') return null;
     return (
-      <div className="text-xs text-muted-foreground">
+      <div className="space-y-1 text-xs text-muted-foreground">
         <p className="font-medium text-foreground">
-          {payment.bankName ?? '-'} {payment.chequeNumber ? `#${payment.chequeNumber}` : ''}
+          {payment.bankName || 'Unknown bank'} {payment.chequeNumber ? `· Cheque No ${payment.chequeNumber}` : ''}
         </p>
         <p>
-          Cheque {payment.chequeDate ? formatDate(payment.chequeDate) : '-'} &middot; Collected{' '}
-          {payment.collectedDate ? formatDate(payment.collectedDate) : '-'}
+          Cheque {payment.chequeDate ? formatDate(payment.chequeDate) : 'not dated'} &middot; Collected{' '}
+          {payment.collectedDate ? formatDate(payment.collectedDate) : 'not recorded'}
         </p>
+        <ChequeViewButton
+          cheque={paymentCheque(payment)}
+          details={paymentChequeDetails(payment)}
+          title={payment.chequeNumber ? `Cheque No ${payment.chequeNumber}` : 'Cheque'}
+        />
       </div>
     );
   }
@@ -787,7 +793,7 @@ function PaymentHistoryTab({
 
           <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
             {data.data.map((payment) => (
-              <div key={payment.id} className="min-w-0 rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]">
+              <div key={payment.id} data-cheque-row className="min-w-0 rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   <span className="break-words font-medium"><PaymentCustomerLink id={payment.dealerId} name={payment.dealer?.businessName} /></span>
                   <span className="min-w-0 font-semibold tabular-nums">
@@ -973,7 +979,7 @@ function DeletedPaymentsTab() {
 
           <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
             {data.data.map((payment) => (
-              <div key={payment.id} className="min-w-0 rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]">
+              <div key={payment.id} data-cheque-row className="min-w-0 rounded-lg border border-border bg-card p-3.5 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                   <span className="break-words font-medium"><PaymentCustomerLink id={payment.dealerId} name={payment.dealer?.businessName} /></span>
                   <span className="min-w-0 font-semibold tabular-nums">{formatCurrency(payment.amount)}</span>

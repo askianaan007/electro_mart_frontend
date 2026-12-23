@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { usePaySettlement } from '@/hooks/use-commission';
 import { getErrorMessage } from '@/lib/api/error';
 import type { PaymentMode } from '@/lib/api/types';
+import { BankSelect } from '@/components/cheque/bank-select';
 
 const schema = z.object({
   mode: z.enum(['CASH', 'CHEQUE', 'BANK_TRANSFER']),
@@ -128,11 +129,11 @@ export function PaySettlementDialog({
                 <FormField
                   control={form.control}
                   name="bankName"
-                  render={({ field }) => (
+                  render={({ field, fieldState }) => (
                     <FormItem>
                       <FormLabel>Bank</FormLabel>
                       <FormControl>
-                        <Input {...field} />
+                        <BankSelect value={field.value ?? ''} onChange={field.onChange} invalid={!!fieldState.error} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

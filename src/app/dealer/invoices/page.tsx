@@ -11,6 +11,7 @@ import { SectionHeader } from '@/components/section-header';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
 import { PaymentStatusBadge } from '@/components/status-badge';
+import { displayPaymentStatus } from '@/lib/invoice-money';
 import { StatCard } from '@/components/stat-card';
 import { useInvoices } from '@/hooks/use-invoices';
 import { useDealerDashboard } from '@/hooks/use-dashboard';
@@ -85,7 +86,7 @@ export default function DealerInvoicesPage() {
                           {formatCurrency(invoice.grandTotal)}
                         </TableCell>
                         <TableCell>
-                          <PaymentStatusBadge status={invoice.paymentStatus} />
+                          <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -108,7 +109,7 @@ export default function DealerInvoicesPage() {
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-xs text-muted-foreground">{formatDate(invoice.createdAt)}</span>
-                      <PaymentStatusBadge status={invoice.paymentStatus} />
+                      <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
                     </div>
                   </div>
                 ))}

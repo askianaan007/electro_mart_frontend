@@ -10,6 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { BankSelect } from '@/components/cheque/bank-select';
+import { ChequeMockup } from '@/components/cheque/cheque-mockup';
+import { BUSINESS_NAME } from '@/components/cheque/cheque-view';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { DuplicateConfirmDialog } from '@/components/admin/duplicate-confirm-dialog';
 import { undoErrorMessage, useCreatePayment, useUndoPayment, useUpdatePayment } from '@/hooks/use-payments';
@@ -34,6 +38,7 @@ const schema = z
     bankName: z.string(),
     chequeNumber: z.string(),
     chequeDate: z.string(),
+    chequeCrossed: z.boolean(),
     collectedDate: z.string(),
     remarks: z.string(),
   })
@@ -43,7 +48,7 @@ const schema = z
     }
     if (data.mode !== 'CHEQUE') return;
     if (!data.bankName.trim()) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bankName'], message: 'Bank name is required for cheques' });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bankName'], message: 'Choose the bank, or type its name' });
     }
     if (!data.chequeNumber.trim()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['chequeNumber'], message: 'Cheque number is required' });
@@ -76,6 +81,7 @@ function defaultValuesFor(payment?: Payment | null): FormValues {
     bankName: payment?.bankName ?? '',
     chequeNumber: payment?.chequeNumber ?? '',
     chequeDate: payment?.chequeDate ? payment.chequeDate.slice(0, 10) : '',
+    chequeCrossed: payment?.chequeCrossed ?? false,
     collectedDate: payment?.collectedDate ? payment.collectedDate.slice(0, 10) : businessToday(),
     remarks: payment?.remarks ?? '',
   };
@@ -139,6 +145,14 @@ export function RecordPaymentDialog({
 
   const mode = form.watch('mode');
   const amount = Number(form.watch('amount')) || 0;
+  const [bankName, chequeNumber, chequeDate, chequeCrossed, amountText] = form.watch([
+    'bankName',
+    'chequeNumber',
+    'chequeDate',
+    'chequeCrossed',
+    'amount',
+  ]);
+  const chequeValues = { bankName, chequeNumber, chequeDate, chequeCrossed, amount: amountText };
   // Money above the balance is kept in the dealer's wallet, never refused.
   const isWallet = mode === 'WALLET';
   const excess = effectiveInvoice && !isWallet ? Math.round((amount - Math.max(remaining, 0)) * 100) / 100 : 0;
@@ -192,6 +206,7 @@ export function RecordPaymentDialog({
       bankName: values.mode === 'CHEQUE' ? values.bankName : undefined,
       chequeNumber: values.mode === 'CHEQUE' ? values.chequeNumber : undefined,
       chequeDate: values.mode === 'CHEQUE' ? values.chequeDate : undefined,
+      chequeCrossed: values.mode === 'CHEQUE' ? values.chequeCrossed : undefined,
       collectedDate: values.mode === 'CHEQUE' ? values.collectedDate : undefined,
       remarks: values.remarks || undefined,
       ...(excess > 0 && { excessToWallet: true }),
@@ -385,10 +400,12 @@ export function RecordPaymentDialog({
                     name="bankName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Bank name</FormLabel>
-                        <FormControl>
-                          <Input placeholder="Enter bank name" className="max-sm:h-11" {...field} />
-                        </FormControl>
+                        <FormLabel>Bank</FormLabel>
+                        <BankSelect
+                          value={field.value}
+                          onChange={field.onChange}
+                          invalid={!!form.formState.errors.bankName}
+                        />
                         <FormMessage />
                       </FormItem>
                     )}
@@ -433,6 +450,35 @@ export function RecordPaymentDialog({
                         <FormMessage />
                       </FormItem>
                     )}
+                  />
+                </div>
+                <FormField
+                  control={form.control}
+                  name="chequeCrossed"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5">
+                      <div className="min-w-0">
+                        <FormLabel className="text-sm">Crossed cheque</FormLabel>
+                        <p className="text-xs text-muted-foreground">Two lines with A/C Payee Only</p>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground">Preview</p>
+                  <ChequeMockup
+                    cheque={{
+                      bankName: chequeValues.bankName,
+                      chequeNumber: chequeValues.chequeNumber,
+                      amount: chequeValues.amount || 0,
+                      date: chequeValues.chequeDate || null,
+                      payee: BUSINESS_NAME,
+                      drawer: effectiveInvoice?.dealer?.businessName,
+                      crossed: chequeValues.chequeCrossed,
+                    }}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">

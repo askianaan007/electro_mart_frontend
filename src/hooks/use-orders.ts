@@ -32,11 +32,12 @@ export const orderKeys = {
   detail: (id: string) => [...orderKeys.all, 'detail', id] as const,
 };
 
-export function useOrders(params: OrderParams) {
+export function useOrders(params: OrderParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: orderKeys.list(params),
     queryFn: () => api.orders.list(params),
     placeholderData: (prev) => prev,
+    enabled: options?.enabled ?? true,
   });
 }
 

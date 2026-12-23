@@ -331,10 +331,10 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                           <td className="border border-black px-1.5 py-1 text-center">{item.quantity}</td>
                           <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(item.unitPrice)}</td>
                           <td className="border border-black px-1.5 py-1 text-center">
-                            {allocatedDiscount > 0 ? `${discountPct.toFixed(1)}%` : '-'}
+                            {allocatedDiscount > 0 ? `${discountPct.toFixed(1)}%` : 'None'}
                           </td>
                           <td className="border border-black px-1.5 py-1 text-right">
-                            {allocatedDiscount > 0 ? formatCurrency(allocatedDiscount) : '-'}
+                            {allocatedDiscount > 0 ? formatCurrency(allocatedDiscount) : 'None'}
                           </td>
                           <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(item.netLineTotal)}</td>
                         </tr>
@@ -384,12 +384,12 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       <tr>
                         <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DISCOUNT AMOUNT</td>
                         <td className="border border-black px-1.5 py-1 text-right text-red-600">
-                          {discountTotal > 0 ? `-${formatCurrency(discountTotal)}` : '-'}
+                          {discountTotal > 0 ? formatCurrency(discountTotal) : 'None'}
                         </td>
                       </tr>
                       <tr>
                         <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DELIVERY COST</td>
-                        <td className="border border-black px-1.5 py-1 text-right">-</td>
+                        <td className="border border-black px-1.5 py-1 text-right">None</td>
                       </tr>
                       <tr>
                         <td className="border border-black px-1.5 py-1 font-bold leading-tight">TOTAL NET AMOUNT DUE</td>
@@ -401,20 +401,20 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                             <tr>
                               <td className="border border-black px-1.5 py-1 font-semibold leading-tight">LESS RETURNS</td>
                               <td className="border border-black px-1.5 py-1 text-right text-red-600">
-                                -{formatCurrency(returnedAmount)}
+                                {formatCurrency(returnedAmount)}
                               </td>
                             </tr>
                           )}
                           <tr>
                             <td className="border border-black px-1.5 py-1 font-semibold leading-tight">AMOUNT PAID</td>
                             <td className="border border-black px-1.5 py-1 text-right">
-                              {money.paid > 0 ? `-${formatCurrency(money.paid)}` : '-'}
+                              {money.paid > 0 ? formatCurrency(money.paid) : 'None'}
                             </td>
                           </tr>
                           {money.credit > 0 && (
                             <tr>
                               <td className="border border-black px-1.5 py-1 font-semibold leading-tight">PAID FROM WALLET</td>
-                              <td className="border border-black px-1.5 py-1 text-right">-{formatCurrency(money.credit)}</td>
+                              <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(money.credit)}</td>
                             </tr>
                           )}
                           <tr>
@@ -510,7 +510,7 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       {span > 0 && (
                         <>
                           <td rowSpan={span} className="border border-black px-1.5 py-1 align-top">
-                            {productCodeById.get(group.productId) ?? '-'}
+                            {productCodeById.get(group.productId) ?? 'N/A'}
                           </td>
                           <td rowSpan={span} className="border border-black px-1.5 py-1 align-top">
                             {/* One line when the product has a single row here, so rows keep their height. */}

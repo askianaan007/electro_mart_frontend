@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/endpoints';
-import type { PaginationParams, PaymentStatus } from '@/lib/api/types';
+import type { InvoiceStatusFilter, PaginationParams } from '@/lib/api/types';
 
 type InvoiceParams = PaginationParams & {
-  paymentStatus?: PaymentStatus;
+  paymentStatus?: InvoiceStatusFilter;
   dealerId?: string;
   dateFrom?: string;
   dateTo?: string;

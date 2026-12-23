@@ -11,6 +11,7 @@ const ORDER_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['var
 
 const PAYMENT_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
   PAID: { label: 'Paid', variant: 'success' },
+  CHEQUE_PENDING: { label: 'Cheque Pending', variant: 'info' },
   PENDING: { label: 'Pending', variant: 'muted' },
   PARTIAL: { label: 'Partial', variant: 'warning' },
   OVERDUE: { label: 'Overdue', variant: 'destructive' },
@@ -30,6 +31,7 @@ const CHEQUE_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['va
   PENDING: { label: 'Pending', variant: 'warning' },
   CLEARED: { label: 'Cleared', variant: 'success' },
   RETURNED: { label: 'Returned', variant: 'destructive' },
+  CANCELLED: { label: 'Cancelled', variant: 'muted' },
 };
 
 const REPRESENTATIVE_STATUS_MAP: Record<string, { label: string; variant: BadgeProps['variant'] }> = {

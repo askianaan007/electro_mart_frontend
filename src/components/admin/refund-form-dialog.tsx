@@ -25,6 +25,7 @@ import { getErrorMessage } from '@/lib/api/error';
 import { isPossibleDuplicate } from '@/lib/api/duplicate';
 import { businessToday, cn, formatCurrency } from '@/lib/utils';
 import type { Refund, RefundParty } from '@/lib/api/types';
+import { BankSelect } from '@/components/cheque/bank-select';
 
 const MAX_AMOUNT = 1_000_000_000;
 
@@ -433,11 +434,11 @@ export function RefundFormDialog({
                     <FormField
                       control={form.control}
                       name="bankName"
-                      render={({ field }) => (
+                      render={({ field, fieldState }) => (
                         <FormItem>
-                          <FormLabel>Bank name</FormLabel>
+                          <FormLabel>Bank</FormLabel>
                           <FormControl>
-                            <Input placeholder="Commercial Bank" {...field} />
+                            <BankSelect value={field.value ?? ''} onChange={field.onChange} invalid={!!fieldState.error} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

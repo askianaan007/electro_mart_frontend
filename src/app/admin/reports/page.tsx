@@ -25,6 +25,7 @@ import {
   useSettlementSummaryReport,
 } from '@/hooks/use-reports';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { BUSINESS_NAME, ChequeViewButton } from '@/components/cheque/cheque-view';
 
 type ReportColumn<T> = {
   header: string;
@@ -99,7 +100,7 @@ function ReportTable<T>({
 
       <div className="space-y-3 p-4 lg:hidden">
         {rows.map((row, i) => (
-          <div key={i} className="rounded-lg border border-border bg-card p-4">
+          <div key={i} data-cheque-row className="rounded-lg border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-2">
               <span className="min-w-0 break-words font-medium">{titleCol.render(row)}</span>
               {headlineCol && (
@@ -297,12 +298,39 @@ export default function ReportsPage() {
             query={returnedCheques}
             columns={[
               { header: 'Customer', render: (r) => r.customerName },
-              { header: 'Invoice', render: (r) => r.invoiceNumber ?? '-' },
-              { header: 'Representative', render: (r) => r.representativeName ?? '-' },
-              { header: 'Cheque #', render: (r) => r.chequeNumber ?? '-' },
-              { header: 'Bank', render: (r) => r.bankName ?? '-' },
+              { header: 'Invoice No', render: (r) => r.invoiceNumber ?? 'None' },
+              { header: 'Representative', render: (r) => r.representativeName ?? 'None' },
+              {
+                header: 'Cheque No',
+                render: (r) => (
+                  <ChequeViewButton
+                    label={r.chequeNumber ?? 'No number'}
+                    title={r.chequeNumber ? `Cheque No ${r.chequeNumber}` : 'Cheque'}
+                    cheque={{
+                      bankName: r.bankName,
+                      chequeNumber: r.chequeNumber,
+                      amount: r.amount,
+                      date: null,
+                      payee: BUSINESS_NAME,
+                      drawer: r.customerName,
+                      status: 'RETURNED',
+                    }}
+                    details={[
+                      ...(r.invoiceNumber ? [{ label: 'Invoice No', value: r.invoiceNumber }] : []),
+                      {
+                        label: 'Returned on',
+                        value: r.chequeStatusUpdatedAt ? formatDate(r.chequeStatusUpdatedAt) : 'Not recorded',
+                      },
+                    ]}
+                  />
+                ),
+              },
+              { header: 'Bank', render: (r) => r.bankName ?? 'Unknown bank' },
               { header: 'Amount', render: (r) => formatCurrency(r.amount), align: 'right', headline: true },
-              { header: 'Returned On', render: (r) => (r.chequeStatusUpdatedAt ? formatDate(r.chequeStatusUpdatedAt) : '-') },
+              {
+                header: 'Returned On',
+                render: (r) => (r.chequeStatusUpdatedAt ? formatDate(r.chequeStatusUpdatedAt) : 'Not recorded'),
+              },
             ]}
           />
         </TabsContent>

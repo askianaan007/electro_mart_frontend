@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Calendar, CheckCircle2, Clock, Landmark, Loader2 } from 'lucide-react';
+import { ArrowUpRight, Calendar, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/empty-state';
 import { PaginationBar } from '@/components/pagination-bar';
 import { QueryErrorState } from '@/components/query-error-state';
 import { usePayments } from '@/hooks/use-payments';
+import { ChequeViewButton, paymentCheque, paymentChequeDetails } from '@/components/cheque/cheque-view';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 
 const PAGE_SIZE = 8;
@@ -261,11 +262,12 @@ export function PendingChequesDialog({
                           </TableCell>
 
                           <TableCell className="text-muted-foreground">
-                            <span className="inline-flex items-center gap-1">
-                              <Landmark className="size-3" />
-                              {payment.chequeNumber ?? 'N/A'}
-                              {payment.bankName ? ` · ${payment.bankName}` : ''}
-                            </span>
+                            <ChequeViewButton
+                              cheque={paymentCheque(payment)}
+                              details={paymentChequeDetails(payment)}
+                              title={payment.chequeNumber ? `Cheque No ${payment.chequeNumber}` : 'Cheque'}
+                              label={`${payment.chequeNumber ?? 'No number'}${payment.bankName ? ` · ${payment.bankName}` : ''}`}
+                            />
                           </TableCell>
 
                           <TableCell>
@@ -299,7 +301,7 @@ export function PendingChequesDialog({
                 {cheques.map((payment) => {
                   const heat = getChequeHeatmap(payment.chequeDate);
                   return (
-                    <div key={payment.id} className={cn('space-y-3 rounded-lg border bg-card p-4', heat.tileClass)}>
+                    <div key={payment.id} data-cheque-row className={cn('space-y-3 rounded-lg border bg-card p-4', heat.tileClass)}>
                       <div className="flex items-center justify-between gap-2">
                         <HeatBadge heat={heat} compact />
                         <Button variant="outline" size="sm" asChild className="shrink-0">
@@ -326,11 +328,12 @@ export function PendingChequesDialog({
                       </div>
 
                       <div className="flex items-center justify-between border-t border-border pt-2.5 text-xs">
-                        <span className="flex items-center gap-1 text-muted-foreground">
-                          <Landmark className="size-3" />
-                          {payment.chequeNumber ?? 'N/A'}
-                          {payment.bankName ? ` · ${payment.bankName}` : ''}
-                        </span>
+                        <ChequeViewButton
+                          cheque={paymentCheque(payment)}
+                          details={paymentChequeDetails(payment)}
+                          title={payment.chequeNumber ? `Cheque No ${payment.chequeNumber}` : 'Cheque'}
+                          label={`${payment.chequeNumber ?? 'No number'}${payment.bankName ? ` · ${payment.bankName}` : ''}`}
+                        />
                         <span className="text-sm font-medium text-foreground tabular-nums">
                           {formatCurrency(payment.amount)}
                         </span>

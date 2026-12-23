@@ -18,6 +18,7 @@ import { RefundFormDialog } from '@/components/admin/refund-form-dialog';
 import { useRefundRowActions } from '@/components/admin/refund-row-actions';
 import { useRefunds } from '@/hooks/use-refunds';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { ChequeViewButton, refundCheque, refundDetails } from '@/components/cheque/cheque-view';
 import type { Refund, RefundParty } from '@/lib/api/types';
 
 function partyName(refund: Refund) {
@@ -83,10 +84,18 @@ function RefundsPageContent() {
   function chequeDetails(refund: Refund) {
     if (refund.mode !== 'CHEQUE') return null;
     return (
-      <p className="text-xs text-muted-foreground">
-        {refund.bankName ?? '-'} {refund.chequeNumber ? `#${refund.chequeNumber}` : ''}
-        {refund.chequeDate ? ` · ${formatDate(refund.chequeDate)}` : ''}
-      </p>
+      <div className="text-xs text-muted-foreground">
+        <p>
+          {refund.bankName || 'Unknown bank'} {refund.chequeNumber ? `· Cheque No ${refund.chequeNumber}` : ''}
+          {refund.chequeDate ? ` · ${formatDate(refund.chequeDate)}` : ''}
+        </p>
+        <ChequeViewButton
+          className="mt-1"
+          cheque={refundCheque(refund)}
+          details={refundDetails(refund)}
+          title={refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'Cheque'}
+        />
+      </div>
     );
   }
 
@@ -227,7 +236,7 @@ function RefundsPageContent() {
 
             <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
               {data.data.map((refund) => (
-                <div key={refund.id} className="rounded-lg border border-border bg-card p-4">
+                <div key={refund.id} data-cheque-row className="rounded-lg border border-border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="break-words font-medium">{partyName(refund)}</p>
