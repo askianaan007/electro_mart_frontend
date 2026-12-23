@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/endpoints';
+import { liquidCashKeys } from '@/hooks/use-liquid-cash';
 import type { ChequeFlowFilters, ChequeFlowImportRow, ChequeFlowInput, ChequeFlowStatus } from '@/lib/api/types';
 
 export const chequeFlowKeys = {
@@ -43,7 +44,12 @@ export function useChequeFlowImports(enabled: boolean) {
 /** Every change refreshes totals, tables, alerts, timeline and chart together. */
 function useInvalidate() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: chequeFlowKeys.all });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: chequeFlowKeys.all }),
+      // A cleared or bounced cheque moves cash in hand, used by Money needed.
+      queryClient.invalidateQueries({ queryKey: liquidCashKeys.all }),
+    ]);
 }
 
 export function useCreateChequeFlow() {

@@ -1,7 +1,22 @@
 import type { ChequeFlowEntry, ChequeFlowSummary } from '@/lib/api/types';
-import { formatCurrency } from '@/lib/utils';
-import { bySide, formatDay, groupByMonth, monthLabel, sideTotals, STATUS_META } from '@/lib/cheque-flow';
-import { GREEN, RED, SLATE_300, SLATE_500, SLATE_900, loadImageDataUrl } from '@/lib/statement-pdf';
+import { bySide, groupByMonth, monthLabel, SIDE_META, sideTotals, STATUS_META } from '@/lib/cheque-flow';
+import { businessToday } from '@/lib/utils';
+import {
+  amount,
+  FIRST_PAGE_TOP,
+  GREEN_TEXT,
+  GREY_TEXT,
+  loadPdf,
+  NEXT_PAGE_TOP,
+  ORANGE_TEXT,
+  pdfDate,
+  pdfTools,
+  RED_TEXT,
+  TILE,
+  YELLOW,
+  type Rgb,
+  type Tile,
+} from '@/lib/pdf-report-kit';
 
 export interface ChequeFlowExportOptions {
   /** e.g. "October 2026" or "All months". */
@@ -11,9 +26,10 @@ export interface ChequeFlowExportOptions {
   entries: ChequeFlowEntry[];
   summary: ChequeFlowSummary;
   fileBase: string;
+  /** Cash in hand now, when Money needed uses it. */
+  cash?: number;
 }
 
-const ORANGE: [number, number, number] = [220, 104, 3];
 const GREEN_HEX = '#079455';
 const ORANGE_HEX = '#DC6803';
 
@@ -217,193 +233,213 @@ export async function downloadChequeFlowExcel(options: ChequeFlowExportOptions) 
 // PDF
 // ---------------------------------------------------------------------------
 
-/** Branded A4 landscape PDF: summary strip, then per month the two sides side by side with totals. */
+/**
+ * The cheque flow PDF in the same style as the Invoices report: company header,
+ * one row of totals, then Customer cheques and Supplier cheques as two plain
+ * tables (grouped by month when all months are shown), each closing with its
+ * pending, cleared and total lines.
+ */
 export async function downloadChequeFlowPdf(options: ChequeFlowExportOptions) {
-  const [{ default: jsPDF }, { default: autoTable }, headerImage] = await Promise.all([
-    import('jspdf'),
-    import('jspdf-autotable'),
-    loadImageDataUrl('/invoice-header_landscape.png').catch(() => null),
-  ]);
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const M = 10;
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const contentWidth = pageWidth - M * 2;
-  const headerHeight = headerImage ? contentWidth / (2000 / 160) : 0;
-  const generatedOn = new Date().toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  const top = 6 + headerHeight + 16;
-  function letterhead() {
-    if (headerImage) doc.addImage(headerImage, 'PNG', M, 6, contentWidth, headerHeight);
-    const y = 6 + headerHeight + 6;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(...SLATE_900);
-    doc.text(`CHEQUE FLOW: ${options.periodLabel.toUpperCase()}`, M, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...(options.filterLabel ? ORANGE : SLATE_500));
-    doc.text(
-      options.filterLabel ? `Filtered: ${options.filterLabel}, totals cover filtered cheques only` : 'All cheques',
-      M,
-      y + 5,
-    );
-    doc.setTextColor(...SLATE_500);
-    doc.text(`Generated ${generatedOn} · LKR`, pageWidth - M, y, { align: 'right' });
-  }
-
-  // Summary strip: 7 boxes.
+  const { doc, autoTable, logo } = await loadPdf();
+  const kit = pdfTools(doc, logo);
   const s = options.summary;
-  const boxes: [string, number, [number, number, number]][] = [
-    ['Customer total', s.receivable.total, GREEN],
-    ['Pending to receive', s.receivable.pending, GREEN],
-    ['Cleared receipts', s.receivable.cleared, GREEN],
-    ['Supplier total', s.payable.total, ORANGE],
-    ['Pending to pay', s.payable.pending, ORANGE],
-    ['Cleared payments', s.payable.cleared, ORANGE],
-    [s.netPending < 0 ? 'Additional funds required' : 'Net pending flow', s.netPending, s.netPending < 0 ? RED : GREEN],
+  const today = businessToday();
+  const cheques = (n: number) => `${n} ${n === 1 ? 'cheque' : 'cheques'}`;
+
+  // One row of tiles, nothing else, on page 1.
+  const chequeShort = Math.max(0, -s.netPending);
+  const cash = options.cash === undefined ? undefined : Math.max(0, options.cash);
+  const needed = Math.max(0, chequeShort - (cash ?? 0));
+  const tiles: Tile[] = [
+    {
+      label: 'To receive',
+      value: amount(s.receivable.pending),
+      caption: `${cheques(s.receivable.pendingCount)} pending`,
+      colour: TILE.green,
+    },
+    {
+      label: 'To pay',
+      value: amount(s.payable.pending),
+      caption: `${cheques(s.payable.pendingCount)} pending`,
+      colour: TILE.orange,
+    },
+    {
+      label: 'Received',
+      value: amount(s.receivable.cleared),
+      caption: `${cheques(s.receivable.clearedCount)} cleared`,
+      colour: TILE.sky,
+    },
+    {
+      label: 'Paid out',
+      value: amount(s.payable.cleared),
+      caption: `${cheques(s.payable.clearedCount)} cleared`,
+      colour: TILE.indigo,
+    },
   ];
-  letterhead();
-  const gap = 2.5;
-  const boxW = (contentWidth - gap * (boxes.length - 1)) / boxes.length;
-  boxes.forEach(([label, value, color], i) => {
-    const x = M + i * (boxW + gap);
-    doc.setDrawColor(...SLATE_300);
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(x, top, boxW, 15, 1.5, 1.5, 'FD');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
-    doc.setTextColor(...SLATE_500);
-    doc.text(label.toUpperCase(), x + 2.5, top + 5.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(...color);
-    doc.text(`${value < 0 ? '-' : ''}${formatCurrency(Math.abs(value))}`, x + 2.5, top + 11.5);
-  });
-  const bouncedNote = [
-    s.receivable.bounced || s.receivable.cancelled
-      ? `Customer bounced ${formatCurrency(s.receivable.bounced)}, cancelled ${formatCurrency(s.receivable.cancelled)}`
-      : '',
-    s.payable.bounced || s.payable.cancelled
-      ? `Supplier bounced ${formatCurrency(s.payable.bounced)}, cancelled ${formatCurrency(s.payable.cancelled)}`
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(7);
-  doc.setTextColor(...SLATE_500);
-  doc.text(
-    `Net pending compares pending cheques only; it does not include the bank balance.${bouncedNote ? `  Not in totals: ${bouncedNote}.` : ''}`,
-    M,
-    top + 20,
-  );
-
-  const sideHead = ['Date', 'Cheque No', 'Bank', 'Name', 'Inv. Ref', 'Status', 'Amount'];
-  const cells = (e: ChequeFlowEntry | null) =>
-    e
-      ? [
-          formatDay(e.chequeDate),
-          e.chequeNumber ?? '-',
-          e.bankName,
-          e.partyName,
-          e.invoiceRef ?? '',
-          e.status === 'CLEARED' && e.clearedDate ? `Cleared ${formatDay(e.clearedDate)}` : statusText(e),
-          formatCurrency(e.amount),
-        ]
-      : sideHead.map(() => '');
-
-  let startY = top + 25;
-  const months = groupByMonth(options.entries);
-  if (months.length === 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.text('No cheques for this period.', M, startY + 6);
+  if (needed > 0) {
+    tiles.push({
+      label: 'Money needed',
+      value: amount(needed),
+      caption: cash === undefined ? 'More to pay than to receive' : `After ${amount(cash)} cash in hand`,
+      colour: TILE.crimson,
+    });
+  } else if (chequeShort > 0) {
+    tiles.push({
+      label: 'Covered by cash',
+      value: amount((cash ?? 0) - chequeShort),
+      caption: 'Cash left after pending cheques',
+      colour: TILE.green,
+    });
+  } else {
+    tiles.push({
+      label: 'After pending cheques',
+      value: amount(s.netPending),
+      caption: s.netPending > 0 ? 'More to receive than to pay' : 'In and out are even',
+      colour: TILE.green,
+    });
   }
-  for (const { month, entries } of months) {
-    const pairs = pairRows(entries);
-    const ct = sideTotals(bySide(entries, 'RECEIVABLE'));
-    const st = sideTotals(bySide(entries, 'PAYABLE'));
-    const totalRow = (label: string, a: number, b: number) => [
-      ...Array(5).fill(''),
-      label,
-      formatCurrency(a),
-      '',
-      ...Array(5).fill(''),
-      label,
-      formatCurrency(b),
+  let y = kit.dashboard(FIRST_PAGE_TOP, 'Cheque summary', tiles) + 5;
+
+  const coloured = (content: string, colour: Rgb, bold = false) => ({
+    content,
+    styles: { textColor: colour, ...(bold && { fontStyle: 'bold' as const }) },
+  });
+  const statusCell = (e: ChequeFlowEntry) => {
+    const colour =
+      e.status === 'CLEARED'
+        ? GREEN_TEXT
+        : e.status === 'BOUNCED'
+          ? RED_TEXT
+          : e.status === 'PENDING'
+            ? ORANGE_TEXT
+            : GREY_TEXT;
+    const label =
+      e.status === 'CLEARED' && e.clearedDate ? `Cleared\n${pdfDate(e.clearedDate)}` : STATUS_META[e.status].label;
+    return coloured(label, colour, true);
+  };
+  /** How far the cheque date is from today, for pending cheques only. */
+  const whenCell = (e: ChequeFlowEntry) => {
+    if (e.status !== 'PENDING') return coloured('N/A', GREY_TEXT);
+    const days = Math.round((Date.parse(e.chequeDate) - Date.parse(today)) / 86_400_000);
+    if (days < 0) return coloured(`${-days} ${days === -1 ? 'day' : 'days'} late`, RED_TEXT, true);
+    if (days === 0) return coloured('Today', ORANGE_TEXT, true);
+    return coloured(`In ${days} ${days === 1 ? 'day' : 'days'}`, days <= 7 ? ORANGE_TEXT : GREEN_TEXT, true);
+  };
+  const notCounted = (e: ChequeFlowEntry) => e.status === 'BOUNCED' || e.status === 'CANCELLED';
+  const showMonths = groupByMonth(options.entries).length > 1;
+
+  for (const direction of ['RECEIVABLE', 'PAYABLE'] as const) {
+    const meta = SIDE_META[direction];
+    const entries = bySide(options.entries, direction);
+    const totals = sideTotals(entries);
+    const amountColour = direction === 'RECEIVABLE' ? GREEN_TEXT : ORANGE_TEXT;
+
+    // Room for the bar, the head and a row; otherwise start on a new page.
+    if (y > kit.pageHeight - 38) {
+      doc.addPage();
+      y = NEXT_PAGE_TOP + 2;
+    }
+    y = kit.sectionBar(y, meta.title);
+
+    const row = (e: ChequeFlowEntry) => [
+      pdfDate(e.chequeDate),
+      whenCell(e),
+      e.chequeNumber || 'No number',
+      e.bankName || 'Unknown bank',
+      [e.partyName, e.source === 'MANUAL' ? '' : (e.kindLabel ?? `From ${e.sourceLabel}`)].filter(Boolean).join('\n'),
+      [e.invoiceRef, e.remarks].filter(Boolean).join('\n') || 'None',
+      statusCell(e),
+      notCounted(e) ? coloured(amount(e.amount), GREY_TEXT) : coloured(amount(e.amount), amountColour, true),
     ];
+    const body =
+      entries.length === 0
+        ? [
+            [
+              {
+                content: `No ${meta.short.toLowerCase()} cheques`,
+                colSpan: 8,
+                styles: { halign: 'center' as const, textColor: GREY_TEXT },
+              },
+            ],
+          ]
+        : showMonths
+          ? groupByMonth(entries).flatMap(({ month, entries: list }) => [
+              [
+                { content: monthLabel(month), colSpan: 7, styles: kit.groupStyle },
+                { content: amount(sideTotals(list).total), styles: { ...kit.groupStyle, halign: 'right' as const } },
+              ],
+              ...list.map(row),
+            ])
+          : entries.map(row);
+
+    const foot: object[][] = [
+      [
+        {
+          content: `Pending, ${cheques(totals.pendingCount)}`,
+          colSpan: 7,
+          styles: { halign: 'right' as const, fontStyle: 'normal' as const },
+        },
+        { content: amount(totals.pending), styles: { halign: 'right' as const, fontStyle: 'normal' as const } },
+      ],
+      [
+        {
+          content: `Cleared, ${cheques(totals.clearedCount)}`,
+          colSpan: 7,
+          styles: { halign: 'right' as const, fontStyle: 'normal' as const },
+        },
+        { content: amount(totals.cleared), styles: { halign: 'right' as const, fontStyle: 'normal' as const } },
+      ],
+      [
+        {
+          content: `TOTAL ${direction === 'RECEIVABLE' ? 'TO RECEIVE AND RECEIVED' : 'TO PAY AND PAID'}`,
+          colSpan: 7,
+          styles: { halign: 'right' as const },
+        },
+        { content: amount(totals.total), styles: { halign: 'right' as const, fillColor: YELLOW } },
+      ],
+    ];
+    if (totals.bounced || totals.cancelled) {
+      const parts = [
+        totals.bounced && `${amount(totals.bounced)} bounced`,
+        totals.cancelled && `${amount(totals.cancelled)} cancelled`,
+      ].filter(Boolean);
+      foot.push([
+        {
+          content: `Not counted: ${parts.join(', ')}`,
+          colSpan: 8,
+          styles: { halign: 'right' as const, fontStyle: 'normal' as const, textColor: GREY_TEXT, fontSize: 7.5 },
+        },
+      ]);
+    }
+
     autoTable(doc, {
-      startY,
-      margin: { top, left: M, right: M, bottom: 12 },
-      theme: 'grid',
-      head: [
-        [
-          {
-            content: monthLabel(month),
-            colSpan: 15,
-            styles: { fillColor: [241, 245, 249], textColor: SLATE_900, fontSize: 9 },
-          },
-        ],
-        [
-          { content: 'CUSTOMER CHEQUES: to receive', colSpan: 7, styles: { fillColor: GREEN } },
-          { content: '', styles: { fillColor: [255, 255, 255] } },
-          { content: 'SUPPLIER CHEQUES: to pay', colSpan: 7, styles: { fillColor: ORANGE } },
-        ],
-        [...sideHead, '', ...sideHead],
-      ],
-      body: [
-        ...pairs.map(([c, sp]) => [...cells(c), '', ...cells(sp)]),
-        totalRow('Pending', ct.pending, st.pending),
-        totalRow('Cleared', ct.cleared, st.cleared),
-        totalRow('Total', ct.total, st.total),
-      ],
-      styles: { fontSize: 6.8, cellPadding: 1.4, lineColor: SLATE_300, lineWidth: 0.15, overflow: 'linebreak' },
-      headStyles: { fillColor: SLATE_900, textColor: 255, fontStyle: 'bold' },
+      ...kit.tableStyle(y),
+      head: [['Cheque Date', 'When', 'Cheque Number', 'Bank', meta.party, 'Invoice or Note', 'Status', 'Amount']],
+      body,
+      foot,
       columnStyles: {
-        6: { halign: 'right', fontStyle: 'bold' },
-        7: { cellWidth: 3, fillColor: [255, 255, 255], lineWidth: 0 },
-        14: { halign: 'right', fontStyle: 'bold' },
-      },
-      didParseCell: (data) => {
-        if (data.section !== 'body') return;
-        const pairIndex = data.row.index;
-        if (pairIndex >= pairs.length) {
-          data.cell.styles.fontStyle = 'bold';
-          data.cell.styles.fillColor = [248, 250, 252];
-          return;
-        }
-        const entry = data.column.index < 7 ? pairs[pairIndex][0] : pairs[pairIndex][1];
-        if (!entry) return;
-        const col = data.column.index % 8;
-        if (col === 5) {
-          data.cell.styles.textColor =
-            entry.status === 'CLEARED'
-              ? GREEN
-              : entry.status === 'BOUNCED'
-                ? RED
-                : entry.status === 'PENDING'
-                  ? ORANGE
-                  : SLATE_500;
-        }
-        if (entry.dueState === 'overdue') data.cell.styles.fillColor = [254, 228, 226];
-      },
-      didDrawPage: () => {
-        letterhead();
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7);
-        doc.setTextColor(...SLATE_500);
-        doc.text(`Page ${doc.getNumberOfPages()}`, pageWidth - M, pageHeight - 5, { align: 'right' });
+        0: { cellWidth: 26, halign: 'center' },
+        1: { cellWidth: 24, halign: 'center' },
+        2: { cellWidth: 30, halign: 'center' },
+        3: { cellWidth: 40 },
+        5: { cellWidth: 46 },
+        6: { cellWidth: 26, halign: 'center' },
+        7: { cellWidth: 32, halign: 'right' },
       },
     });
-    startY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+    y = kit.lastTableY() + 8;
   }
+
+  const metaLines: [string, string][] = [
+    ['Period', options.periodLabel],
+    ['Showing', options.filterLabel ? options.filterLabel.replace(/^Filtered: /, '') : 'All cheques'],
+  ];
+  if (cash !== undefined) metaLines.push(['Cash in hand', amount(cash)]);
+  kit.finish(
+    'Cheque Flow Report',
+    metaLines,
+    'Amounts in LKR. Bounced and cancelled cheques are not counted in totals.',
+  );
 
   doc.save(`${options.fileBase}.pdf`);
 }

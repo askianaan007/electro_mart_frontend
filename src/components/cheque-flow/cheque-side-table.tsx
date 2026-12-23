@@ -12,11 +12,9 @@ import {
   Link2,
   MoreVertical,
   Pencil,
-  Plus,
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,7 +23,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SIDE_META, STATUS_META, dueLabel, formatDay, sideTotals } from '@/lib/cheque-flow';
 import { ChequeViewButton, chequeFlowCheque, chequeFlowDetails } from '@/components/cheque/cheque-view';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -40,29 +37,87 @@ export interface ChequeRowActions {
   busyId?: string | null;
 }
 
-const ROW_TINT: Record<NonNullable<ChequeFlowEntry['dueState']>, string> = {
-  overdue: 'bg-destructive/[0.07] hover:bg-destructive/10',
-  today: 'bg-warning/[0.12] hover:bg-warning/15',
-  soon: 'bg-warning/[0.05] hover:bg-warning/10',
+const STATUS_STYLE: Record<ChequeFlowStatus, { pill: string; dot: string; edge: string }> = {
+  PENDING: {
+    pill: 'bg-warning/12 text-warning-foreground ring-warning/30 dark:text-warning',
+    dot: 'bg-warning',
+    edge: 'before:bg-warning',
+  },
+  CLEARED: { pill: 'bg-success/10 text-success ring-success/25', dot: 'bg-success', edge: 'before:bg-success' },
+  BOUNCED: {
+    pill: 'bg-destructive/10 text-destructive ring-destructive/25',
+    dot: 'bg-destructive',
+    edge: 'before:bg-destructive',
+  },
+  CANCELLED: {
+    pill: 'bg-muted text-muted-foreground ring-border',
+    dot: 'bg-muted-foreground',
+    edge: 'before:bg-muted-foreground/50',
+  },
 };
 
-function DueBadge({ entry }: { entry: ChequeFlowEntry }) {
-  const label = dueLabel(entry);
-  if (!label) return null;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A small calendar tile: the cheque date at a glance. */
+function DateTile({ date, tone }: { date: string; tone: string }) {
+  const [y, m, d] = date.split('-');
+  return (
+    <div
+      className={cn(
+        'flex w-12 shrink-0 flex-col items-center self-start overflow-hidden rounded-lg border bg-card text-center shadow-xs',
+        tone,
+      )}
+      aria-hidden="true"
+    >
+      <span className="w-full py-0.5 text-[10px] font-semibold uppercase tracking-wide">{MONTHS[Number(m) - 1]}</span>
+      <span className="text-lg font-bold leading-none text-foreground tabular-nums">{Number(d)}</span>
+      <span className="pb-1 pt-0.5 text-[10px] text-muted-foreground tabular-nums">{y}</span>
+    </div>
+  );
+}
+
+function StatusPill({ entry }: { entry: ChequeFlowEntry }) {
+  const style = STATUS_STYLE[entry.status];
   return (
     <span
       className={cn(
-        'text-[11px] font-medium',
-        entry.dueState === 'overdue' ? 'text-destructive' : 'text-warning-foreground dark:text-warning',
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        style.pill,
       )}
     >
-      {label}
+      <span className={cn('size-1.5 rounded-full', style.dot)} />
+      {STATUS_META[entry.status].label}
     </span>
   );
 }
 
+function DueBadge({ entry }: { entry: ChequeFlowEntry }) {
+  const label = dueLabel(entry);
+  if (!label) return null;
+  const overdue = entry.dueState === 'overdue';
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+        overdue ? 'bg-destructive/10 text-destructive' : 'bg-warning/12 text-warning-foreground dark:text-warning',
+      )}
+    >
+      <Clock className="size-3" /> {label}
+    </span>
+  );
+}
+
+/** Bounced and cancelled cheques left out of the totals; only the parts that are there. */
+function notCountedLine(totals: { bounced: number; cancelled: number }) {
+  const parts = [
+    totals.bounced > 0 && `${formatCurrency(totals.bounced)} bounced`,
+    totals.cancelled > 0 && `${formatCurrency(totals.cancelled)} cancelled`,
+  ].filter(Boolean);
+  return `Not counted: ${parts.join(', ')}`;
+}
+
 const STATUS_ACTION: Record<ChequeFlowStatus, { label: string; icon: typeof Clock }> = {
-  CLEARED: { label: 'Mark cleared…', icon: CheckCircle2 },
+  CLEARED: { label: 'Mark cleared', icon: CheckCircle2 },
   PENDING: { label: 'Back to pending', icon: Clock },
   BOUNCED: { label: 'Mark bounced', icon: XCircle },
   CANCELLED: { label: 'Mark cancelled', icon: Ban },
@@ -80,7 +135,7 @@ function RowMenu({ entry, actions }: { entry: ChequeFlowEntry; actions: ChequeRo
         <Button
           variant="ghost"
           size="icon"
-          className="size-8"
+          className="size-8 rounded-full"
           aria-label="Cheque actions"
           loading={busy}
           disabled={busy}
@@ -93,13 +148,13 @@ function RowMenu({ entry, actions }: { entry: ChequeFlowEntry; actions: ChequeRo
           const { label, icon: Icon } = STATUS_ACTION[status];
           return (
             <DropdownMenuItem key={status} onSelect={() => actions.onStatus(entry, status)}>
-              <Icon /> {linked && status === 'CLEARED' ? 'Mark cleared' : label}
+              <Icon /> {label}
             </DropdownMenuItem>
           );
         })}
         {linked && statuses.length === 0 && (
           <DropdownMenuItem disabled className="text-xs">
-            No status change allowed now
+            No change allowed now
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -117,7 +172,7 @@ function RowMenu({ entry, actions }: { entry: ChequeFlowEntry; actions: ChequeRo
               <Pencil /> Edit
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => actions.onDelete(entry)}>
-              <Trash2 /> {entry.duplicateOf ? 'Remove manual copy…' : 'Delete…'}
+              <Trash2 /> {entry.duplicateOf ? 'Remove the copy' : 'Delete'}
             </DropdownMenuItem>
           </>
         )}
@@ -130,47 +185,127 @@ function RowMenu({ entry, actions }: { entry: ChequeFlowEntry; actions: ChequeRo
 function SourceTag({ entry }: { entry: ChequeFlowEntry }) {
   if (entry.duplicateOf) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
         <Copy className="size-3" /> Also in {entry.duplicateOf.label}, not counted
       </span>
     );
   }
   if (entry.source === 'MANUAL') return null;
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+    <span className="inline-flex items-center gap-1 rounded-full bg-primary/8 px-2 py-0.5 text-[11px] font-medium text-primary">
       <Link2 className="size-3" /> {entry.kindLabel ?? `From ${entry.sourceLabel}`}
     </span>
   );
 }
 
-function StatusCell({ entry }: { entry: ChequeFlowEntry }) {
-  const meta = STATUS_META[entry.status];
+const notCounted = (e: ChequeFlowEntry) => e.status === 'BOUNCED' || e.status === 'CANCELLED' || !!e.duplicateOf;
+
+function ChequeRow({ entry: e, actions, isIn }: { entry: ChequeFlowEntry; actions: ChequeRowActions; isIn: boolean }) {
+  const canClear = e.status === 'PENDING' && e.allowedStatuses.includes('CLEARED') && !e.duplicateOf;
+  const busy = actions.busyId === e.id;
+  const dueTone =
+    e.dueState === 'overdue'
+      ? 'border-destructive/40 text-destructive'
+      : e.dueState
+        ? 'border-warning/45 text-warning-foreground dark:text-warning'
+        : 'border-border text-muted-foreground';
   return (
-    <div className="flex flex-col items-start gap-0.5">
-      <Badge variant={meta.variant}>{meta.label}</Badge>
-      {entry.status === 'CLEARED' && (
-        <span className="text-[11px] text-muted-foreground">
-          {entry.clearedDate ? formatDay(entry.clearedDate) : 'date not recorded'}
-        </span>
+    <li
+      data-cheque-row
+      className={cn(
+        'relative flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/50',
+        // A thin coloured edge on the left says the status before anything is read.
+        "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:content-['']",
+        STATUS_STYLE[e.status].edge,
+        e.dueState === 'overdue' && 'bg-destructive/[0.04]',
+        e.dueState === 'today' && 'bg-warning/[0.07]',
+        e.duplicateOf && 'opacity-60',
       )}
-      <DueBadge entry={entry} />
-    </div>
+    >
+      <DateTile date={e.chequeDate} tone={dueTone} />
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="break-words text-sm font-semibold leading-snug">{e.partyName}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground/80">
+                {e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'No number'}
+              </span>
+              {' · '}
+              {e.bankName || 'Unknown bank'}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <p
+              className={cn(
+                'text-base font-bold tabular-nums leading-snug',
+                notCounted(e)
+                  ? 'text-muted-foreground line-through'
+                  : isIn
+                    ? 'text-success'
+                    : 'text-warning-foreground dark:text-warning',
+              )}
+            >
+              {formatCurrency(e.amount)}
+            </p>
+            <StatusPill entry={e} />
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <DueBadge entry={e} />
+          {e.status === 'CLEARED' && (
+            <span className="text-[11px] text-muted-foreground">
+              {e.clearedDate ? `Cleared on ${formatDay(e.clearedDate)}` : 'Cleared, no date'}
+            </span>
+          )}
+          <SourceTag entry={e} />
+          {e.invoiceRef && (
+            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+              {e.invoiceRef}
+            </span>
+          )}
+        </div>
+        {e.remarks && <p className="mt-1 break-words text-xs italic text-muted-foreground">{e.remarks}</p>}
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <ChequeViewButton
+            cheque={chequeFlowCheque(e)}
+            details={chequeFlowDetails(e)}
+            title={e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'Cheque'}
+          />
+          {canClear && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => actions.onStatus(e, 'CLEARED')}
+              className="h-7 rounded-full border-success/40 px-2.5 text-xs text-success hover:bg-success/10 hover:text-success"
+            >
+              <CheckCircle2 className="size-3.5" /> Mark cleared
+            </Button>
+          )}
+          <div className="ml-auto">
+            <RowMenu entry={e} actions={actions} />
+          </div>
+        </div>
+      </div>
+    </li>
   );
 }
 
-/** One side (customer or supplier) of a month: a table on wide screens, cards on phones. */
+/** One side (customer or supplier) of a month, as a list of cheque cards. */
 export function ChequeSideTable({
   direction,
   entries,
   actions,
-  onAdd,
   filtered,
   title,
 }: {
   direction: ChequeFlowDirection;
   entries: ChequeFlowEntry[];
   actions: ChequeRowActions;
-  onAdd: () => void;
   filtered: boolean;
   /** Overrides the default heading (e.g. the month in the All-months view). */
   title?: string;
@@ -180,253 +315,99 @@ export function ChequeSideTable({
   const totals = sideTotals(entries);
   const Icon = isIn ? ArrowDownLeft : ArrowUpRight;
   const tone = isIn ? 'text-success' : 'text-warning-foreground dark:text-warning';
+  const clearedShare = totals.total > 0 ? Math.round((totals.cleared / totals.total) * 100) : 0;
 
   return (
     <section
       aria-label={meta.title}
-      className={cn(
-        'flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-xs',
-        isIn ? 'border-success/30' : 'border-warning/30',
-      )}
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
     >
       <header
         className={cn(
-          'flex items-center justify-between gap-2 border-b px-4 py-3',
-          isIn ? 'border-success/20 bg-success/[0.07]' : 'border-warning/20 bg-warning/[0.08]',
+          'space-y-3 border-b px-4 py-4',
+          isIn
+            ? 'border-success/20 bg-gradient-to-br from-success/[0.10] to-transparent'
+            : 'border-warning/25 bg-gradient-to-br from-warning/[0.14] to-transparent',
         )}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn(
-              'grid size-8 shrink-0 place-items-center rounded-lg',
-              isIn ? 'bg-success/15' : 'bg-warning/15',
-            )}
-          >
-            <Icon className={cn('size-4', tone)} />
-          </span>
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold">{title ?? meta.title}</h3>
-            <p className="text-xs text-muted-foreground">
-              {entries.length} cheque{entries.length === 1 ? '' : 's'} · {meta.verb}
-            </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className={cn(
+                'grid size-10 shrink-0 place-items-center rounded-xl text-white shadow-sm',
+                isIn ? 'bg-success' : 'bg-warning',
+              )}
+            >
+              <Icon className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold">{title ?? meta.title}</h3>
+              <p className="text-xs text-muted-foreground">
+                {entries.length} cheque{entries.length === 1 ? '' : 's'}
+                {totals.pendingCount > 0 && ` · ${totals.pendingCount} ${meta.verb}`}
+              </p>
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Total</p>
+            <p className={cn('text-lg font-bold tabular-nums leading-tight', tone)}>{formatCurrency(totals.total)}</p>
           </div>
         </div>
-        <Button size="sm" variant="outline" onClick={onAdd} className="shrink-0">
-          <Plus /> Add
-        </Button>
+
+        {totals.total > 0 && (
+          <div className="space-y-1.5">
+            <div
+              className="flex h-2 overflow-hidden rounded-full bg-warning/25"
+              role="img"
+              aria-label={`${clearedShare} percent cleared`}
+            >
+              <div className="h-full rounded-full bg-success" style={{ width: `${clearedShare}%` }} />
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-success" />
+                <span className="text-muted-foreground">Cleared</span>
+                <span className="font-semibold tabular-nums">{formatCurrency(totals.cleared)}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-warning" />
+                <span className="text-muted-foreground">Pending</span>
+                <span className="font-semibold tabular-nums">{formatCurrency(totals.pending)}</span>
+              </span>
+            </div>
+          </div>
+        )}
+        {(totals.bounced > 0 || totals.cancelled > 0) && (
+          <p className="text-[11px] text-muted-foreground">{notCountedLine(totals)}</p>
+        )}
       </header>
 
       {entries.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center">
-          <p className="text-sm text-muted-foreground">
-            {filtered ? 'No cheques match the filters.' : `No ${meta.short.toLowerCase()} cheques this month.`}
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+          <span
+            className={cn('grid size-11 place-items-center rounded-full', isIn ? 'bg-success/10' : 'bg-warning/12')}
+          >
+            <Icon className={cn('size-5', tone)} />
+          </span>
+          <p className="text-sm font-medium">
+            {filtered ? 'No matching cheques' : `No ${meta.short.toLowerCase()} cheques yet`}
           </p>
-          {!filtered && (
-            <Button size="sm" variant="ghost" onClick={onAdd}>
-              <Plus /> Add a {meta.short.toLowerCase()} cheque
-            </Button>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {filtered ? 'Try other filters' : 'They show here when one is recorded'}
+          </p>
         </div>
       ) : (
-        <>
-          {/* Wide screens */}
-          <div className="hidden flex-1 md:block">
-            <Table className="[&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date / Cheque</TableHead>
-                  <TableHead>{meta.party}</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {entries.map((e) => (
-                  <TableRow
-                    key={e.id}
-                    className={cn(e.dueState && ROW_TINT[e.dueState], e.duplicateOf && 'opacity-60')}
-                  >
-                    <TableCell className="whitespace-nowrap align-top">
-                      <p className="text-[13px] tabular-nums">{formatDay(e.chequeDate)}</p>
-                      <p className="font-mono text-xs">{e.chequeNumber ?? 'No number'}</p>
-                      <p className="text-xs text-muted-foreground">{e.bankName || 'Unknown bank'}</p>
-                      <ChequeViewButton
-                        className="mt-1"
-                        cheque={chequeFlowCheque(e)}
-                        details={chequeFlowDetails(e)}
-                        title={e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'Cheque'}
-                      />
-                    </TableCell>
-                    <TableCell className="min-w-[120px] whitespace-normal break-words align-top">
-                      <p className="text-[13px] font-medium">{e.partyName}</p>
-                      <SourceTag entry={e} />
-                      {e.invoiceRef && <p className="text-xs text-muted-foreground">{e.invoiceRef}</p>}
-                      {e.remarks && <p className="text-xs italic text-muted-foreground">{e.remarks}</p>}
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <StatusCell entry={e} />
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        'whitespace-nowrap text-right align-top font-semibold tabular-nums',
-                        (e.status === 'BOUNCED' || e.status === 'CANCELLED' || e.duplicateOf) &&
-                          'text-muted-foreground line-through',
-                      )}
-                    >
-                      {formatCurrency(e.amount)}
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <RowMenu entry={e} actions={actions} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TotalsRows totals={totals} tone={tone} colSpan={3} />
-              </TableFooter>
-            </Table>
-          </div>
-
-          {/* Phones */}
-          <ul className="divide-y divide-border md:hidden">
-            {entries.map((e) => (
-              <li
-                key={e.id}
-                data-cheque-row
-                className={cn(
-                  'flex gap-3 px-4 py-3',
-                  e.dueState && ROW_TINT[e.dueState],
-                  e.duplicateOf && 'opacity-60',
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 break-words text-sm font-medium">{e.partyName}</p>
-                    <p
-                      className={cn(
-                        'shrink-0 text-sm font-semibold tabular-nums',
-                        (e.status === 'BOUNCED' || e.status === 'CANCELLED' || e.duplicateOf) &&
-                          'text-muted-foreground line-through',
-                      )}
-                    >
-                      {formatCurrency(e.amount)}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {formatDay(e.chequeDate)} · <span className="font-mono">{e.chequeNumber ?? 'no number'}</span> ·{' '}
-                    {e.bankName || 'bank not recorded'}
-                  </p>
-                  <SourceTag entry={e} />
-                  <ChequeViewButton
-                    className="mt-1"
-                    cheque={chequeFlowCheque(e)}
-                    details={chequeFlowDetails(e)}
-                    title={e.chequeNumber ? `Cheque No ${e.chequeNumber}` : 'Cheque'}
-                  />
-                  {(e.invoiceRef || e.remarks) && (
-                    <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                      {[e.invoiceRef, e.remarks].filter(Boolean).join(' · ')}
-                    </p>
-                  )}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <Badge variant={STATUS_META[e.status].variant}>{STATUS_META[e.status].label}</Badge>
-                    {e.status === 'CLEARED' && (
-                      <span className="text-[11px] text-muted-foreground">
-                        {e.clearedDate ? `on ${formatDay(e.clearedDate)}` : 'date not recorded'}
-                      </span>
-                    )}
-                    <DueBadge entry={e} />
-                  </div>
-                </div>
-                <RowMenu entry={e} actions={actions} />
-              </li>
-            ))}
-          </ul>
-          <dl className="space-y-1 border-t bg-muted/40 px-4 py-3 text-sm md:hidden">
-            <TotalLine label="Pending" value={totals.pending} />
-            <TotalLine label="Cleared" value={totals.cleared} />
-            <TotalLine label="Total" value={totals.total} strong className={tone} />
-            {(totals.bounced > 0 || totals.cancelled > 0) && (
-              <p className="pt-1 text-xs text-muted-foreground">
-                Not in totals: bounced {formatCurrency(totals.bounced)} · cancelled {formatCurrency(totals.cancelled)}
-              </p>
-            )}
-          </dl>
-        </>
+        <ul className="divide-y divide-border">
+          {entries.map((e) => (
+            <ChequeRow key={e.id} entry={e} actions={actions} isIn={isIn} />
+          ))}
+        </ul>
       )}
       {filtered && entries.length > 0 && (
         <p className="border-t bg-warning/[0.06] px-4 py-1.5 text-[11px] font-medium text-warning-foreground dark:text-warning">
-          Filtered: totals cover the matching cheques only
+          Matching cheques only
         </p>
       )}
     </section>
-  );
-}
-
-function TotalLine({
-  label,
-  value,
-  strong,
-  className,
-}: {
-  label: string;
-  value: number;
-  strong?: boolean;
-  className?: string;
-}) {
-  return (
-    <div className={cn('flex justify-between gap-2', strong && 'font-semibold', className)}>
-      <dt>{label}</dt>
-      <dd className="tabular-nums">{formatCurrency(value)}</dd>
-    </div>
-  );
-}
-
-function TotalsRows({
-  totals,
-  tone,
-  colSpan,
-}: {
-  totals: ReturnType<typeof sideTotals>;
-  tone: string;
-  colSpan: number;
-}) {
-  return (
-    <>
-      <TableRow className="hover:bg-transparent">
-        <TableCell colSpan={colSpan} className="py-1.5 text-right text-xs text-muted-foreground">
-          Pending ({totals.pendingCount})
-        </TableCell>
-        <TableCell className="py-1.5 text-right tabular-nums">{formatCurrency(totals.pending)}</TableCell>
-        <TableCell />
-      </TableRow>
-      <TableRow className="hover:bg-transparent">
-        <TableCell colSpan={colSpan} className="py-1.5 text-right text-xs text-muted-foreground">
-          Cleared ({totals.clearedCount})
-        </TableCell>
-        <TableCell className="py-1.5 text-right tabular-nums">{formatCurrency(totals.cleared)}</TableCell>
-        <TableCell />
-      </TableRow>
-      <TableRow className="hover:bg-transparent">
-        <TableCell colSpan={colSpan} className="py-1.5 text-right text-xs font-semibold">
-          Month total
-        </TableCell>
-        <TableCell className={cn('py-1.5 text-right font-bold tabular-nums', tone)}>
-          {formatCurrency(totals.total)}
-        </TableCell>
-        <TableCell />
-      </TableRow>
-      {(totals.bounced > 0 || totals.cancelled > 0) && (
-        <TableRow className="hover:bg-transparent">
-          <TableCell
-            colSpan={colSpan + 2}
-            className="whitespace-normal py-1.5 text-right text-[11px] text-muted-foreground"
-          >
-            Not in totals: bounced {formatCurrency(totals.bounced)} · cancelled {formatCurrency(totals.cancelled)}
-          </TableCell>
-        </TableRow>
-      )}
-    </>
   );
 }

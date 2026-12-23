@@ -123,7 +123,7 @@ function LinkedStatusForm({
           {entry.kindLabel ?? `${SIDE_META[entry.direction].short} cheque`} · from {entry.sourceLabel}
         </DialogTitle>
         <DialogDescription>
-          {entry.partyName}, cheque {entry.chequeNumber ?? '(no number)'}
+          {entry.partyName}, {entry.chequeNumber ? `Cheque No ${entry.chequeNumber}` : 'No number'}
           {entry.bankName ? `, ${entry.bankName}` : ''}, {formatCurrency(entry.amount)} dated{' '}
           {formatDay(entry.chequeDate)}.
         </DialogDescription>

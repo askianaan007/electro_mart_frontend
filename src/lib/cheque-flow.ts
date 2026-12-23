@@ -13,8 +13,8 @@ export const STATUS_META: Record<
 export const STATUS_ORDER: ChequeFlowStatus[] = ['PENDING', 'CLEARED', 'BOUNCED', 'CANCELLED'];
 
 export const SIDE_META: Record<ChequeFlowDirection, { title: string; short: string; party: string; verb: string }> = {
-  RECEIVABLE: { title: 'Customer Cheques', short: 'Customer', party: 'Customer', verb: 'to receive' },
-  PAYABLE: { title: 'Supplier Cheques', short: 'Supplier', party: 'Supplier', verb: 'to pay' },
+  RECEIVABLE: { title: 'Customer cheques', short: 'Customer', party: 'Customer', verb: 'to receive' },
+  PAYABLE: { title: 'Supplier cheques', short: 'Supplier', party: 'Supplier', verb: 'to pay' },
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

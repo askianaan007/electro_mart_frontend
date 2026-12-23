@@ -47,11 +47,12 @@ export interface AdminNavGroup {
 export const adminNavGroups: AdminNavGroup[] = [
   {
     items: [
+      { label: 'Cheque Flow', href: '/admin/cheque-flow', icon: CalendarClock },
       { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
       { label: 'Sales Analysis', href: '/admin/sales-analysis', icon: LineChart },
     ],
   },
-   {
+  {
     label: 'Products',
     items: [
       { label: 'Inventory', href: '/admin/inventory', icon: Boxes },
@@ -67,7 +68,7 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: 'Sales Returns', href: '/admin/sales-returns', icon: Undo2 },
     ],
   },
-    {
+  {
     label: 'Customers',
     items: [
       { label: 'Customer', href: '/admin/dealers', icon: Users },
@@ -76,7 +77,7 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: 'Refunds', href: '/admin/refunds', icon: RotateCcw },
     ],
   },
- 
+
   {
     label: 'Representative Portal',
     items: [
@@ -96,7 +97,6 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: 'Purchases', href: '/admin/purchases', icon: Truck },
       { label: 'Credits', href: '/admin/credits', icon: HandCoins },
       { label: 'Credit Balance', href: '/admin/credit-balance', icon: Scale },
-      { label: 'Cheque Flow', href: '/admin/cheque-flow', icon: CalendarClock },
     ],
   },
 

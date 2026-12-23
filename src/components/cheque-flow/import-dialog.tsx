@@ -243,8 +243,8 @@ function ImportWizard({ close }: { close: () => void }) {
         <>
           <div className="space-y-4">
             <p className="text-xs text-muted-foreground">
-              Headers found on row {parsed.headerRow + 1} of <span className="font-medium">{sheetName}</span>. Month
-              headings and subtotal rows (no name and no cheque number) are skipped automatically.
+              Headers found on row {parsed.headerRow + 1} of <span className="font-medium">{sheetName}</span>. Rows with
+              no name and no cheque number, like month headings and subtotals, are skipped.
             </p>
             <div className="grid gap-3 md:grid-cols-2">
               {blocks.map((block) => (
@@ -593,10 +593,10 @@ function PreviewStep({
                 </span>
               </div>
               <div className="min-w-0">
-                <p className="break-words font-medium">{e?.partyName ?? String(raw.partyName ?? '-')}</p>
+                <p className="break-words font-medium">{e?.partyName ?? String(raw.partyName ?? 'Unknown')}</p>
                 <p className="text-xs text-muted-foreground">
-                  {e ? formatDay(e.chequeDate) : String(raw.chequeDate ?? '-')} ·{' '}
-                  {e?.bankName ?? String(raw.bankName ?? '-')}
+                  {e ? formatDay(e.chequeDate) : String(raw.chequeDate ?? 'No date')} ·{' '}
+                  {e?.bankName ?? String(raw.bankName ?? 'Unknown bank')}
                   {e?.invoiceRef ? ` · ${e.invoiceRef}` : ''}
                   {e ? ` · ${STATUS_META[e.status].label}` : ''}
                   {e?.clearedDate ? ` ${formatDay(e.clearedDate)}` : ''}
@@ -622,7 +622,7 @@ function PreviewStep({
                   className="h-8 w-32 font-mono text-xs"
                 />
                 <span className="font-semibold tabular-nums">
-                  {e ? formatCurrency(e.amount) : String(raw.amount ?? '-')}
+                  {e ? formatCurrency(e.amount) : String(raw.amount ?? 'N/A')}
                 </span>
               </div>
             </li>
