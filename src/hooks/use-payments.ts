@@ -79,6 +79,8 @@ type PaymentInput = {
   remarks?: string;
   /** Accept more than is due; the excess goes to the dealer's wallet. */
   excessToWallet?: boolean;
+  /** One cheque for several invoices: the extra pays these other invoices now. */
+  applyExcessTo?: { invoiceId: string; amount: number }[];
 };
 
 export function useCreatePayment() {

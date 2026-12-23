@@ -387,7 +387,29 @@ export interface DealerWallet {
   refunded: number;
   standalone: number;
   sources: { invoiceId: string; invoiceNumber: string; excess: number; pending: number }[];
-  uses: { id: string; invoiceId: string; invoiceNumber: string; amount: number; note: string | null; createdAt: string }[];
+  /** Payments whose extra above their invoice can still pay other invoices, pending cheques included. */
+  paymentSources?: {
+    paymentId: string;
+    invoiceId: string;
+    invoiceNumber: string;
+    mode: PaymentMode;
+    chequeStatus: ChequeStatus | null;
+    chequeNumber: string | null;
+    bankName: string | null;
+    paymentDate: string;
+    amount: number;
+    left: number;
+  }[];
+  uses: {
+    id: string;
+    invoiceId: string;
+    invoiceNumber: string;
+    amount: number;
+    note: string | null;
+    createdAt: string;
+    /** Set when the credit came from one cheque covering several invoices. */
+    sourcePaymentId?: string | null;
+  }[];
 }
 
 export interface Payment {

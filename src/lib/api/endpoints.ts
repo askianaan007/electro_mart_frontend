@@ -367,7 +367,7 @@ export const api = {
     ) => apiClient.get<Paginated<Invoice>>('/invoices', { params: buildParams(params) }).then((r) => r.data),
     get: (id: string) => apiClient.get<Invoice>(`/invoices/${id}`).then((r) => r.data),
     outstanding: () => apiClient.get<OutstandingInvoice[]>('/invoices/outstanding').then((r) => r.data),
-    useWalletCredit: (id: string, data: { amount: number; note?: string }) =>
+    useWalletCredit: (id: string, data: { amount: number; note?: string; sourcePaymentId?: string }) =>
       apiClient.post<DealerCreditUse>(`/invoices/${id}/wallet-credit`, data).then((r) => r.data),
     removeWalletCredit: (useId: string) =>
       apiClient.delete<{ message: string }>(`/wallet-credit/${useId}`).then((r) => r.data),
@@ -406,6 +406,8 @@ export const api = {
       confirmDuplicate?: boolean;
       /** Accept more than is due; the excess goes to the dealer's wallet. */
       excessToWallet?: boolean;
+      /** One cheque for several invoices: the extra pays these other invoices now. */
+      applyExcessTo?: { invoiceId: string; amount: number }[];
     }) => apiClient.post<Payment>('/payments', data).then((r) => r.data),
     update: (
       id: string,

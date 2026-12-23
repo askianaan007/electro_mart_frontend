@@ -36,8 +36,12 @@ function invalidateWalletRelated(queryClient: ReturnType<typeof useQueryClient>)
 export function useUseWalletCredit() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { invoiceId: string; amount: number; note?: string }) =>
-      api.invoices.useWalletCredit(vars.invoiceId, { amount: vars.amount, note: vars.note }),
+    mutationFn: (vars: { invoiceId: string; amount: number; note?: string; sourcePaymentId?: string }) =>
+      api.invoices.useWalletCredit(vars.invoiceId, {
+        amount: vars.amount,
+        note: vars.note,
+        sourcePaymentId: vars.sourcePaymentId,
+      }),
     onSuccess: () => invalidateWalletRelated(queryClient),
   });
 }
