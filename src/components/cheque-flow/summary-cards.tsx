@@ -1,124 +1,139 @@
 'use client';
 
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Clock, Scale, TriangleAlert } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Scale, TriangleAlert, Wallet } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn, formatCurrency } from '@/lib/utils';
+import { HeroKpiCard } from '@/components/admin/dashboard/hero-kpi-card';
+import { formatCurrency } from '@/lib/utils';
 import type { ChequeFlowSummary } from '@/lib/api/types';
 
-function Card({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: number;
-  hint?: string;
-  icon: typeof Clock;
-  tone: 'in' | 'out';
-}) {
-  return (
-    <div
-      className={cn(
-        'min-w-0 rounded-xl border bg-card p-3.5 shadow-xs sm:p-4',
-        tone === 'in' ? 'border-success/25' : 'border-warning/30',
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <Icon className={cn('size-4 shrink-0', tone === 'in' ? 'text-success' : 'text-warning')} />
-      </div>
-      <p
-        className={cn(
-          'mt-1.5 break-words text-lg font-bold tabular-nums sm:text-xl',
-          tone === 'in' ? 'text-success' : 'text-warning-foreground dark:text-warning',
-        )}
-      >
-        {formatCurrency(value)}
-      </p>
-      {hint && <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>}
-    </div>
-  );
+const count = (n: number) => `${n} cheque${n === 1 ? '' : 's'}`;
+
+/** A net amount in words, never with a plus or minus sign: "Ahead by Rs X" or "Short by Rs X". */
+export function aheadOrShort(net: number) {
+  if (net === 0) return 'Even';
+  return `${net > 0 ? 'Ahead by' : 'Short by'} ${formatCurrency(Math.abs(net))}`;
 }
 
-const count = (n: number) => `${n} cheque${n === 1 ? '' : 's'}`;
+/** Bounced and cancelled cheques are left out of the totals; say so only when there are some. */
+function leftOut(side: ChequeFlowSummary['receivable']) {
+  const parts = [
+    side.bounced > 0 && `${formatCurrency(side.bounced)} bounced`,
+    side.cancelled > 0 && `${formatCurrency(side.cancelled)} cancelled`,
+  ].filter(Boolean);
+  return parts.length ? `Not counted: ${parts.join(', ')}` : null;
+}
 
 export function SummaryCards({
   summary,
   filtered,
   periodLabel,
+  cash,
 }: {
   summary: ChequeFlowSummary | undefined;
   filtered: boolean;
   periodLabel: string;
+  /** Liquid cash right now. Still loading or not readable: undefined, and the card shows cheques only. */
+  cash?: number;
 }) {
   if (!summary) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 7 }, (_, i) => (
-          <Skeleton key={i} className={cn('h-[92px] rounded-xl', i === 6 && 'col-span-2 lg:col-span-4')} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Skeleton key={i} className="h-[132px] rounded-2xl" />
         ))}
       </div>
     );
   }
   const { receivable: r, payable: p, netPending } = summary;
-  const short = netPending < 0;
-  const notCounted = (side: typeof r) =>
-    side.bounced || side.cancelled
-      ? `Not counted: bounced ${formatCurrency(side.bounced)}, cancelled ${formatCurrency(side.cancelled)}`
-      : count(side.count);
+  // What the pending cheques leave you short, minus the cash you already hold.
+  const chequeShort = Math.max(0, -netPending);
+  const cashOnHand = Math.max(0, cash ?? 0);
+  const needed = Math.max(0, chequeShort - cashOnHand);
+  const short = needed > 0;
+  const coveredByCash = chequeShort > 0 && !short;
+  const rLeftOut = leftOut(r);
+  const pLeftOut = leftOut(p);
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Card label="Customer cheques · total" value={r.total} hint={notCounted(r)} icon={ArrowDownLeft} tone="in" />
-        <Card label="Pending to receive" value={r.pending} hint={count(r.pendingCount)} icon={Clock} tone="in" />
-        <Card label="Cleared receipts" value={r.cleared} hint={count(r.clearedCount)} icon={CheckCircle2} tone="in" />
-        <Card label="Supplier cheques · total" value={p.total} hint={notCounted(p)} icon={ArrowUpRight} tone="out" />
-        <Card label="Pending to pay" value={p.pending} hint={count(p.pendingCount)} icon={Clock} tone="out" />
-        <Card label="Cleared payments" value={p.cleared} hint={count(p.clearedCount)} icon={CheckCircle2} tone="out" />
-      </div>
-
-      <div
-        className={cn(
-          'flex flex-col gap-3 rounded-xl border p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between',
-          short ? 'border-destructive/40 bg-destructive/[0.06]' : 'border-success/40 bg-success/[0.06]',
+    <div className="space-y-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <HeroKpiCard
+          label="To receive"
+          value={r.pending}
+          formatValue={formatCurrency}
+          icon={ArrowDownLeft}
+          gradient="green"
+          subtitle={`${count(r.pendingCount)} from customers`}
+        />
+        <HeroKpiCard
+          label="To pay"
+          value={p.pending}
+          formatValue={formatCurrency}
+          icon={ArrowUpRight}
+          gradient="orange"
+          subtitle={`${count(p.pendingCount)} to suppliers`}
+        />
+        <HeroKpiCard
+          label="Received"
+          value={r.cleared}
+          formatValue={formatCurrency}
+          icon={CheckCircle2}
+          gradient="teal"
+          subtitle={rLeftOut ?? `${count(r.clearedCount)} cleared`}
+        />
+        <HeroKpiCard
+          label="Paid out"
+          value={p.cleared}
+          formatValue={formatCurrency}
+          icon={CheckCircle2}
+          gradient="purple"
+          subtitle={pLeftOut ?? `${count(p.clearedCount)} cleared`}
+        />
+        {short ? (
+          <HeroKpiCard
+            label="Money needed"
+            value={needed}
+            formatValue={formatCurrency}
+            icon={TriangleAlert}
+            gradient="red"
+            solid
+            subtitle={
+              cash === undefined
+                ? 'More to pay than to receive'
+                : `Short ${formatCurrency(chequeShort)}, cash in hand ${formatCurrency(cashOnHand)}`
+            }
+            href="/admin/liquid-cash"
+          />
+        ) : coveredByCash ? (
+          <HeroKpiCard
+            label="Covered by cash"
+            value={cashOnHand - chequeShort}
+            formatValue={formatCurrency}
+            icon={Wallet}
+            gradient="green"
+            solid
+            subtitle={`Cash left after a ${formatCurrency(chequeShort)} gap`}
+            href="/admin/liquid-cash"
+          />
+        ) : (
+          <HeroKpiCard
+            label="After pending cheques"
+            value={Math.max(0, netPending)}
+            formatValue={formatCurrency}
+            icon={Scale}
+            gradient="green"
+            solid
+            subtitle={netPending > 0 ? 'More to receive than to pay' : 'In and out are even'}
+          />
         )}
-      >
-        <div className="flex items-start gap-3">
-          <span
-            className={cn(
-              'grid size-10 shrink-0 place-items-center rounded-lg',
-              short ? 'bg-destructive/15 text-destructive' : 'bg-success/15 text-success',
-            )}
-          >
-            {short ? <TriangleAlert className="size-5" /> : <Scale className="size-5" />}
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">
-              {short ? 'Additional funds required' : 'Net pending cheque flow'}
-              <span className="font-normal text-muted-foreground"> · {periodLabel}</span>
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Pending customer cheques − pending supplier cheques. Compares pending cheques only; it does not include
-              your bank balance.
-              {filtered && (
-                <span className="font-medium text-warning-foreground dark:text-warning"> Filtered totals.</span>
-              )}
-            </p>
-          </div>
-        </div>
-        <p
-          className={cn(
-            'shrink-0 text-2xl font-bold tabular-nums sm:text-right',
-            short ? 'text-destructive' : 'text-success',
-          )}
-        >
-          {netPending > 0 ? '+' : netPending < 0 ? '−' : ''}
-          {formatCurrency(Math.abs(netPending))}
-        </p>
       </div>
+      <p className="text-xs text-muted-foreground">
+        {periodLabel}
+        {filtered ? ' · Matching cheques only' : ''}
+        {cash === undefined
+          ? ' · Pending cheques only'
+          : ` · Money needed uses cash in hand now, ${formatCurrency(cashOnHand)}`}
+      </p>
     </div>
   );
 }
