@@ -12,6 +12,7 @@ export type UnitListParams = PaginationParams & {
   condition?: ProductUnitCondition;
   purchaseId?: string;
   orderId?: string;
+  warranty?: 'ACTIVE' | 'ENDING' | 'EXPIRED';
 };
 
 export const productUnitKeys = {
@@ -100,6 +101,27 @@ export function useValidateSerials(
   });
 }
 
+/** Defective units replaced under warranty, newest first. */
+export function useWarrantyReplacements(params: PaginationParams) {
+  return useQuery({
+    queryKey: [...productUnitKeys.all, 'warranty-replacements', params] as const,
+    queryFn: () => api.productUnits.warrantyReplacements(params),
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Serials and products matching part of a code, while typing. Two characters or more. */
+export function useSerialSuggestions(q: string) {
+  const query = q.replace(/\s+/g, '').toUpperCase();
+  return useQuery({
+    queryKey: ['product-units', 'suggest', query],
+    queryFn: () => api.productUnits.suggest(query),
+    enabled: query.length >= 2,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+  });
+}
+
 export function useScanCode() {
   return useMutation({ mutationFn: (code: string) => api.productUnits.scan(code) });
 }
@@ -149,6 +171,16 @@ export function useWarrantySwap(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Parameters<typeof api.productUnits.warrantySwap>[1]) => api.productUnits.warrantySwap(id, data),
+    onSuccess: () => invalidateUnitRelated(queryClient),
+  });
+}
+
+/** Warranty swap where the unit is chosen in the form, not known up front. */
+export function useWarrantySwapFor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof api.productUnits.warrantySwap>[1] }) =>
+      api.productUnits.warrantySwap(id, data),
     onSuccess: () => invalidateUnitRelated(queryClient),
   });
 }

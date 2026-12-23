@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bell, Menu } from 'lucide-react';
+import { Bell, Menu, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { UserMenu } from '@/components/shell/user-menu';
@@ -12,12 +12,15 @@ export function Topbar({
   onMenuClick,
   notification,
   searchItems,
+  scanHref,
   showLogo = false,
 }: {
   onMenuClick?: () => void;
   /** Bell links here; the dot shows when count > 0. */
   notification?: { count?: number; href: string; label: string };
   searchItems?: SearchItem[];
+  /** Scan icon links here, to find a unit by its serial from any page. */
+  scanHref?: string;
   showLogo?: boolean;
 }) {
   const count = notification?.count ?? 0;
@@ -36,6 +39,13 @@ export function Topbar({
       </div>
 
       <div className="flex items-center gap-1">
+        {scanHref && (
+          <Button variant="ghost" size="icon" asChild>
+            <Link href={scanHref} aria-label="Scan a unit" title="Scan a unit">
+              <ScanLine className="size-[18px] text-muted-foreground" />
+            </Link>
+          </Button>
+        )}
         <ThemeToggle />
         {notification && (
           <Button variant="ghost" size="icon" className="relative" asChild>

@@ -12,10 +12,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { data } = useAdminDashboard();
 
-  const searchItems = useMemo(
-    () => adminNavGroups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.label }))),
-    [],
-  );
+  const searchItems = useMemo(() => adminNavGroups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.label }))), []);
 
   return (
     <div className="flex min-h-svh bg-background text-foreground print:block">
@@ -45,6 +42,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             onMenuClick={() => setMobileNavOpen(true)}
             showLogo
             searchItems={searchItems}
+            scanHref="/admin/scan"
             notification={{ count: data?.pendingApprovals, href: '/admin/orders', label: 'Orders awaiting approval' }}
           />
         </div>

@@ -336,6 +336,30 @@ export interface Order {
   serialAnnex?: SerialAnnexGroup[];
   /** Detail only (admin): assigned vs required serials per tracked line. */
   serialProgress?: { productId: string; assigned: number; required: number }[];
+  /** Detail only: defective units replaced under warranty on this order. */
+  warrantyReplacements?: WarrantyReplacement[];
+}
+
+/** One defective unit taken back under warranty, and the unit given in its place. */
+export interface WarrantyReplacement {
+  id: string;
+  date: string;
+  reason: string | null;
+  faultNote: string | null;
+  product: { id: string; name: string; productCode: string };
+  defective: { id: string; serialNumber: string; status: ProductUnitStatus; condition: ProductUnitCondition };
+  replacement: {
+    id: string | null;
+    serialNumber: string;
+    status: ProductUnitStatus | null;
+    warrantyExpiresAt: string | null;
+  } | null;
+  order: {
+    id: string;
+    orderNumber: string;
+    dealer: { id: string; businessName: string };
+    invoice: { id: string; invoiceNumber: string } | null;
+  } | null;
 }
 
 export interface Invoice {
@@ -358,6 +382,8 @@ export interface Invoice {
   netGrandTotal?: string;
   /** Detail only: printed as the invoice's serial-number page. */
   serialAnnex?: SerialAnnexGroup[];
+  /** Defective units replaced under warranty on this invoice's order. */
+  warrantyReplacements?: WarrantyReplacement[];
   /** Wallet credit spent on this invoice; pays it like a payment, but isn't new money. */
   creditUses?: DealerCreditUse[];
   /** Admin list only: when the order was delivered, for the invoices PDF. */
@@ -439,8 +465,7 @@ export interface Payment {
 export type PaymentChangeAction = 'UPDATED' | 'CHEQUE_STATUS' | 'DELETED';
 
 /** A deleted payment kept for restore: the payment as it was when deleted. */
-export interface DeletedPayment
-  extends Omit<Payment, 'invoice' | 'dealer' | 'lastChange'> {
+export interface DeletedPayment extends Omit<Payment, 'invoice' | 'dealer' | 'lastChange'> {
   deletedAt: string;
   dealer: { id: string; businessName: string } | null;
   invoice: { id: string; invoiceNumber: string; orderId: string } | null;
@@ -568,12 +593,7 @@ export interface EquityHistoryEntry {
 }
 
 export type LiquidCashEntryType =
-  | 'INVESTMENT'
-  | 'DEALER_PAYMENT'
-  | 'SUPPLIER_PAYMENT'
-  | 'EXPENSE'
-  | 'REFUND'
-  | 'ADJUSTMENT';
+  'INVESTMENT' | 'DEALER_PAYMENT' | 'SUPPLIER_PAYMENT' | 'EXPENSE' | 'REFUND' | 'ADJUSTMENT';
 
 export interface LiquidCashSummary {
   balance: number;
@@ -1325,6 +1345,27 @@ export interface UnitStatusSummary {
   subline: string;
 }
 
+/** Suggestions while typing a code on the scan page. */
+export interface SerialSuggestions {
+  query: string;
+  units: {
+    id: string;
+    serialNumber: string;
+    status: ProductUnitStatus;
+    condition: ProductUnitCondition;
+    product: { id: string; name: string; productCode: string };
+    order: { orderNumber: string; dealer: { businessName: string } } | null;
+  }[];
+  products: {
+    id: string;
+    name: string;
+    productCode: string;
+    barcode: string | null;
+    currentStock: number;
+    trackSerials: boolean;
+  }[];
+}
+
 export type SerialScanResult =
   | {
       kind: 'UNIT';
@@ -1414,7 +1455,13 @@ export interface UnitSupplierReturn {
   replacement:
     | {
         state: 'RECEIVED';
-        unit: { id: string; serialNumber: string; status: ProductUnitStatus; receivedAt: string; source: ProductUnitSource };
+        unit: {
+          id: string;
+          serialNumber: string;
+          status: ProductUnitStatus;
+          receivedAt: string;
+          source: ProductUnitSource;
+        };
       }
     | { state: 'AWAITING'; days: number }
     | null;
@@ -1455,7 +1502,13 @@ export interface UnitDetail {
       deliveredAt: string | null;
       completedAt: string | null;
     };
-    invoice: { id: string; invoiceNumber: string; paymentStatus: PaymentStatus; dueDate: string | null; createdAt: string } | null;
+    invoice: {
+      id: string;
+      invoiceNumber: string;
+      paymentStatus: PaymentStatus;
+      dueDate: string | null;
+      createdAt: string;
+    } | null;
     dealer: Dealer;
     rep: { id: string; name: string; phone: string | null } | null;
     unitPrice: string | null;
@@ -1716,10 +1769,7 @@ export interface ChequeFlowImportRowResult {
   errors: string[];
   warnings: string[];
   duplicateOf?: 'register' | 'file' | 'linked';
-  entry?: Omit<
-    ChequeFlowEntry,
-    'id' | 'importBatchId' | 'createdAt' | 'updatedAt' | 'dueState' | 'daysOverdue'
-  >;
+  entry?: Omit<ChequeFlowEntry, 'id' | 'importBatchId' | 'createdAt' | 'updatedAt' | 'dueState' | 'daysOverdue'>;
 }
 
 export interface ChequeFlowImportPreview {

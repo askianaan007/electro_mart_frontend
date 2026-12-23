@@ -6,6 +6,8 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
+  Repeat2,
   CalendarDays,
   CheckCircle2,
   FastForward,
@@ -24,14 +26,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PageHeader } from '@/components/page-header';
@@ -65,7 +60,7 @@ import {
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { getErrorMessage } from '@/lib/api/error';
-import type { SalesReturn } from '@/lib/api/types';
+import type { SalesReturn, WarrantyReplacement } from '@/lib/api/types';
 
 const NEXT_STATUS: Record<string, 'PACKED' | 'DELIVERED' | 'COMPLETED' | undefined> = {
   APPROVED: 'PACKED',
@@ -85,8 +80,7 @@ const ACTION_GRID =
 
 const ORDER_SECONDARY_ACTION =
   'border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:ring-white/50';
-const ORDER_PRIMARY_ACTION =
-  'bg-white text-brand-navy shadow-sm hover:bg-slate-100 focus-visible:ring-white/50';
+const ORDER_PRIMARY_ACTION = 'bg-white text-brand-navy shadow-sm hover:bg-slate-100 focus-visible:ring-white/50';
 
 const ORDER_TABLE_CLASS =
   'table-fixed [&_th]:whitespace-normal [&_th]:px-3 [&_th]:normal-case [&_th]:tracking-normal [&_td]:whitespace-normal [&_td]:px-3 [&_td]:align-top [&_td]:[overflow-wrap:anywhere]';
@@ -147,8 +141,7 @@ export default function OrderDetailPage() {
 
   const creditExceeded =
     !order.dealer.unlimitedCredit &&
-    Number(order.dealer.outstandingBalance) + Number(order.totalAmount) >
-      Number(order.dealer.creditLimit);
+    Number(order.dealer.outstandingBalance) + Number(order.totalAmount) > Number(order.dealer.creditLimit);
   const nextStatus = NEXT_STATUS[order.status];
   const missingSerials = (order.serialProgress ?? []).reduce(
     (sum, line) => sum + Math.max(0, line.required - line.assigned),
@@ -156,12 +149,7 @@ export default function OrderDetailPage() {
   );
 
   function requestAdvance() {
-    if (
-      nextStatus &&
-      nextStatus !== 'PACKED' &&
-      order!.status !== 'DELIVERED' &&
-      missingSerials > 0
-    ) {
+    if (nextStatus && nextStatus !== 'PACKED' && order!.status !== 'DELIVERED' && missingSerials > 0) {
       setMissingSerialsFor('ADVANCE');
       return;
     }
@@ -260,14 +248,9 @@ export default function OrderDetailPage() {
               <ShoppingCart className="size-5" />
             </div>
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-                Order #{order.orderNumber}
-              </h1>
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Order #{order.orderNumber}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/75">
-                <Link
-                  href={`/admin/dealers/${order.dealer.id}`}
-                  className="font-medium text-white hover:underline"
-                >
+                <Link href={`/admin/dealers/${order.dealer.id}`} className="font-medium text-white hover:underline">
                   {order.dealer.businessName}
                 </Link>
                 <span className="inline-flex items-center gap-1.5 text-xs">
@@ -340,11 +323,7 @@ export default function OrderDetailPage() {
               </Button>
             )}
             {nextStatus && nextStatus !== 'COMPLETED' && (
-              <Button
-                variant="outline"
-                className={ORDER_SECONDARY_ACTION}
-                onClick={requestComplete}
-              >
+              <Button variant="outline" className={ORDER_SECONDARY_ACTION} onClick={requestComplete}>
                 <FastForward />
                 Complete order
               </Button>
@@ -353,31 +332,23 @@ export default function OrderDetailPage() {
           <div aria-hidden="true" className="hidden h-6 w-px bg-white/15 sm:block" />
           <div className={ACTION_GRID}>
             {order.status === 'PENDING_APPROVAL' && (
-              <Button
-                variant="outline"
-                className={ORDER_SECONDARY_ACTION}
-                onClick={() => setEditItemsOpen(true)}
-              >
+              <Button variant="outline" className={ORDER_SECONDARY_ACTION} onClick={() => setEditItemsOpen(true)}>
                 <Pencil />
                 Edit items
               </Button>
             )}
-            {order.status === 'COMPLETED' && (
+            {(order.status === 'COMPLETED' || order.status === 'DELIVERED') && (
               <Button
                 variant="outline"
                 className="border-rose-300/30 bg-rose-800 text-white hover:bg-rose-700 hover:text-white focus-visible:ring-rose-400"
                 onClick={() => setReturnFormOpen(true)}
               >
                 <Undo2 />
-                Record return
+                Customer return
               </Button>
             )}
             {order.invoice && (
-              <Button
-                variant="outline"
-                className={!nextStatus ? ORDER_PRIMARY_ACTION : ORDER_SECONDARY_ACTION}
-                asChild
-              >
+              <Button variant="outline" className={!nextStatus ? ORDER_PRIMARY_ACTION : ORDER_SECONDARY_ACTION} asChild>
                 <Link href={`/admin/invoices/${order.invoice.id}`}>
                   <Receipt />
                   View invoice
@@ -399,10 +370,7 @@ export default function OrderDetailPage() {
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-3 lg:items-start">
         {/* Sidebar: order total at a glance, then the customer behind it */}
         <div className="space-y-5 sm:space-y-6 lg:order-2 lg:sticky lg:top-6">
-          <Card
-            className="motion-safe:animate-ui-rise-in overflow-hidden"
-            style={{ animationDelay: '55ms' }}
-          >
+          <Card className="motion-safe:animate-ui-rise-in overflow-hidden" style={{ animationDelay: '55ms' }}>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2">
                 <ShoppingCart aria-hidden="true" className="size-4 text-primary" />
@@ -429,12 +397,7 @@ export default function OrderDetailPage() {
                 <dl className="space-y-2 border-t border-border pt-4 text-sm">
                   <div className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">Returned goods</dt>
-                    <dd
-                      className={cn(
-                        'font-medium tabular-nums',
-                        hasReturns ? 'text-destructive' : 'text-foreground',
-                      )}
-                    >
+                    <dd className={cn('font-medium tabular-nums', hasReturns ? 'text-destructive' : 'text-foreground')}>
                       {returnsIsError
                         ? 'Unavailable'
                         : hasReturns
@@ -484,9 +447,7 @@ export default function OrderDetailPage() {
                 <div>
                   <p className="text-xs text-muted-foreground">Credit limit</p>
                   <p className="mt-0.5 font-medium tabular-nums text-foreground">
-                    {order.dealer.unlimitedCredit
-                      ? 'Unlimited'
-                      : formatCurrency(order.dealer.creditLimit)}
+                    {order.dealer.unlimitedCredit ? 'Unlimited' : formatCurrency(order.dealer.creditLimit)}
                   </p>
                 </div>
                 <div>
@@ -497,13 +458,9 @@ export default function OrderDetailPage() {
                 </div>
                 {order.status === 'PENDING_APPROVAL' && (
                   <div className="col-span-2 border-t border-border pt-3">
-                    <p className="text-xs text-muted-foreground">
-                      Projected total after this order
-                    </p>
+                    <p className="text-xs text-muted-foreground">Projected total after this order</p>
                     <p className="mt-0.5 font-medium tabular-nums text-foreground">
-                      {formatCurrency(
-                        Number(order.dealer.outstandingBalance) + Number(order.totalAmount),
-                      )}
+                      {formatCurrency(Number(order.dealer.outstandingBalance) + Number(order.totalAmount))}
                     </p>
                   </div>
                 )}
@@ -541,8 +498,7 @@ export default function OrderDetailPage() {
             <SectionHeader
               title={
                 <span className="flex items-center gap-2">
-                  <PackageCheck aria-hidden="true" className="size-4 text-primary" /> Line items (
-                  {order.items.length})
+                  <PackageCheck aria-hidden="true" className="size-4 text-primary" /> Line items ({order.items.length})
                 </span>
               }
               description="Products, discounts, and order totals."
@@ -570,9 +526,7 @@ export default function OrderDetailPage() {
                       <TableRow key={item.id}>
                         <TableCell>
                           <p className="font-semibold">{item.product.name}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {item.product.currentStock} in stock
-                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{item.product.currentStock} in stock</p>
                         </TableCell>
                         <TableCell className="text-center tabular-nums">{item.quantity}</TableCell>
                         <TableCell className="text-right tabular-nums">
@@ -598,15 +552,10 @@ export default function OrderDetailPage() {
               </div>
               <ul className="space-y-2 p-4 lg:hidden">
                 {order.items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-lg border border-border p-3 [overflow-wrap:anywhere]"
-                  >
+                  <li key={item.id} className="rounded-lg border border-border p-3 [overflow-wrap:anywhere]">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="break-words font-medium text-foreground">
-                          {item.product.name}
-                        </div>
+                        <div className="break-words font-medium text-foreground">{item.product.name}</div>
                         <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                           {item.quantity} units &times; {formatCurrency(item.netUnitPrice)}
                         </div>
@@ -618,13 +567,9 @@ export default function OrderDetailPage() {
                     <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
                       <span>Unit {formatCurrency(item.unitPrice)}</span>
                       <span>&middot;</span>
-                      <span
-                        className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}
-                      >
+                      <span className={cn(Number(item.allocatedDiscount) > 0 && 'text-destructive')}>
                         Discount{' '}
-                        {Number(item.allocatedDiscount) > 0
-                          ? `−${formatCurrency(item.allocatedDiscount)}`
-                          : '-'}
+                        {Number(item.allocatedDiscount) > 0 ? `−${formatCurrency(item.allocatedDiscount)}` : '-'}
                       </span>
                       <span>&middot;</span>
                       <span>{item.product.currentStock} in stock</span>
@@ -639,15 +584,11 @@ export default function OrderDetailPage() {
               <dl className="w-full space-y-2 text-sm sm:w-80">
                 <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
                   <dt className="text-muted-foreground">Gross subtotal</dt>
-                  <dd className="font-medium tabular-nums text-foreground">
-                    {formatCurrency(order.subtotal)}
-                  </dd>
+                  <dd className="font-medium tabular-nums text-foreground">{formatCurrency(order.subtotal)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 [overflow-wrap:anywhere]">
                   <dt className="text-muted-foreground">Allocated discount</dt>
-                  <dd className="font-medium tabular-nums text-foreground">
-                    −{formatCurrency(order.discount)}
-                  </dd>
+                  <dd className="font-medium tabular-nums text-foreground">−{formatCurrency(order.discount)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 [overflow-wrap:anywhere] border-t border-border pt-2 font-semibold text-foreground">
                   <dt>Order total</dt>
@@ -679,8 +620,8 @@ export default function OrderDetailPage() {
             style={{ animationDelay: '330ms' }}
           >
             <SectionHeader
-              title={`Sales returns (${salesReturns?.length ?? 0})`}
-              description="Returns recorded against this order."
+              title={`Returns for credit (${salesReturns?.length ?? 0})`}
+              description="Items taken back to stock, with the customer credited."
               className="pb-4"
             />
             <div className="border-t border-border">
@@ -691,8 +632,8 @@ export default function OrderDetailPage() {
               ) : !salesReturns || salesReturns.length === 0 ? (
                 <EmptyState
                   icon={Undo2}
-                  title="No returns recorded"
-                  description="Customer returns will appear here."
+                  title="No returns yet"
+                  description="Use Customer return when items come back."
                 />
               ) : (
                 <>
@@ -718,9 +659,7 @@ export default function OrderDetailPage() {
                       <TableBody>
                         {salesReturns.map((salesReturn) => (
                           <TableRow key={salesReturn.id}>
-                            <TableCell className="font-medium text-foreground">
-                              {salesReturn.returnNumber}
-                            </TableCell>
+                            <TableCell className="font-medium text-foreground">{salesReturn.returnNumber}</TableCell>
                             <TableCell className="text-muted-foreground">
                               {formatDate(salesReturn.returnDate)}
                             </TableCell>
@@ -775,9 +714,7 @@ export default function OrderDetailPage() {
                             −{formatCurrency(salesReturn.totalAmount)}
                           </span>
                         </div>
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {formatDate(salesReturn.returnDate)}
-                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">{formatDate(salesReturn.returnDate)}</div>
                         <p className="mt-2 break-words text-sm">{salesReturn.reason}</p>
                         <ReturnSerials salesReturn={salesReturn} />
                         {canEditReturn(salesReturn) && (
@@ -810,14 +747,11 @@ export default function OrderDetailPage() {
               )}
             </div>
           </div>
+          <WarrantyReplacementsCard replacements={order.warrantyReplacements ?? []} />
         </div>
       </div>
 
-      <SalesReturnFormDialog
-        open={returnFormOpen}
-        onOpenChange={setReturnFormOpen}
-        orderId={order.id}
-      />
+      <SalesReturnFormDialog open={returnFormOpen} onOpenChange={setReturnFormOpen} orderId={order.id} />
       <SalesReturnFormDialog
         open={!!editingReturn}
         onOpenChange={(open) => !open && setEditingReturn(null)}
@@ -826,18 +760,10 @@ export default function OrderDetailPage() {
       />
 
       <RejectOrderDialog open={rejectOpen} onOpenChange={setRejectOpen} orderId={id} />
-      <ApproveOrderDialog
-        open={approveOpen}
-        onOpenChange={setApproveOpen}
-        orderId={id}
-        subtotal={order.subtotal}
-      />
+      <ApproveOrderDialog open={approveOpen} onOpenChange={setApproveOpen} orderId={id} subtotal={order.subtotal} />
       <EditOrderItemsDialog open={editItemsOpen} onOpenChange={setEditItemsOpen} order={order} />
 
-      <AlertDialog
-        open={completeOpen}
-        onOpenChange={(open) => !completeDirectly.isPending && setCompleteOpen(open)}
-      >
+      <AlertDialog open={completeOpen} onOpenChange={(open) => !completeDirectly.isPending && setCompleteOpen(open)}>
         <AlertDialogContent className="gap-5">
           <OrderDialogHeading
             alert
@@ -862,10 +788,7 @@ export default function OrderDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={revertOpen}
-        onOpenChange={(open) => !revertCompletion.isPending && setRevertOpen(open)}
-      >
+      <AlertDialog open={revertOpen} onOpenChange={(open) => !revertCompletion.isPending && setRevertOpen(open)}>
         <AlertDialogContent className="gap-5">
           <OrderDialogHeading
             alert
@@ -889,10 +812,7 @@ export default function OrderDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={!!missingSerialsFor}
-        onOpenChange={(open) => !open && setMissingSerialsFor(null)}
-      >
+      <AlertDialog open={!!missingSerialsFor} onOpenChange={(open) => !open && setMissingSerialsFor(null)}>
         <AlertDialogContent className="gap-5">
           <OrderDialogHeading
             alert
@@ -917,10 +837,7 @@ export default function OrderDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={deleteOpen}
-        onOpenChange={(open) => !deleteOrder.isPending && setDeleteOpen(open)}
-      >
+      <AlertDialog open={deleteOpen} onOpenChange={(open) => !deleteOrder.isPending && setDeleteOpen(open)}>
         <AlertDialogContent className="gap-5">
           <OrderDialogHeading
             alert
@@ -1004,6 +921,65 @@ function ReturnSerials({ salesReturn }: { salesReturn: SalesReturn }) {
           {unit.condition === 'DEFECTIVE' && ' · defective'}
         </Link>
       ))}
+    </div>
+  );
+}
+
+/** Defective units taken back under warranty, each with the unit given in its place. */
+function WarrantyReplacementsCard({ replacements }: { replacements: WarrantyReplacement[] }) {
+  if (replacements.length === 0) return null;
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <SectionHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Repeat2 aria-hidden="true" className="size-4 text-primary" /> Warranty replacements ({replacements.length})
+          </span>
+        }
+        description="Defective units taken back and the new units given. Shown on the invoice too."
+        className="pb-4"
+      />
+      <ul className="divide-y divide-border border-t border-border">
+        {replacements.map((r) => (
+          <li
+            key={r.id}
+            className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:px-5"
+          >
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-warning-foreground dark:text-warning">
+                Defective, taken back
+              </p>
+              <Link
+                href={`/admin/units/${r.defective.id}`}
+                className="block truncate font-mono text-sm font-medium text-foreground hover:text-primary"
+              >
+                {r.defective.serialNumber}
+              </Link>
+              {r.faultNote && <p className="mt-0.5 text-xs text-muted-foreground">{r.faultNote}</p>}
+            </div>
+            <ArrowRight aria-hidden="true" className="hidden size-4 text-muted-foreground sm:block" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-success">Given as replacement</p>
+              {r.replacement?.id ? (
+                <Link
+                  href={`/admin/units/${r.replacement.id}`}
+                  className="block truncate font-mono text-sm font-medium text-foreground hover:text-primary"
+                >
+                  {r.replacement.serialNumber}
+                </Link>
+              ) : (
+                <p className="truncate font-mono text-sm font-medium text-foreground">
+                  {r.replacement?.serialNumber ?? 'Not recorded'}
+                </p>
+              )}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {r.product.name} · {formatDate(r.date)}
+                {r.reason && ` · ${r.reason}`}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

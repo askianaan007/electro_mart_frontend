@@ -1,9 +1,21 @@
 'use client';
 
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Barcode, Camera, History, Loader2, PackageSearch, ScanLine, SearchX } from 'lucide-react';
+import {
+  Barcode,
+  Camera,
+  ChevronRight,
+  History,
+  Loader2,
+  Package,
+  PackageSearch,
+  ScanLine,
+  SearchX,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +24,9 @@ import { PageHeader } from '@/components/page-header';
 import { CameraScanDialog } from '@/components/scan/camera-scan-dialog';
 import { UnitStatusBadge } from '@/components/scan/unit-status-badge';
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner';
-import { useScanCode } from '@/hooks/use-product-units';
+import { useScanCode, useSerialSuggestions } from '@/hooks/use-product-units';
+import { HighlightedSerial } from '@/components/scan/highlighted-serial';
+import { SECONDARY_ACTION } from '@/lib/action-classes';
 import { getErrorMessage } from '@/lib/api/error';
 import type { SerialScanResult } from '@/lib/api/types';
 import { cleanSerial, scanBeep } from '@/lib/serial';
@@ -56,6 +70,11 @@ function writeRecent(list: RecentScan[]) {
   window.dispatchEvent(new Event(RECENT_EVENT));
 }
 
+/** Puts a scan at the top of the recent list, once per code. */
+function remember(entry: Omit<RecentScan, 'at'>) {
+  writeRecent([{ ...entry, at: Date.now() }, ...parseRecent(readRecentRaw()).filter((r) => r.code !== entry.code)]);
+}
+
 function subscribeRecent(onChange: () => void) {
   window.addEventListener(RECENT_EVENT, onChange);
   window.addEventListener('storage', onChange);
@@ -82,9 +101,38 @@ export default function ScanPage() {
   const recent = useMemo(() => parseRecent(recentRaw), [recentRaw]);
   const inputRef = useRef<HTMLInputElement>(null);
   const scan = useScanCode();
+  // Suggestions while typing: part of a serial is enough, case and spaces ignored.
+  const [focused, setFocused] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const typed = useDebouncedValue(code.trim(), 150);
+  const suggestions = useSerialSuggestions(typed);
+  const typedKey = code.replace(/\s+/g, '').toUpperCase();
+  const showSuggestions = focused && typedKey.length >= 2;
+  const units = showSuggestions ? (suggestions.data?.units ?? []) : [];
+  const products = showSuggestions ? (suggestions.data?.products ?? []) : [];
+  const options = [
+    ...units.map((unit) => ({ kind: 'unit' as const, unit })),
+    ...products.map((product) => ({ kind: 'product' as const, product })),
+  ];
+  const searching = showSuggestions && (suggestions.isFetching || typed !== code.trim());
+  // The list is for exactly what is in the box, not an older search still on screen.
+  const fresh = !searching && suggestions.data?.query === typedKey;
 
-  function remember(entry: Omit<RecentScan, 'at'>) {
-    writeRecent([{ ...entry, at: Date.now() }, ...parseRecent(readRecentRaw()).filter((r) => r.code !== entry.code)]);
+  function openUnit(unit: { id: string; serialNumber: string; product: { name: string } }) {
+    setCode('');
+    setHighlight(-1);
+    remember({ code: unit.serialNumber, label: unit.product.name, href: `/admin/units/${unit.id}` });
+    router.push(`/admin/units/${unit.id}`);
+  }
+
+  function pick(index: number) {
+    const option = options[index];
+    if (!option) return;
+    if (option.kind === 'unit') openUnit(option.unit);
+    else {
+      setCode('');
+      router.push(`/admin/products?q=${encodeURIComponent(option.product.productCode)}`);
+    }
   }
 
   function lookup(raw: string) {
@@ -107,10 +155,10 @@ export default function ScanPage() {
         }
         if (data.kind === 'UNIT') {
           scanBeep(true);
-          remember({ code: value, label: `${data.units.length} products share this serial`, href: null });
+          remember({ code: value, label: `${data.units.length} products use this serial`, href: null });
         } else if (data.kind === 'PRODUCT') {
           scanBeep(false);
-          remember({ code: value, label: `Model barcode: ${data.product?.name ?? 'product'}`, href: null });
+          remember({ code: value, label: `Model barcode of ${data.product?.name ?? 'a product'}`, href: null });
         } else {
           scanBeep(false);
           remember({ code: value, label: 'Not registered', href: null });
@@ -131,9 +179,9 @@ export default function ScanPage() {
     <div className="space-y-6">
       <PageHeader
         title="Scan a unit"
-        description="Scan a serial number to open its full history: sale, warranty, customer and supplier returns."
+        description="Find any unit by its serial"
         actions={
-          <Button variant="outline" asChild>
+          <Button variant="outline" asChild className={SECONDARY_ACTION}>
             <Link href="/admin/units">
               <Barcode />
               All serial units
@@ -148,7 +196,9 @@ export default function ScanPage() {
             className="flex flex-col gap-2 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault();
-              lookup(code);
+              if (highlight >= 0 && options[highlight]) pick(highlight);
+              else if (fresh && options.length === 1) pick(0);
+              else lookup(code);
             }}
           >
             <div className="relative flex-1">
@@ -157,12 +207,154 @@ export default function ScanPage() {
                 ref={inputRef}
                 autoFocus
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Scan or type a serial number"
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  setHighlight(-1);
+                }}
+                onFocus={() => setFocused(true)}
+                // A short delay lets a tap on a suggestion land first.
+                onBlur={() => setTimeout(() => setFocused(false), 150)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown' && options.length) {
+                    e.preventDefault();
+                    setHighlight((h) => (h + 1) % options.length);
+                  } else if (e.key === 'ArrowUp' && options.length) {
+                    e.preventDefault();
+                    setHighlight((h) => (h <= 0 ? options.length - 1 : h - 1));
+                  } else if (e.key === 'Escape') {
+                    setFocused(false);
+                  }
+                }}
+                placeholder="Type part of a serial or scan it"
                 autoComplete="off"
+                autoCapitalize="characters"
                 spellCheck={false}
-                className="h-12 pl-10 font-mono text-base"
+                role="combobox"
+                aria-expanded={showSuggestions}
+                aria-controls="serial-suggestions"
+                aria-autocomplete="list"
+                className="h-12 pl-10 pr-10 font-mono text-base"
               />
+              {code && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCode('');
+                    inputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label="Clear"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+
+              {showSuggestions && (
+                <div
+                  id="serial-suggestions"
+                  role="listbox"
+                  className="absolute inset-x-0 top-full z-30 mt-1.5 max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-popover shadow-lg"
+                >
+                  {units.length > 0 && (
+                    <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Serials
+                    </p>
+                  )}
+                  {units.map((unit, i) => (
+                    <button
+                      key={unit.id}
+                      type="button"
+                      role="option"
+                      aria-selected={highlight === i}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlight(i)}
+                      onClick={() => pick(i)}
+                      className={cn(
+                        'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                        highlight === i ? 'bg-primary/[0.07]' : 'hover:bg-muted/60',
+                      )}
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
+                        <Barcode className="size-4 text-muted-foreground" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono text-sm text-foreground">
+                          <HighlightedSerial serial={unit.serialNumber} search={typedKey} />
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {unit.product.name}
+                          {unit.order && ` · ${unit.order.dealer.businessName}`}
+                        </span>
+                      </span>
+                      <UnitStatusBadge status={unit.status} condition={unit.condition} />
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  ))}
+
+                  {products.length > 0 && (
+                    <p className="border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Products
+                    </p>
+                  )}
+                  {products.map((product, j) => {
+                    const i = units.length + j;
+                    return (
+                      <button
+                        key={product.id}
+                        type="button"
+                        role="option"
+                        aria-selected={highlight === i}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setHighlight(i)}
+                        onClick={() => pick(i)}
+                        className={cn(
+                          'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                          highlight === i ? 'bg-primary/[0.07]' : 'hover:bg-muted/60',
+                        )}
+                      >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10">
+                          <Package className="size-4 text-primary" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-foreground">{product.name}</span>
+                          <span className="block truncate font-mono text-xs text-muted-foreground">
+                            <HighlightedSerial serial={`Code ${product.productCode}`} search={typedKey} />
+                            {product.barcode && (
+                              <>
+                                {' · '}
+                                <HighlightedSerial serial={product.barcode} search={typedKey} />
+                              </>
+                            )}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                          {product.currentStock} in stock
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                      </button>
+                    );
+                  })}
+
+                  {options.length === 0 && (
+                    <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
+                      {searching ? (
+                        <>
+                          <Loader2 className="size-4 animate-spin" /> Searching
+                        </>
+                      ) : (
+                        <>
+                          <SearchX className="size-4" /> No serial or product matches {code.trim()}
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {options.length > 0 && (
+                    <p className="hidden border-t border-border px-3 py-2 text-[11px] text-muted-foreground sm:block">
+                      Arrow keys to move, Enter to open
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <Button type="submit" className="h-12 sm:w-32" disabled={!code.trim() || scan.isPending}>
               {scan.isPending ? <Loader2 className="animate-spin" /> : 'Look up'}
@@ -172,10 +364,10 @@ export default function ScanPage() {
               Camera
             </Button>
           </form>
-          <p className="text-xs text-muted-foreground">
-            On a phone, tap Camera and point it at the S/N label. A USB or Bluetooth scanner works anywhere on this page,
-            so there&apos;s no need to click the box first.
-          </p>
+          <ul className="space-y-0.5 text-xs text-muted-foreground">
+            <li>Type a few letters or numbers from anywhere in the serial. Capitals do not matter.</li>
+            <li>A barcode scanner works anywhere on this page. On a phone, tap Camera.</li>
+          </ul>
         </CardContent>
       </Card>
 
@@ -189,7 +381,7 @@ export default function ScanPage() {
             <CardTitle>
               {result.units.length} products use serial {result.code}
             </CardTitle>
-            <CardDescription>Different brands sometimes print the same serial. Pick the right product.</CardDescription>
+            <CardDescription>Brands sometimes print the same serial. Pick the right one.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {result.units.map((unit) => (
@@ -215,11 +407,9 @@ export default function ScanPage() {
           <CardContent className="flex items-start gap-3 p-4 sm:p-6">
             <PackageSearch className="mt-0.5 size-5 shrink-0 text-warning-foreground dark:text-warning" />
             <div className="space-y-1">
-              <p className="font-medium text-foreground">
-                That&apos;s the model barcode of &ldquo;{result.product?.name}&rdquo;, not a unit serial
-              </p>
+              <p className="font-medium text-foreground">This is the model barcode of {result.product?.name}</p>
               <p className="text-sm text-muted-foreground">
-                Every box of this model carries the same code. Scan the label marked S/N or Serial instead.
+                Every box of this model has it. Scan the label marked S/N or Serial instead.
                 {result.product && ` ${result.product.currentStock} in stock.`}
               </p>
             </div>
@@ -234,8 +424,8 @@ export default function ScanPage() {
             <div className="space-y-1">
               <p className="font-medium text-foreground">No unit with serial {result.code}</p>
               <p className="text-sm text-muted-foreground">
-                It was never registered. Units get serials when a purchase is received, when an order is packed, or from
-                &ldquo;Add serials&rdquo; on the purchase or the serial units page.
+                It was never added. Serials are added when a purchase arrives, when an order is packed, or with Add
+                serials on the purchase or serial units page.
               </p>
             </div>
           </CardContent>

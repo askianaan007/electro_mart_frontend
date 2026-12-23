@@ -11,6 +11,7 @@ const CAPACITY_SINGLE_PAGE = 15; // Page 1 with Bill To AND Summary totals
 const CAPACITY_FIRST_PAGE = 18; // Page 1 with Bill To, NO Summary totals
 const CAPACITY_MIDDLE_PAGE = 24; // Middle page with NO Bill To, NO Summary totals
 const CAPACITY_LAST_PAGE = 15; // Last page with NO Bill To, WITH Summary totals
+const CAPACITY_REPLACEMENT_PAGE = 22; // Warranty replacement rows per plain page (two lines each)
 const CAPACITY_SERIAL_PAGE = 38; // Serial-number rows per plain page (no letterhead)
 
 const BILL_TO_RED = '#ED1C24';
@@ -163,6 +164,12 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
     while (rows[rowIndex + span]?.groupIndex === row.groupIndex) span += 1;
     return span;
   };
+  // Warranty replacements page: old unit taken back, new unit given, oldest first.
+  const replacements = [...(invoice.warrantyReplacements ?? [])].reverse();
+  const replacementPages: (typeof replacements)[] = [];
+  for (let i = 0; i < replacements.length; i += CAPACITY_REPLACEMENT_PAGE) {
+    replacementPages.push(replacements.slice(i, i + CAPACITY_REPLACEMENT_PAGE));
+  }
   const issueDateFormatted = formatInvoiceDate(invoice.createdAt);
   const deliveryDateFormatted = formatInvoiceDate(invoice.order?.deliveredAt);
 
@@ -174,7 +181,8 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
             size: 210mm 297mm;
             margin: 0;
           }
-          html, body {
+          html,
+          body {
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
@@ -294,7 +302,10 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       <th rowSpan={2} className="w-[14%] border border-black px-1.5 py-1 text-left align-middle">
                         Product Code
                       </th>
-                      <th rowSpan={2} className="w-[24%] border border-black px-1.5 py-1 text-left align-middle truncate">
+                      <th
+                        rowSpan={2}
+                        className="w-[24%] border border-black px-1.5 py-1 text-left align-middle truncate"
+                      >
                         Item / Description
                       </th>
                       <th rowSpan={2} className="w-[6%] border border-black px-1.5 py-1 align-middle">
@@ -324,19 +335,25 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       return (
                         <tr key={item.id ?? `item-${globalIndex}`} className="break-inside-avoid">
                           <td className="border border-black px-1.5 py-1 text-center">{globalIndex}</td>
-                          <td className="border border-black px-1.5 py-1 text-left truncate">{item.product.productCode}</td>
+                          <td className="border border-black px-1.5 py-1 text-left truncate">
+                            {item.product.productCode}
+                          </td>
                           <td className="border border-black px-1.5 py-1 truncate" title={item.product.name}>
                             {item.product.name}
                           </td>
                           <td className="border border-black px-1.5 py-1 text-center">{item.quantity}</td>
-                          <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(item.unitPrice)}</td>
+                          <td className="border border-black px-1.5 py-1 text-right">
+                            {formatCurrency(item.unitPrice)}
+                          </td>
                           <td className="border border-black px-1.5 py-1 text-center">
                             {allocatedDiscount > 0 ? `${discountPct.toFixed(1)}%` : 'None'}
                           </td>
                           <td className="border border-black px-1.5 py-1 text-right">
                             {allocatedDiscount > 0 ? formatCurrency(allocatedDiscount) : 'None'}
                           </td>
-                          <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(item.netLineTotal)}</td>
+                          <td className="border border-black px-1.5 py-1 text-right">
+                            {formatCurrency(item.netLineTotal)}
+                          </td>
                         </tr>
                       );
                     })}
@@ -378,28 +395,40 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                     </colgroup>
                     <tbody>
                       <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL GROSS AMOUNT</td>
+                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                          TOTAL GROSS AMOUNT
+                        </td>
                         <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(subtotal)}</td>
                       </tr>
                       <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DISCOUNT AMOUNT</td>
+                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                          TOTAL DISCOUNT AMOUNT
+                        </td>
                         <td className="border border-black px-1.5 py-1 text-right text-red-600">
                           {discountTotal > 0 ? formatCurrency(discountTotal) : 'None'}
                         </td>
                       </tr>
                       <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DELIVERY COST</td>
+                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                          TOTAL DELIVERY COST
+                        </td>
                         <td className="border border-black px-1.5 py-1 text-right">None</td>
                       </tr>
                       <tr>
-                        <td className="border border-black px-1.5 py-1 font-bold leading-tight">TOTAL NET AMOUNT DUE</td>
-                        <td className="border border-black px-1.5 py-1 text-right font-bold">{formatCurrency(grandTotal)}</td>
+                        <td className="border border-black px-1.5 py-1 font-bold leading-tight">
+                          TOTAL NET AMOUNT DUE
+                        </td>
+                        <td className="border border-black px-1.5 py-1 text-right font-bold">
+                          {formatCurrency(grandTotal)}
+                        </td>
                       </tr>
                       {showSettlement && (
                         <>
                           {returnedAmount > 0 && (
                             <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">LESS RETURNS</td>
+                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                                LESS RETURNS
+                              </td>
                               <td className="border border-black px-1.5 py-1 text-right text-red-600">
                                 {formatCurrency(returnedAmount)}
                               </td>
@@ -413,8 +442,12 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                           </tr>
                           {money.credit > 0 && (
                             <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">PAID FROM WALLET</td>
-                              <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(money.credit)}</td>
+                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                                PAID FROM WALLET
+                              </td>
+                              <td className="border border-black px-1.5 py-1 text-right">
+                                {formatCurrency(money.credit)}
+                              </td>
                             </tr>
                           )}
                           <tr>
@@ -425,7 +458,9 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                           </tr>
                           {money.excess > 0 && (
                             <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">EXCESS ADDED TO WALLET</td>
+                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                                EXCESS ADDED TO WALLET
+                              </td>
                               <td className="border border-black px-1.5 py-1 text-right font-semibold">
                                 {formatCurrency(money.excess)}
                               </td>
@@ -524,7 +559,7 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       <td className="border border-black px-1.5 py-1 font-mono">
                         {serial.serialNumber}
                         {serial.replacesSerial && (
-                          <span className="block font-sans">replaces {serial.replacesSerial}</span>
+                          <span className="block font-sans">Warranty replacement for {serial.replacesSerial}</span>
                         )}
                       </td>
                       {/* Left blank on purpose: no warranty date is printed. */}
@@ -543,7 +578,76 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
           </div>
         </div>
       ))}
+
+      {replacementPages.map((rows, pageIndex) => (
+        <div
+          key={`replacement-page-${pageIndex}`}
+          className="invoice-page relative mx-auto flex flex-col justify-between overflow-hidden bg-white text-black shadow-lg pb-4 print:m-0 print:pb-0 print:shadow-none"
+          style={{ width: '210mm', height: `${PAGE_HEIGHT_MM}mm`, boxSizing: 'border-box' }}
+        >
+          <div className="flex flex-1 flex-col min-h-0 overflow-hidden text-[10px]" style={{ padding: '12mm' }}>
+            <div className="flex items-end justify-between gap-6 border-b border-black pb-2">
+              <div>
+                <p className="text-[13px] font-bold uppercase">Warranty Replacements</p>
+                <p>
+                  <span className="font-bold">Customer:</span> {invoice.dealer?.businessName ?? ''}
+                </p>
+              </div>
+              <div className="text-right">
+                <p>
+                  <span className="font-bold">Invoice Ref:</span> #{invoice.invoiceNumber}
+                </p>
+                <p>
+                  <span className="font-bold">Order Ref:</span> #{invoice.order?.orderNumber ?? ''}
+                </p>
+              </div>
+            </div>
+            <p className="mt-2 text-[9px]">
+              Defective units taken back under warranty and the units given in their place. The new unit keeps the
+              warranty of the unit it replaces. No charge.
+            </p>
+            <table className="mt-2 w-full border-collapse table-fixed text-[9px]">
+              <thead>
+                <tr>
+                  <th className="w-[6%] border border-black px-1.5 py-1">S.No</th>
+                  <th className="w-[12%] border border-black px-1.5 py-1">Date</th>
+                  <th className="w-[24%] border border-black px-1.5 py-1 text-left">Item</th>
+                  <th className="w-[22%] border border-black px-1.5 py-1 text-left">Defective Serial (Taken Back)</th>
+                  <th className="w-[22%] border border-black px-1.5 py-1 text-left">Replacement Serial (Given)</th>
+                  <th className="w-[14%] border border-black px-1.5 py-1 text-left">Fault</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, rowIndex) => (
+                  <tr key={r.id} className="break-inside-avoid align-top">
+                    <td className="border border-black px-1.5 py-1 text-center">
+                      {pageIndex * CAPACITY_REPLACEMENT_PAGE + rowIndex + 1}
+                    </td>
+                    <td className="border border-black px-1.5 py-1 text-center">{formatInvoiceDate(r.date)}</td>
+                    <td className="border border-black px-1.5 py-1">
+                      <p>{r.product.productCode}</p>
+                      <p className="truncate" title={r.product.name}>
+                        {r.product.name}
+                      </p>
+                    </td>
+                    <td className="border border-black px-1.5 py-1 font-mono break-all">{r.defective.serialNumber}</td>
+                    <td className="border border-black px-1.5 py-1 font-mono font-bold break-all">
+                      {r.replacement?.serialNumber ?? ''}
+                    </td>
+                    <td className="border border-black px-1.5 py-1 break-words">{r.faultNote ?? r.reason ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-auto flex items-center justify-between pt-2 text-[9px]">
+              <span>Keep this page with the serial numbers for warranty claims.</span>
+              <span>
+                Page {pageIndex + 1} of {replacementPages.length}
+              </span>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
-

@@ -96,6 +96,8 @@ import type {
   DealerCreditUse,
   DealerWallet,
   SerialScanResult,
+  SerialSuggestions,
+  WarrantyReplacement,
   SerialVerdict,
   UnitDetail,
 } from './types';
@@ -159,9 +161,7 @@ export const api = {
     get: (id: string) => apiClient.get<DealerDetail>(`/dealers/${id}`).then((r) => r.data),
     wallet: (id: string) => apiClient.get<DealerWallet>(`/dealers/${id}/wallet`).then((r) => r.data),
     create: (data: Record<string, unknown>) =>
-      apiClient
-        .post<{ dealer: Dealer; temporaryPassword?: string }>('/dealers', data)
-        .then((r) => r.data),
+      apiClient.post<{ dealer: Dealer; temporaryPassword?: string }>('/dealers', data).then((r) => r.data),
     update: (id: string, data: Record<string, unknown>) =>
       apiClient.patch<Dealer>(`/dealers/${id}`, data).then((r) => r.data),
     setStatus: (id: string, status: 'ACTIVE' | 'INACTIVE') =>
@@ -204,9 +204,7 @@ export const api = {
       apiClient.delete<{ message: string }>(`/products/${id}/images/${imageId}`).then((r) => r.data),
 
     setAvailabilityOverride: (id: string, forceAvailable: boolean, reason?: string) =>
-      apiClient
-        .post(`/products/${id}/availability-override`, { forceAvailable, reason })
-        .then((r) => r.data),
+      apiClient.post(`/products/${id}/availability-override`, { forceAvailable, reason }).then((r) => r.data),
     removeAvailabilityOverride: (id: string) =>
       apiClient.delete<{ message: string }>(`/products/${id}/availability-override`).then((r) => r.data),
 
@@ -217,9 +215,7 @@ export const api = {
     updateCommissionRule: (id: string, ruleId: string, data: Record<string, unknown>) =>
       apiClient.patch<CommissionRule>(`/products/${id}/commission-rules/${ruleId}`, data).then((r) => r.data),
     removeCommissionRule: (id: string, ruleId: string) =>
-      apiClient
-        .delete<{ message: string }>(`/products/${id}/commission-rules/${ruleId}`)
-        .then((r) => r.data),
+      apiClient.delete<{ message: string }>(`/products/${id}/commission-rules/${ruleId}`).then((r) => r.data),
   },
 
   categories: {
@@ -247,8 +243,7 @@ export const api = {
       quantity: number;
       reason: string;
       serials?: string[];
-    }) =>
-      apiClient.post<Product>('/inventory/adjustment', data).then((r) => r.data),
+    }) => apiClient.post<Product>('/inventory/adjustment', data).then((r) => r.data),
   },
 
   purchases: {
@@ -279,9 +274,7 @@ export const api = {
   },
 
   purchaseReturns: {
-    list: (
-      params: PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string; linked?: boolean },
-    ) =>
+    list: (params: PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string; linked?: boolean }) =>
       apiClient
         .get<Paginated<PurchaseReturn>>('/purchase-returns', { params: buildParams(params) })
         .then((r) => r.data),
@@ -336,8 +329,7 @@ export const api = {
     updateStatus: (id: string, status: 'PACKED' | 'DELIVERED' | 'COMPLETED') =>
       apiClient.patch<Order>(`/orders/${id}/status`, { status }).then((r) => r.data),
     completeDirectly: (id: string) => apiClient.patch<Order>(`/orders/${id}/complete`).then((r) => r.data),
-    revertCompletion: (id: string) =>
-      apiClient.patch<Order>(`/orders/${id}/revert-completion`).then((r) => r.data),
+    revertCompletion: (id: string) => apiClient.patch<Order>(`/orders/${id}/revert-completion`).then((r) => r.data),
     updateItems: (id: string, items: { productId: string; quantity: number }[]) =>
       apiClient.patch<Order>(`/orders/${id}/items`, { items }).then((r) => r.data),
     update: (
@@ -350,8 +342,7 @@ export const api = {
         saleDate?: string;
       },
     ) => apiClient.patch<Order>(`/orders/${id}`, data).then((r) => r.data),
-    remove: (id: string) =>
-      apiClient.delete<{ message: string }>(`/orders/${id}`).then((r) => r.data),
+    remove: (id: string) => apiClient.delete<{ message: string }>(`/orders/${id}`).then((r) => r.data),
     resetCounter: () =>
       apiClient.post<{ message: string; nextSerial: number }>('/orders/reset-counter').then((r) => r.data),
   },
@@ -387,8 +378,7 @@ export const api = {
       },
     ) => apiClient.get<Paginated<Payment>>('/payments', { params: buildParams(params) }).then((r) => r.data),
     /** Bank names typed on earlier cheques, with how many records use each. */
-    bankNames: () =>
-      apiClient.get<{ name: string; count: number }[]>('/payments/bank-names').then((r) => r.data),
+    bankNames: () => apiClient.get<{ name: string; count: number }[]>('/payments/bank-names').then((r) => r.data),
     get: (id: string) => apiClient.get<Payment>(`/payments/${id}`).then((r) => r.data),
     create: (data: {
       invoiceId: string;
@@ -425,12 +415,15 @@ export const api = {
         excessToWallet?: boolean;
       },
     ) => apiClient.patch<Payment>(`/payments/${id}`, data).then((r) => r.data),
-    remove: (id: string) => apiClient.delete<{ message: string; revisionId?: string }>(`/payments/${id}`).then((r) => r.data),
+    remove: (id: string) =>
+      apiClient.delete<{ message: string; revisionId?: string }>(`/payments/${id}`).then((r) => r.data),
     /** `revisionId` = the `lastChange.id` the user saw, so a stale or doubled undo is refused (409). */
     undo: (id: string, revisionId?: string) =>
       apiClient.post<Payment>(`/payments/${id}/undo`, revisionId ? { revisionId } : {}).then((r) => r.data),
     listDeleted: (params: PaginationParams) =>
-      apiClient.get<Paginated<DeletedPayment>>('/payments/deleted', { params: buildParams(params) }).then((r) => r.data),
+      apiClient
+        .get<Paginated<DeletedPayment>>('/payments/deleted', { params: buildParams(params) })
+        .then((r) => r.data),
     updateChequeStatus: (id: string, status: ChequeStatus, excessToWallet?: boolean) =>
       apiClient
         .patch<Payment>(`/payments/${id}/cheque-status`, { status, ...(excessToWallet && { excessToWallet }) })
@@ -440,8 +433,7 @@ export const api = {
   activityLog: {
     list: (params: PaginationParams & { action?: string; adminId?: string; dateFrom?: string; dateTo?: string }) =>
       apiClient.get<Paginated<ActivityLog>>('/activity-logs', { params: buildParams(params) }).then((r) => r.data),
-    admins: () =>
-      apiClient.get<{ id: string; name: string }[]>('/activity-logs/admins').then((r) => r.data),
+    admins: () => apiClient.get<{ id: string; name: string }[]>('/activity-logs/admins').then((r) => r.data),
     clearAll: (password: string) =>
       apiClient
         .delete<{ message: string; count: number }>('/activity-logs', { data: { password } })
@@ -484,8 +476,7 @@ export const api = {
   refunds: {
     list: (
       params: PaginationParams & { party?: RefundParty; dealerId?: string; supplierId?: string; purchaseId?: string },
-    ) =>
-      apiClient.get<Paginated<Refund>>('/refunds', { params: buildParams(params) }).then((r) => r.data),
+    ) => apiClient.get<Paginated<Refund>>('/refunds', { params: buildParams(params) }).then((r) => r.data),
     available: (party: RefundParty, id: string) =>
       apiClient
         .get<{ party: RefundParty; id: string; availableCredit: number }>(
@@ -504,7 +495,9 @@ export const api = {
 
   cashAdjustments: {
     list: (params: PaginationParams) =>
-      apiClient.get<Paginated<CashAdjustment>>('/cash-adjustments', { params: buildParams(params) }).then((r) => r.data),
+      apiClient
+        .get<Paginated<CashAdjustment>>('/cash-adjustments', { params: buildParams(params) })
+        .then((r) => r.data),
     create: (data: {
       type: 'OPENING_BALANCE' | 'ADJUSTMENT';
       amount: number;
@@ -597,6 +590,7 @@ export const api = {
         condition?: ProductUnitCondition;
         purchaseId?: string;
         orderId?: string;
+        warranty?: 'ACTIVE' | 'ENDING' | 'EXPIRED';
       },
     ) =>
       apiClient
@@ -610,6 +604,12 @@ export const api = {
       apiClient.get<{ productId: string; missing: number }[]>('/product-units/missing').then((r) => r.data),
     unlabelled: (productId: string) =>
       apiClient.get<UnlabelledStock>(`/product-units/unlabelled/${productId}`).then((r) => r.data),
+    warrantyReplacements: (params: PaginationParams) =>
+      apiClient
+        .get<Paginated<WarrantyReplacement>>('/product-units/warranty-replacements', { params: buildParams(params) })
+        .then((r) => r.data),
+    suggest: (q: string) =>
+      apiClient.get<SerialSuggestions>('/product-units/suggest', { params: { q } }).then((r) => r.data),
     scan: (code: string) =>
       apiClient.get<SerialScanResult>(`/product-units/scan/${encodeURIComponent(code)}`).then((r) => r.data),
     get: (id: string) => apiClient.get<UnitDetail>(`/product-units/${id}`).then((r) => r.data),
@@ -633,12 +633,8 @@ export const api = {
     supplierReplacement: (
       id: string,
       data: { serial: string; replacementId?: string; receivedAt: string; notes?: string; idempotencyKey: string },
-    ) =>
-      apiClient
-        .post<{ newUnitId: string }>(`/product-units/${id}/supplier-replacement`, data)
-        .then((r) => r.data),
-    orderUnits: (orderId: string) =>
-      apiClient.get<OrderUnitLine[]>(`/orders/${orderId}/units`).then((r) => r.data),
+    ) => apiClient.post<{ newUnitId: string }>(`/product-units/${id}/supplier-replacement`, data).then((r) => r.data),
+    orderUnits: (orderId: string) => apiClient.get<OrderUnitLine[]>(`/orders/${orderId}/units`).then((r) => r.data),
     assignOrderUnits: (
       orderId: string,
       data: { lines: { productId: string; serials: string[] }[]; idempotencyKey: string },
@@ -650,16 +646,16 @@ export const api = {
 
   salesReturns: {
     list: (params: PaginationParams) =>
-      apiClient.get<Paginated<SalesReturn>>('/sales-returns', { params: buildParams(params) }).then((r) => r.data),
+      apiClient
+        .get<Paginated<SalesReturn> & { summary?: { totalAmount: string } }>('/sales-returns', {
+          params: buildParams(params),
+        })
+        .then((r) => r.data),
     get: (id: string) => apiClient.get<SalesReturn>(`/sales-returns/${id}`).then((r) => r.data),
     byOrder: (orderId: string) =>
       apiClient.get<SalesReturn[]>(`/sales-returns/by-order/${orderId}`).then((r) => r.data),
-    create: (data: {
-      orderId: string;
-      reason: string;
-      returnDate: string;
-      items: SalesReturnItemInput[];
-    }) => apiClient.post<SalesReturn>('/sales-returns', data).then((r) => r.data),
+    create: (data: { orderId: string; reason: string; returnDate: string; items: SalesReturnItemInput[] }) =>
+      apiClient.post<SalesReturn>('/sales-returns', data).then((r) => r.data),
     update: (
       id: string,
       data: {
@@ -676,8 +672,7 @@ export const api = {
   credits: {
     summary: (params: PaginationParams & { onlyOutstanding?: boolean }) =>
       apiClient.get<CreditsSummary>('/credits', { params: buildParams(params) }).then((r) => r.data),
-    detail: (supplierId: string) =>
-      apiClient.get<SupplierCreditDetail>(`/credits/${supplierId}`).then((r) => r.data),
+    detail: (supplierId: string) => apiClient.get<SupplierCreditDetail>(`/credits/${supplierId}`).then((r) => r.data),
     settlements: (
       supplierId: string,
       params: PaginationParams & {
@@ -706,9 +701,7 @@ export const api = {
       },
     ) => apiClient.post<SupplierPayment>(`/credits/${supplierId}/settlements`, data).then((r) => r.data),
     updateChequeStatus: (paymentId: string, status: ChequeStatus) =>
-      apiClient
-        .patch<SupplierPayment>(`/credits/settlements/${paymentId}/status`, { status })
-        .then((r) => r.data),
+      apiClient.patch<SupplierPayment>(`/credits/settlements/${paymentId}/status`, { status }).then((r) => r.data),
     deleteSettlement: (paymentId: string) =>
       apiClient.delete<{ message: string }>(`/credits/settlements/${paymentId}`).then((r) => r.data),
   },
@@ -798,12 +791,16 @@ export const api = {
     uploadLogo: (id: string, file: File) => {
       const form = new FormData();
       form.append('logo', file);
-      return apiClient.post<Brand>(`/brands/${id}/logo`, form, { headers: { 'Content-Type': undefined } }).then((r) => r.data);
+      return apiClient
+        .post<Brand>(`/brands/${id}/logo`, form, { headers: { 'Content-Type': undefined } })
+        .then((r) => r.data);
     },
     uploadImage: (id: string, file: File) => {
       const form = new FormData();
       form.append('image', file);
-      return apiClient.post<Brand>(`/brands/${id}/image`, form, { headers: { 'Content-Type': undefined } }).then((r) => r.data);
+      return apiClient
+        .post<Brand>(`/brands/${id}/image`, form, { headers: { 'Content-Type': undefined } })
+        .then((r) => r.data);
     },
   },
 
@@ -826,12 +823,12 @@ export const api = {
     remove: (id: string) => apiClient.delete<{ message: string }>(`/banners/${id}`).then((r) => r.data),
     listAssignments: (id: string) =>
       apiClient.get<BannerAssignment[]>(`/banners/${id}/assignments`).then((r) => r.data),
-    assign: (id: string, data: { representativeId: string; priority?: number; startsAt?: string; expiresAt?: string }) =>
-      apiClient.post<BannerAssignment>(`/banners/${id}/assignments`, data).then((r) => r.data),
+    assign: (
+      id: string,
+      data: { representativeId: string; priority?: number; startsAt?: string; expiresAt?: string },
+    ) => apiClient.post<BannerAssignment>(`/banners/${id}/assignments`, data).then((r) => r.data),
     removeAssignment: (id: string, assignmentId: string) =>
-      apiClient
-        .delete<{ message: string }>(`/banners/${id}/assignments/${assignmentId}`)
-        .then((r) => r.data),
+      apiClient.delete<{ message: string }>(`/banners/${id}/assignments/${assignmentId}`).then((r) => r.data),
   },
 
   // Commission engine + Settlements (version2_changes_backend.md §9-§12): the commission-side
@@ -860,9 +857,7 @@ export const api = {
     approveSettlement: (id: string) =>
       apiClient.patch<RepresentativeSettlement>(`/commission/settlements/${id}/approve`).then((r) => r.data),
     rejectSettlement: (id: string, reason: string) =>
-      apiClient
-        .patch<RepresentativeSettlement>(`/commission/settlements/${id}/reject`, { reason })
-        .then((r) => r.data),
+      apiClient.patch<RepresentativeSettlement>(`/commission/settlements/${id}/reject`, { reason }).then((r) => r.data),
     paySettlement: (
       id: string,
       data: { mode: PaymentMode; reference?: string; chequeNumber?: string; bankName?: string; chequeDate?: string },
@@ -887,13 +882,9 @@ export const api = {
         .then((r) => r.data),
     get: (id: string) => apiClient.get<CollectionSubmission>(`/collections/${id}`).then((r) => r.data),
     confirm: (id: string, invoiceId?: string) =>
-      apiClient
-        .patch<CollectionSubmission>(`/collections/${id}/confirm`, { invoiceId })
-        .then((r) => r.data),
+      apiClient.patch<CollectionSubmission>(`/collections/${id}/confirm`, { invoiceId }).then((r) => r.data),
     reject: (id: string, reason: string) =>
-      apiClient
-        .patch<CollectionSubmission>(`/collections/${id}/reject`, { reason })
-        .then((r) => r.data),
+      apiClient.patch<CollectionSubmission>(`/collections/${id}/reject`, { reason }).then((r) => r.data),
   },
 
   // Reporting (version2_changes_backend.md §17): 100% read-only aggregation.
@@ -907,9 +898,7 @@ export const api = {
         .get<CollectionPerformanceRow[]>('/reports/collection-performance', { params: buildParams(params) })
         .then((r) => r.data),
     outstandingByRepresentative: () =>
-      apiClient
-        .get<OutstandingByRepresentativeRow[]>('/reports/outstanding-by-representative')
-        .then((r) => r.data),
+      apiClient.get<OutstandingByRepresentativeRow[]>('/reports/outstanding-by-representative').then((r) => r.data),
     commissionSummary: (params: { dateFrom?: string; dateTo?: string }) =>
       apiClient
         .get<CommissionSummaryRow[]>('/reports/commission-summary', { params: buildParams(params) })
@@ -918,8 +907,7 @@ export const api = {
       apiClient
         .get<SettlementSummaryRow[]>('/reports/settlement-summary', { params: buildParams(params) })
         .then((r) => r.data),
-    overdueCollections: () =>
-      apiClient.get<OverdueCollectionRow[]>('/reports/overdue-collections').then((r) => r.data),
+    overdueCollections: () => apiClient.get<OverdueCollectionRow[]>('/reports/overdue-collections').then((r) => r.data),
     returnedCheques: (params: { dateFrom?: string; dateTo?: string }) =>
       apiClient
         .get<ReturnedChequeRow[]>('/reports/returned-cheques', { params: buildParams(params) })
@@ -927,9 +915,7 @@ export const api = {
     salesByProduct: (params: { dateFrom?: string; dateTo?: string }) =>
       apiClient.get<ProductSalesRow[]>('/reports/sales/product', { params: buildParams(params) }).then((r) => r.data),
     salesByCategory: (params: { dateFrom?: string; dateTo?: string }) =>
-      apiClient
-        .get<CategorySalesRow[]>('/reports/sales/category', { params: buildParams(params) })
-        .then((r) => r.data),
+      apiClient.get<CategorySalesRow[]>('/reports/sales/category', { params: buildParams(params) }).then((r) => r.data),
     salesByRepresentative: (params: { dateFrom?: string; dateTo?: string }) =>
       apiClient
         .get<RepresentativePerformanceRow[]>('/reports/sales/representative', { params: buildParams(params) })
@@ -938,9 +924,7 @@ export const api = {
 
   chequeFlow: {
     list: (params: ChequeFlowFilters & { month?: string }) =>
-      apiClient
-        .get<ChequeFlowList>('/cheque-flow', { params: chequeFlowParams(params) })
-        .then((r) => r.data),
+      apiClient.get<ChequeFlowList>('/cheque-flow', { params: chequeFlowParams(params) }).then((r) => r.data),
     alerts: () => apiClient.get<ChequeFlowAlerts>('/cheque-flow/alerts').then((r) => r.data),
     monthly: (params: ChequeFlowFilters & { from?: string; to?: string }) =>
       apiClient

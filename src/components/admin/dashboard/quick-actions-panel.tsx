@@ -7,6 +7,7 @@ import {
   FileBarChart,
   HandCoins,
   Plus,
+  ScanLine,
   ShoppingCart,
   Truck,
   UserPlus,
@@ -18,6 +19,7 @@ import { cn } from '@/lib/utils';
 const ACTIONS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: 'New Sale', href: '/admin/orders/new', icon: ShoppingCart },
   { label: 'New Purchase', href: '/admin/purchases/new', icon: Truck },
+  { label: 'Scan a unit', href: '/admin/scan', icon: ScanLine },
   { label: 'Record Expense', href: '/admin/expenses', icon: CreditCard },
   { label: 'Receive Payment', href: '/admin/payments', icon: Wallet },
   { label: 'Supplier Payment', href: '/admin/credits', icon: HandCoins },

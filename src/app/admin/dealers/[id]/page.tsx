@@ -516,6 +516,14 @@ function DealerDetailPageContent() {
               description={listCount(orders?.meta.total, 'order', filterCount.orders > 0)}
               isFetching={(ordersFetching || searching) && !ordersLoading}
               className="pb-3"
+              actions={
+                <Link
+                  href={`/admin/orders?dealerId=${dealer.id}`}
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  Open in Orders
+                </Link>
+              }
             />
             <TabFilters
               search={q}
