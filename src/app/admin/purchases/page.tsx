@@ -3,21 +3,38 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { MoreHorizontal, Plus, Search, Trash2, Truck, Undo2 } from 'lucide-react';
+import {
+  Ban,
+  Eye,
+  MoreHorizontal,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  ShoppingBag,
+  Trash2,
+  Truck,
+  Undo2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { CountTiles } from '@/components/count-tiles';
 import { EmptyState } from '@/components/empty-state';
 import { PaginationBar } from '@/components/pagination-bar';
-import { FilterBar } from '@/components/filter-bar';
 import { SectionHeader } from '@/components/section-header';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PageHeader } from '@/components/page-header';
 import { TableSkeleton } from '@/components/loading-state';
+import {
+  ClearFiltersButton,
+  DateChips,
+  DateRangeField,
+  InvalidRangeNote,
+  SearchField,
+} from '@/components/filters/list-filters';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,119 +49,149 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { StandalonePurchaseReturnFormDialog } from '@/components/admin/standalone-purchase-return-form-dialog';
-import { PurchaseReturnsTab } from '@/components/admin/purchase-returns-tab';
+import { PurchaseReturnsTab, type PurchaseListFilters } from '@/components/admin/purchase-returns-tab';
 import { useDeletePurchase, usePurchases } from '@/hooks/use-purchases';
 import { useAllSuppliers } from '@/hooks/use-suppliers';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { getErrorMessage } from '@/lib/api/error';
+import { PRIMARY_ACTION, SECONDARY_ACTION } from '@/lib/action-classes';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
-import type { Purchase } from '@/lib/api/types';
+import type { Purchase, PurchaseState } from '@/lib/api/types';
 
 function purchaseTotals(purchase: Purchase) {
   const grossValue = Number(purchase.totalValue);
   const returnedValue = (purchase.purchaseReturns ?? []).reduce((sum, r) => sum + Number(r.totalAmount), 0);
   const transportCharges = Number(purchase.transportCharges);
-  const netValue = grossValue - returnedValue - transportCharges;
   return {
     grossValue,
     returnedValue,
     transportCharges,
-    netValue,
+    netValue: grossValue - returnedValue - transportCharges,
     hasReturns: returnedValue > 0,
-    // "Fully Returned" must reflect actual returned value vs. gross;
-    // netValue can go negative from transportCharges alone even with only
-    // a small partial return, which would otherwise mislabel it.
+    // Judged on returned value against gross: transport alone can push net below zero.
     isFullyReturned: returnedValue >= grossValue && grossValue > 0,
-    hasTransportCharges: transportCharges > 0,
   };
 }
 
-function CancelledBadge() {
-  return <Badge variant="destructive">Cancelled</Badge>;
+function StatusBadge({ purchase }: { purchase: Purchase }) {
+  const { hasReturns, isFullyReturned } = purchaseTotals(purchase);
+  if (purchase.cancelledAt) return <Badge variant="destructive">Cancelled</Badge>;
+  if (isFullyReturned) return <Badge variant="destructive">All returned</Badge>;
+  if (hasReturns) return <Badge variant="warning">Part returned</Badge>;
+  return <Badge variant="success">Received</Badge>;
 }
 
-function ReturnedBadge({ isFullyReturned }: { isFullyReturned: boolean }) {
+/** The net cost, with what came off it underneath. */
+function ValueCell({ purchase }: { purchase: Purchase }) {
+  const { grossValue, returnedValue, transportCharges, netValue } = purchaseTotals(purchase);
+  const changed = returnedValue > 0 || transportCharges > 0;
   return (
-    <Badge variant={isFullyReturned ? 'destructive' : 'warning'}>
-      {isFullyReturned ? 'Fully Returned' : 'Partially Returned'}
-    </Badge>
-  );
-}
-
-function ValueBreakdown({ purchase, className }: { purchase: Purchase; className?: string }) {
-  const { grossValue, returnedValue, transportCharges, netValue, hasReturns, hasTransportCharges } =
-    purchaseTotals(purchase);
-
-  if (!hasReturns && !hasTransportCharges) {
-    return <span className={cn('font-medium tabular-nums', className)}>{formatCurrency(grossValue)}</span>;
-  }
-
-  return (
-    <div className={cn('flex flex-col gap-0.5 tabular-nums', className)}>
-      <span className="text-xs text-muted-foreground line-through">{formatCurrency(grossValue)}</span>
-      {hasReturns && (
-        <span className="text-xs font-medium text-destructive">−{formatCurrency(returnedValue)} returned</span>
+    <div className="tabular-nums">
+      <p
+        className={cn('font-semibold', purchase.cancelledAt ? 'text-muted-foreground line-through' : 'text-foreground')}
+      >
+        {formatCurrency(changed ? netValue : grossValue)}
+      </p>
+      {changed && <p className="text-[11px] text-muted-foreground">of {formatCurrency(grossValue)}</p>}
+      {returnedValue > 0 && <p className="text-[11px] text-destructive">Returned {formatCurrency(returnedValue)}</p>}
+      {transportCharges > 0 && (
+        <p className="text-[11px] text-warning-foreground dark:text-warning">
+          Transport {formatCurrency(transportCharges)}
+        </p>
       )}
-      {hasTransportCharges && (
-        <span className="text-xs font-medium text-warning-foreground dark:text-warning">
-          −{formatCurrency(transportCharges)} transport
-        </span>
-      )}
-      <span className="font-medium text-foreground">{formatCurrency(netValue)} net</span>
     </div>
   );
 }
 
+function itemsLine(purchase: Purchase) {
+  const units = purchase.items.reduce((sum, item) => sum + Number(item.quantity), 0);
+  const products = purchase.items.length;
+  return `${units} ${units === 1 ? 'unit' : 'units'} · ${products} ${products === 1 ? 'product' : 'products'}`;
+}
+
+type FilterKey = 'tab' | 'q' | 'supplierId' | 'dateFrom' | 'dateTo' | 'state' | 'kind' | 'page';
+
 export default function PurchasesPage() {
   return (
-    <Suspense fallback={null}>
-      <PurchasesPageContent />
+    <Suspense fallback={<TableSkeleton rows={6} />}>
+      <Purchases />
     </Suspense>
   );
 }
 
-/** Reads `?tab=` so links from elsewhere (e.g. Credit Balance) can open straight to the right tab. */
-function PurchasesPageContent() {
-  const searchParams = useSearchParams();
-  const initialTab = searchParams.get('tab');
-  const [tab, setTab] = useState(initialTab === 'returns' ? 'returns' : 'purchases');
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [supplierFilter, setSupplierFilter] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const debouncedSearch = useDebouncedValue(search);
-  const filtersActive = !!search || supplierFilter !== 'all' || !!dateFrom || !!dateTo;
+/** Filters live in the URL, so `?tab=returns` and `?supplierId=` links from other pages open filtered. */
+function Purchases() {
+  const params = useSearchParams();
+  const tab = params.get('tab') === 'returns' ? 'returns' : 'purchases';
+  const search = params.get('q') ?? '';
+  const supplierId = params.get('supplierId') ?? '';
+  const dateFrom = params.get('dateFrom') ?? '';
+  const dateTo = params.get('dateTo') ?? '';
+  const stateParam = params.get('state');
+  const state: PurchaseState | '' =
+    stateParam === 'ACTIVE' || stateParam === 'RETURNS' || stateParam === 'CANCELLED' ? stateParam : '';
+  const kindParam = params.get('kind');
+  const kind = kindParam === 'linked' || kindParam === 'standalone' ? kindParam : 'all';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const debouncedSearch = useDebouncedValue(search.trim());
+  const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
+  const [deletingPurchase, setDeletingPurchase] = useState<Purchase | null>(null);
+  const [returnFormOpen, setReturnFormOpen] = useState(false);
+  const deletePurchase = useDeletePurchase();
   const { data: suppliers } = useAllSuppliers();
+
+  function setFilters(updates: Partial<Record<FilterKey, string | number>>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value && value !== 'all' && !(key === 'page' && value === 1)) url.searchParams.set(key, String(value));
+      else url.searchParams.delete(key);
+    }
+    if (!('page' in updates)) url.searchParams.delete('page');
+    window.history.replaceState(null, '', url);
+  }
+
+  const shared: PurchaseListFilters = {
+    search: debouncedSearch,
+    supplierId,
+    dateFrom: invalidRange ? '' : dateFrom,
+    dateTo: invalidRange ? '' : dateTo,
+    kind,
+    page,
+    onPage: (next) => setFilters({ page: next }),
+    onKind: (next) => setFilters({ kind: next }),
+    onClear: clearFilters,
+    filterCount: 0,
+  };
+  const sharedCount = [search, supplierId, dateFrom || dateTo].filter(Boolean).length;
+  const filterCount = sharedCount + (tab === 'purchases' ? (state ? 1 : 0) : kind !== 'all' ? 1 : 0);
+  shared.filterCount = filterCount;
+
+  function clearFilters() {
+    setFilters({ q: '', supplierId: '', dateFrom: '', dateTo: '', state: '', kind: '' });
+  }
+
   const { data, isLoading, isFetching, isError, error, refetch } = usePurchases({
     page,
     limit: 20,
     search: debouncedSearch || undefined,
-    supplierId: supplierFilter === 'all' ? undefined : supplierFilter,
-    dateFrom: dateFrom || undefined,
-    dateTo: dateTo || undefined,
+    supplierId: supplierId || undefined,
+    dateFrom: shared.dateFrom || undefined,
+    dateTo: shared.dateTo || undefined,
+    state: state || undefined,
   });
-  const [deletingPurchase, setDeletingPurchase] = useState<Purchase | null>(null);
-  const [returnFormOpen, setReturnFormOpen] = useState(false);
-  const deletePurchase = useDeletePurchase();
-
-  function clearFilters() {
-    setSearch('');
-    setSupplierFilter('all');
-    setDateFrom('');
-    setDateTo('');
-    setPage(1);
-  }
+  const summary = data?.summary;
+  const rows = data?.data ?? [];
 
   function confirmDelete() {
     if (!deletingPurchase) return;
     deletePurchase.mutate(deletingPurchase.id, {
       onSuccess: () => {
-        toast.success('Purchase deleted; stock reversed');
+        toast.success('Purchase deleted, stock taken back out');
         setDeletingPurchase(null);
       },
       onError: (error) => {
@@ -154,276 +201,341 @@ function PurchasesPageContent() {
     });
   }
 
+  function menu(purchase: Purchase, className?: string) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className={cn('size-8', className)} aria-label="Purchase actions">
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild>
+            <Link href={`/admin/purchases/${purchase.id}`}>
+              <Eye />
+              View
+            </Link>
+          </DropdownMenuItem>
+          {!purchase.cancelledAt && (
+            <>
+              <DropdownMenuItem asChild>
+                <Link href={`/admin/purchases/${purchase.id}/edit`}>
+                  <Pencil />
+                  Edit
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href={`/admin/purchases/${purchase.id}`}>
+                  <Undo2 />
+                  Return goods
+                </Link>
+              </DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={() => setDeletingPurchase(purchase)}>
+            <Trash2 />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Purchases"
-        description="Stock purchases recorded from suppliers."
+        description="Stock bought from suppliers, and goods sent back to them"
         actions={
           <>
-            <Button variant="outline" onClick={() => setReturnFormOpen(true)}>
+            <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setReturnFormOpen(true)}>
               <Undo2 />
-              Record Return
+              Return to supplier
             </Button>
-            <Button asChild>
+            <Button asChild className={PRIMARY_ACTION}>
               <Link href="/admin/purchases/new">
                 <Plus />
-                Record Purchase
+                Record purchase
               </Link>
             </Button>
           </>
         }
       />
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="purchases">Purchases</TabsTrigger>
-          <TabsTrigger value="returns">Returns</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="purchases">
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-            <SectionHeader title="All purchases" isFetching={isFetching && !isLoading} className="pb-3" />
-            <FilterBar>
-              <div className="relative flex-1 sm:max-w-[12rem]">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search invoice #..."
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  className="pl-9"
-                />
-              </div>
-              <Select
-                value={supplierFilter}
-                onValueChange={(v) => {
-                  setSupplierFilter(v);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="sm:w-48">
-                  <SelectValue placeholder="All suppliers" />
-                </SelectTrigger>
-                <SelectContent searchable searchPlaceholder="Search suppliers…">
-                  <SelectItem value="all">All suppliers</SelectItem>
-                  {suppliers?.data.map((supplier) => (
-                    <SelectItem key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => {
-                    setDateFrom(e.target.value);
-                    setPage(1);
-                  }}
-                  className="min-w-0 w-full sm:w-auto"
-                />
-                <span className="text-sm text-muted-foreground">to</span>
-                <Input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => {
-                    setDateTo(e.target.value);
-                    setPage(1);
-                  }}
-                  className="min-w-0 w-full sm:w-auto"
-                />
-              </div>
-              {filtersActive && (
-                <Button variant="ghost" size="sm" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              )}
-            </FilterBar>
-            {isLoading ? (
-              <TableSkeleton rows={6} />
-            ) : isError ? (
-              <QueryErrorState error={error} onRetry={() => refetch()} />
-            ) : !data || data.data.length === 0 ? (
-              filtersActive ? (
-                <EmptyState
-                  icon={Search}
-                  title="No matching purchases"
-                  description="Try adjusting or clearing your filters"
-                  action={
-                    <Button variant="outline" size="sm" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  icon={Truck}
-                  title="No purchases recorded yet"
-                  description="Record your first supplier purchase"
-                />
-              )
-            ) : (
-              <>
-                <div className={cn('hidden lg:block', isFetching && 'opacity-60 transition-opacity')}>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Supplier</TableHead>
-                        <TableHead>Invoice #</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead className="text-right">Items</TableHead>
-                        <TableHead className="text-right">Value</TableHead>
-                        <TableHead className="w-10" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.data.map((purchase) => {
-                        const { hasReturns, isFullyReturned } = purchaseTotals(purchase);
-                        return (
-                          <TableRow
-                            key={purchase.id}
-                            className={cn(hasReturns && 'border-l-4 border-l-warning bg-warning/5')}
-                          >
-                            <TableCell>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  href={`/admin/purchases/${purchase.id}`}
-                                  className="whitespace-normal break-words font-medium text-primary hover:underline"
-                                >
-                                  {purchase.supplier.name}
-                                </Link>
-                                {purchase.cancelledAt ? (
-                                  <CancelledBadge />
-                                ) : (
-                                  hasReturns && <ReturnedBadge isFullyReturned={isFullyReturned} />
-                                )}
-                              </div>
-                            </TableCell>
-                            <TableCell className="whitespace-normal break-words">{purchase.invoiceNumber}</TableCell>
-                            <TableCell className="whitespace-normal break-words">
-                              {formatDate(purchase.purchaseDate)}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">{purchase.items.length}</TableCell>
-                            <TableCell className="text-right">
-                              <ValueBreakdown purchase={purchase} className="items-end" />
-                            </TableCell>
-                            <TableCell>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="size-8" aria-label="Purchase actions">
-                                    <MoreHorizontal />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem asChild>
-                                    <Link href={`/admin/purchases/${purchase.id}`}>View details</Link>
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem variant="destructive" onClick={() => setDeletingPurchase(purchase)}>
-                                    <Trash2 />
-                                    Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                <div className={cn('space-y-3 p-4 lg:hidden', isFetching && 'opacity-60 transition-opacity')}>
-                  {data.data.map((purchase) => {
-                    const { hasReturns, isFullyReturned } = purchaseTotals(purchase);
-                    return (
-                      <div
-                        key={purchase.id}
-                        className={cn(
-                          'rounded-lg border border-border bg-card p-4',
-                          hasReturns && 'border-l-4 border-l-warning bg-warning/5',
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <Link
-                              href={`/admin/purchases/${purchase.id}`}
-                              className="break-words font-medium text-primary hover:underline"
-                            >
-                              {purchase.supplier.name}
-                            </Link>
-                            <p className="text-xs text-muted-foreground">{purchase.invoiceNumber}</p>
-                          </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="-mr-2 -mt-1 size-8 shrink-0"
-                                aria-label="Purchase actions"
-                              >
-                                <MoreHorizontal />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem asChild>
-                                <Link href={`/admin/purchases/${purchase.id}`}>View details</Link>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem variant="destructive" onClick={() => setDeletingPurchase(purchase)}>
-                                <Trash2 />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                        {(hasReturns || purchase.cancelledAt) && (
-                          <div className="mt-2">
-                            {purchase.cancelledAt ? <CancelledBadge /> : <ReturnedBadge isFullyReturned={isFullyReturned} />}
-                          </div>
-                        )}
-                        <div className="mt-3 flex items-end justify-between gap-2">
-                          <div className="text-xs text-muted-foreground">
-                            <p>{formatDate(purchase.purchaseDate)}</p>
-                            <p>{purchase.items.length} item(s)</p>
-                          </div>
-                          <ValueBreakdown purchase={purchase} className="items-end text-right" />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <PaginationBar meta={data.meta} onPageChange={setPage} />
-              </>
+      <div role="tablist" aria-label="Purchases or returns" className="inline-flex rounded-xl bg-muted p-1">
+        {(
+          [
+            { value: 'purchases', label: 'Purchases', icon: ShoppingBag },
+            { value: 'returns', label: 'Returns to suppliers', icon: Undo2 },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === option.value}
+            onClick={() => setFilters({ tab: option.value === 'purchases' ? '' : option.value, state: '', kind: '' })}
+            className={cn(
+              'inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+              tab === option.value
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground',
             )}
-          </div>
-        </TabsContent>
+          >
+            <option.icon className="size-4" />
+            {option.label}
+          </button>
+        ))}
+      </div>
 
-        <TabsContent value="returns">
-          <PurchaseReturnsTab />
-        </TabsContent>
-      </Tabs>
+      {tab === 'purchases' && (
+        <CountTiles
+          tiles={[
+            {
+              key: 'active',
+              label: 'Purchases',
+              note: summary ? `${formatCurrency(summary.active.value)} bought` : undefined,
+              value: summary?.active.count ?? 0,
+              icon: Package,
+              tone: 'primary',
+              active: state === 'ACTIVE',
+              onClick: () => setFilters({ state: state === 'ACTIVE' ? '' : 'ACTIVE' }),
+            },
+            {
+              key: 'returns',
+              label: 'With goods sent back',
+              note: summary ? `${formatCurrency(summary.withReturns.value)} returned` : undefined,
+              value: summary?.withReturns.count ?? 0,
+              icon: Undo2,
+              tone: 'warning',
+              active: state === 'RETURNS',
+              onClick: () => setFilters({ state: state === 'RETURNS' ? '' : 'RETURNS' }),
+            },
+            {
+              key: 'cancelled',
+              label: 'Cancelled',
+              note: 'Called off, goods sent back',
+              value: summary?.cancelled.count ?? 0,
+              icon: Ban,
+              tone: 'destructive',
+              active: state === 'CANCELLED',
+              onClick: () => setFilters({ state: state === 'CANCELLED' ? '' : 'CANCELLED' }),
+            },
+          ]}
+        />
+      )}
+
+      <section
+        aria-label="Purchase filters"
+        className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
+      >
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] xl:grid-cols-[minmax(0,1fr)_14rem_auto]">
+          <SearchField
+            value={search}
+            onChange={(value) => setFilters({ q: value })}
+            placeholder={tab === 'purchases' ? 'Bill number or supplier' : 'Return number, reason, bill or supplier'}
+            label="Search"
+          />
+          <Select value={supplierId || 'all'} onValueChange={(value) => setFilters({ supplierId: value })}>
+            <SelectTrigger aria-label="Supplier">
+              <SelectValue placeholder="All suppliers" />
+            </SelectTrigger>
+            <SelectContent searchable searchPlaceholder="Search suppliers">
+              <SelectItem value="all">All suppliers</SelectItem>
+              {suppliers?.data.map((supplier) => (
+                <SelectItem key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DateRangeField
+            from={dateFrom}
+            to={dateTo}
+            onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })}
+            className="md:col-span-2 xl:col-span-1"
+          />
+        </div>
+        <InvalidRangeNote from={dateFrom} to={dateTo} />
+        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <DateChips from={dateFrom} to={dateTo} onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })} />
+          <ClearFiltersButton count={filterCount} onClear={clearFilters} />
+        </div>
+      </section>
+
+      {tab === 'returns' ? (
+        <PurchaseReturnsTab filters={shared} />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <SectionHeader
+            title="Purchases"
+            description={
+              data ? `${data.meta.total} ${data.meta.total === 1 ? 'purchase' : 'purchases'}, newest first` : undefined
+            }
+            isFetching={isFetching && !isLoading}
+            className="pb-3"
+          />
+          {isLoading ? (
+            <TableSkeleton rows={6} />
+          ) : isError ? (
+            <QueryErrorState error={error} onRetry={() => refetch()} />
+          ) : rows.length === 0 ? (
+            filterCount > 0 ? (
+              <EmptyState
+                icon={Search}
+                title="No matching purchases"
+                description="Try other filters"
+                action={
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={Truck}
+                title="No purchases yet"
+                description="Record stock bought from a supplier"
+                action={
+                  <Button size="sm" asChild>
+                    <Link href="/admin/purchases/new">
+                      <Plus />
+                      Record purchase
+                    </Link>
+                  </Button>
+                }
+              />
+            )
+          ) : (
+            <>
+              <div className={cn('hidden lg:block', isFetching && 'opacity-60 transition-opacity')}>
+                <Table className="table-fixed">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-48">Bill</TableHead>
+                      <TableHead>Supplier</TableHead>
+                      <TableHead className="w-44">Items</TableHead>
+                      <TableHead className="w-44 text-right">Cost</TableHead>
+                      <TableHead className="w-36">Status</TableHead>
+                      <TableHead className="w-12" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((purchase) => (
+                      <TableRow key={purchase.id} className={cn(purchase.cancelledAt && 'bg-muted/30')}>
+                        <TableCell>
+                          <Link
+                            href={`/admin/purchases/${purchase.id}`}
+                            className="block truncate font-medium tabular-nums text-primary hover:underline"
+                          >
+                            {purchase.invoiceNumber}
+                          </Link>
+                          <p className="text-xs text-muted-foreground">{formatDate(purchase.purchaseDate)}</p>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          <Link
+                            href={`/admin/suppliers/${purchase.supplier.id}/statement`}
+                            className="break-words font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {purchase.supplier.name}
+                          </Link>
+                          {purchase.cancelReason && (
+                            <p className="break-words text-xs text-muted-foreground">{purchase.cancelReason}</p>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{itemsLine(purchase)}</TableCell>
+                        <TableCell className="text-right">
+                          <ValueCell purchase={purchase} />
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge purchase={purchase} />
+                        </TableCell>
+                        <TableCell>{menu(purchase)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <ul className={cn('space-y-2 border-t border-border p-3 lg:hidden', isFetching && 'opacity-60')}>
+                {rows.map((purchase) => (
+                  <li
+                    key={purchase.id}
+                    className={cn(
+                      'rounded-xl border border-border bg-card p-3.5',
+                      purchase.cancelledAt && 'bg-muted/30',
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/admin/purchases/${purchase.id}`}
+                          className="break-words font-medium text-foreground hover:text-primary"
+                        >
+                          {purchase.supplier.name}
+                        </Link>
+                        <p className="text-xs tabular-nums text-muted-foreground">
+                          {purchase.invoiceNumber} · {formatDate(purchase.purchaseDate)}
+                        </p>
+                      </div>
+                      {menu(purchase, '-mr-2 -mt-1 shrink-0')}
+                    </div>
+                    <div className="mt-2.5 flex items-end justify-between gap-3 rounded-lg bg-muted/50 p-2.5">
+                      <div className="min-w-0 space-y-1">
+                        <StatusBadge purchase={purchase} />
+                        <p className="text-xs text-muted-foreground">{itemsLine(purchase)}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <ValueCell purchase={purchase} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {data && <PaginationBar meta={data.meta} onPageChange={(next) => setFilters({ page: next })} />}
+            </>
+          )}
+        </div>
+      )}
 
       <AlertDialog open={!!deletingPurchase} onOpenChange={(open) => !open && setDeletingPurchase(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this purchase?</AlertDialogTitle>
+            <AlertDialogTitle>Delete purchase {deletingPurchase?.invoiceNumber}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This reverses the stock it added (and any returns recorded against it). If that stock has already been
-              sold, deletion will fail rather than go negative.
+              Only for a purchase entered by mistake. To call off a real order, open it and use Cancel order so its
+              history stays.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deletingPurchase && (
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Supplier</dt>
+                <dd className="break-words font-medium">{deletingPurchase.supplier.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Cost</dt>
+                <dd className="font-medium tabular-nums">{formatCurrency(deletingPurchase.totalValue)}</dd>
+              </div>
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">What happens</dt>
+                <dd>
+                  The {itemsLine(deletingPurchase).split(' · ')[0]} it added come back out of stock, with any returns on
+                  it. If some were already sold, it stops instead of going below zero.
+                </dd>
+              </div>
+            </dl>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
               disabled={deletePurchase.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete
+              Delete purchase
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -5,9 +5,17 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { Info, Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAllSuppliers } from '@/hooks/use-suppliers';
@@ -17,6 +25,9 @@ import { StockOutSerialsForProduct } from '@/components/scan/stock-out-serials-f
 import type { SerialScanState } from '@/components/scan/serial-scan-input';
 import { getErrorMessage } from '@/lib/api/error';
 import type { PurchaseReturn } from '@/lib/api/types';
+import { cn, formatCurrency } from '@/lib/utils';
+
+const REASONS = ['Damaged', 'Faulty on arrival', 'Wrong model', 'Not working'];
 
 const schema = z.object({
   supplierId: z.string().min(1, 'Select a supplier'),
@@ -75,6 +86,10 @@ export function StandalonePurchaseReturnFormDialog({
   const productId = useWatch({ control: form.control, name: 'productId' });
   const quantity = Number(useWatch({ control: form.control, name: 'quantity' })) || 0;
   const selectedProduct = products?.data.find((p) => p.id === productId);
+  const unitCost = Number(useWatch({ control: form.control, name: 'unitCost' })) || 0;
+  const pickedSupplier = useWatch({ control: form.control, name: 'supplierId' });
+  const supplierName = suppliers?.data.find((s) => s.id === pickedSupplier)?.name;
+  const credit = Math.round(quantity * unitCost * 100) / 100;
   const showSerials = !!productId && (!!selectedProduct?.trackSerials || editingSerials.length > 0);
   // Fresh serials each time the dialog opens (adjusted during render, not in an effect).
   const session = open ? (editingReturn?.id ?? 'new') : null;
@@ -130,7 +145,7 @@ export function StandalonePurchaseReturnFormDialog({
         { supplierId: values.supplierId, reason: values.reason, returnDate: values.returnDate, items },
         {
           onSuccess: () => {
-            toast.success('Return recorded; stock and supplier balance updated');
+            toast.success('Return recorded, stock and supplier balance updated');
             onOpenChange(false);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
@@ -141,15 +156,22 @@ export function StandalonePurchaseReturnFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={isEdit ? 'Edit return' : 'Record a return'} className="max-w-xl">
+      <DialogContent title={isEdit ? 'Edit return' : 'Return to supplier'} className="max-w-xl" mobileFullScreen>
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit return' : 'Record a return'}</DialogTitle>
+          <DialogTitle>{isEdit ? `Edit return ${editingReturn.returnNumber}` : 'Return to supplier'}</DialogTitle>
           <DialogDescription>
-            For damaged or defective stock that doesn&apos;t need to be matched against a particular purchase bill.
-            Returning goods from a specific order, or calling an order off? Open that purchase and use Record Return or
-            Cancel Order there, so the order keeps track of what&apos;s been sent back.
+            Send back damaged or faulty stock. It leaves stock and the supplier owes you
           </DialogDescription>
         </DialogHeader>
+        {!isEdit && (
+          <p className="flex gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Info className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              Goods from one bill, or calling an order off? Open that purchase and return from there, so the bill keeps
+              track
+            </span>
+          </p>
+        )}
         <Form {...form}>
           <form onSubmit={onSubmit} className="space-y-4">
             <FormField
@@ -177,40 +199,76 @@ export function StandalonePurchaseReturnFormDialog({
               )}
             />
 
-            <div className="grid gap-4 sm:grid-cols-3">
-              <FormField
-                control={form.control}
-                name="productId"
-                render={({ field }) => (
-                  <FormItem className="sm:col-span-3">
-                    <FormLabel>Product</FormLabel>
-                    <Select value={field.value} onValueChange={handleProductSelect}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select product" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent searchable searchPlaceholder="Search products…">
-                        {products?.data.map((product) => (
-                          <SelectItem key={product.id} value={product.id}>
-                            {product.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name="productId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Product</FormLabel>
+                  <Select value={field.value} onValueChange={handleProductSelect}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select product" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent searchable searchPlaceholder="Search products…">
+                      {products?.data.map((product) => (
+                        <SelectItem key={product.id} value={product.id}>
+                          {product.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {selectedProduct && (
+                    <p className="text-xs text-muted-foreground">
+                      {selectedProduct.currentStock} in stock · cost {formatCurrency(selectedProduct.costPrice ?? 0)}
+                      {selectedProduct.trackSerials && ' · scan each serial below'}
+                    </p>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <FormField
                 control={form.control}
                 name="quantity"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Quantity</FormLabel>
-                    <FormControl>
-                      <Input type="number" min={1} className="tabular-nums" {...field} />
-                    </FormControl>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-9 shrink-0"
+                        aria-label="One less"
+                        disabled={Number(field.value) <= 1}
+                        onClick={() => field.onChange(String(Math.max(1, Number(field.value) - 1)))}
+                      >
+                        <Minus />
+                      </Button>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min={1}
+                          inputMode="numeric"
+                          className="text-center tabular-nums"
+                          {...field}
+                        />
+                      </FormControl>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-9 shrink-0"
+                        aria-label="One more"
+                        onClick={() => field.onChange(String(Number(field.value || 0) + 1))}
+                      >
+                        <Plus />
+                      </Button>
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -222,7 +280,14 @@ export function StandalonePurchaseReturnFormDialog({
                   <FormItem>
                     <FormLabel>Unit cost</FormLabel>
                     <FormControl>
-                      <Input type="number" min={0} step="0.01" className="tabular-nums" {...field} />
+                      <Input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        inputMode="decimal"
+                        className="tabular-nums"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -232,7 +297,7 @@ export function StandalonePurchaseReturnFormDialog({
                 control={form.control}
                 name="returnDate"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="col-span-2 sm:col-span-1">
                     <FormLabel>Return date</FormLabel>
                     <FormControl>
                       <Input type="date" {...field} />
@@ -262,15 +327,43 @@ export function StandalonePurchaseReturnFormDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Reason</FormLabel>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REASONS.map((reason) => (
+                      <button
+                        key={reason}
+                        type="button"
+                        onClick={() => field.onChange(reason)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                          field.value === reason
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-card text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {reason}
+                      </button>
+                    ))}
+                  </div>
                   <FormControl>
-                    <Input placeholder="Damaged, defective on arrival..." {...field} />
+                    <Input placeholder="Or write the reason" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <DialogFooter>
+            {credit > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
+                <span className="min-w-0 text-sm text-muted-foreground">
+                  {quantity} {quantity === 1 ? 'unit' : 'units'} back
+                  {supplierName ? `, ${supplierName} owes you` : ', the supplier owes you'}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-foreground">{formatCurrency(credit)}</span>
+              </div>
+            )}
+
+            {/* Stays in reach above the keyboard on phones. */}
+            <DialogFooter className="sticky bottom-0 -mx-5 -mb-5 border-t border-border bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 max-sm:flex-col-reverse sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

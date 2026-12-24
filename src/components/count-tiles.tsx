@@ -9,6 +9,8 @@ export interface CountTile {
   /** One short phrase under the label, shown on wider screens. */
   note?: string;
   value: number;
+  /** Shown instead of the number, such as an amount of money. */
+  display?: string;
   icon: LucideIcon;
   tone: 'primary' | 'success' | 'destructive' | 'warning' | 'purple';
   /** Red number when there is something to act on, like out of stock. */
@@ -52,7 +54,7 @@ export function CountTiles({ tiles, className }: { tiles: CountTile[]; className
                   tile.alert && tile.value > 0 ? 'text-destructive' : 'text-foreground',
                 )}
               >
-                {tile.value}
+                {tile.display ?? tile.value}
               </span>
               <span className="block truncate text-xs font-medium text-muted-foreground">{tile.label}</span>
               {tile.note && (

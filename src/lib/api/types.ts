@@ -109,6 +109,10 @@ export interface Supplier {
   phone: string | null;
   email: string | null;
   address: string | null;
+  /** List only: what you owe them (positive) or they owe you (negative). */
+  balance?: string;
+  purchaseCount?: number;
+  lastPurchaseAt?: string | null;
 }
 
 export interface Category {
@@ -1817,4 +1821,25 @@ export interface OutstandingInvoice {
   amount: number;
   paid: number;
   due: number;
+}
+
+/** Refunds list filter: active, cancelled, or cheques not yet cleared. */
+export type RefundState = 'ACTIVE' | 'CANCELLED' | 'CHEQUE_PENDING';
+
+/** Totals over every refund matching the filters (party aside), not one page. */
+export interface RefundSummary {
+  paidOut: { count: number; amount: string };
+  received: { count: number; amount: string };
+  chequesPending: { count: number; amount: string };
+  cancelled: { count: number };
+}
+
+/** Purchases list filter: open orders, ones with goods sent back, or called off. */
+export type PurchaseState = 'ACTIVE' | 'RETURNS' | 'CANCELLED';
+
+/** Totals over every purchase matching the filters (state aside). */
+export interface PurchaseSummary {
+  active: { count: number; value: string };
+  withReturns: { count: number; value: string };
+  cancelled: { count: number };
 }
