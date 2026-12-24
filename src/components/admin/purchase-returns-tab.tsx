@@ -49,7 +49,13 @@ export interface PurchaseListFilters {
 }
 
 /** Returns to suppliers, filtered by the Purchases page. */
-export function PurchaseReturnsTab({ filters }: { filters: PurchaseListFilters }) {
+export function PurchaseReturnsTab({
+  filters,
+  children,
+}: {
+  filters: PurchaseListFilters;
+  children?: React.ReactNode;
+}) {
   const [editingReturn, setEditingReturn] = useState<PurchaseReturn | null>(null);
   const [deletingReturn, setDeletingReturn] = useState<PurchaseReturn | null>(null);
   const deletePurchaseReturn = useDeletePurchaseReturn();
@@ -137,7 +143,7 @@ export function PurchaseReturnsTab({ filters }: { filters: PurchaseListFilters }
           },
           {
             key: 'linked',
-            label: 'From a purchase bill',
+            label: 'From a bill',
             ...tile(linked),
             icon: Link2,
             tone: 'warning',
@@ -155,6 +161,9 @@ export function PurchaseReturnsTab({ filters }: { filters: PurchaseListFilters }
           },
         ]}
       />
+
+      {/* The page's filters, kept under the tiles as on the Purchases tab. */}
+      {children}
 
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <SectionHeader

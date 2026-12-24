@@ -1,122 +1,480 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
-  BarChart3,
-  Calendar,
+  ArrowRight,
+  Banknote,
+  Boxes,
   CheckCircle2,
-  Clock,
   Download,
+  ChevronRight,
+  Coins,
   FileSpreadsheet,
   HandCoins,
   Info,
-  PieChart as PieChartIcon,
-  Receipt,
+  Landmark,
+  PackageOpen,
+  PiggyBank,
+  Printer,
   RefreshCw,
+  Scale,
+  ShoppingCart,
+  TrendingUp,
+  Truck,
+  Users,
   Wallet,
 } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Skeleton } from '@/components/ui/skeleton';
 import { QueryErrorState } from '@/components/query-error-state';
-import { StatCard } from '@/components/stat-card';
-import { PageHeader } from '@/components/page-header';
+import { Rise } from '@/components/admin/dashboard/rise';
 import { useBalanceSheetSummary } from '@/hooks/use-balance-sheet';
 import { downloadBalanceSheetPdf } from '@/lib/balance-sheet-pdf';
-import { businessToday, cn, formatCurrency, formatDate } from '@/lib/utils';
-import type { BalanceSheetResponse, ReconciliationStatus } from '@/lib/api/types';
+import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import type { BalanceSheetResponse } from '@/lib/api/types';
 
-const STATUS_META: Record<
-  ReconciliationStatus,
-  {
-    label: string;
-    icon: typeof CheckCircle2;
-    badge: 'success' | 'warning' | 'destructive';
-    border: string;
-    bg: string;
-    iconTone: string;
-  }
-> = {
-  BALANCED: {
-    label: 'Balanced Position',
-    icon: CheckCircle2,
-    badge: 'success',
-    border: 'border-success/30',
-    bg: 'bg-success/5',
-    iconTone: 'bg-success/10 text-success',
-  },
-  BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: {
-    label: 'Balanced · Known Order Timing Difference',
-    icon: Clock,
-    badge: 'warning',
-    border: 'border-warning/30',
-    bg: 'bg-warning/5',
-    iconTone: 'bg-warning/10 text-warning',
-  },
-  UNBALANCED: {
-    label: 'Unbalanced · Needs Investigation',
-    icon: AlertTriangle,
-    badge: 'destructive',
-    border: 'border-destructive/30',
-    bg: 'bg-destructive/5',
-    iconTone: 'bg-destructive/10 text-destructive',
-  },
+const n = (value: string | number | null | undefined) => Number(value ?? 0) || 0;
+const abs = (value: string | number | null | undefined) => Math.abs(n(value));
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+type Row = {
+  key: string;
+  label: string;
+  note: string;
+  value: number;
+  icon: typeof Wallet;
+  href?: string;
+  /** Shown even at zero. */
+  always?: boolean;
+  /** Takes away from the group, like money taken out. */
+  less?: boolean;
 };
 
-/** Negative statement figures render in the destructive colour. */
-function amountTone(value: string | number) {
-  return Number(value) < 0 ? 'text-destructive' : 'text-foreground';
+/** Plain lines for each side, in the order people think about them. */
+function sides(data: BalanceSheetResponse) {
+  const a = data.assets.current;
+  const l = data.liabilities.current;
+  const e = data.equity;
+  const r = data.reconciliation;
+  const c = data.counts;
+  const unallocated = n(r.knownUnallocatedEquityDifference);
+
+  const have: Row[] = [
+    {
+      key: 'cash',
+      label: 'Cash on hand',
+      note: 'Cash and bank, after every payment in and out',
+      value: n(a.cashAndBank),
+      icon: Wallet,
+      href: '/admin/liquid-cash',
+      always: true,
+    },
+    {
+      key: 'cheques',
+      label: 'Customer cheques to deposit',
+      note: c
+        ? `${plural(c.customerCheques, 'cheque', 'cheques')} received, not cleared yet`
+        : 'Received, not cleared yet',
+      value: n(a.chequesInHand),
+      icon: Banknote,
+      href: '/admin/cheque-flow',
+    },
+    {
+      key: 'ar',
+      label: 'Customers owe you',
+      note: 'Unpaid invoices of completed orders',
+      value: n(a.accountsReceivable),
+      icon: Users,
+      href: '/admin/dealers',
+      always: true,
+    },
+    {
+      key: 'stock',
+      label: 'Stock on the shelf',
+      note: 'Every unit in stock, at its cost price',
+      value: n(a.inventory),
+      icon: Boxes,
+      href: '/admin/inventory',
+      always: true,
+    },
+    {
+      key: 'open',
+      label: 'Stock on orders in progress',
+      note: `${plural(r.inFlightOrderCount, 'order', 'orders')} approved, packed or delivered, not completed yet, at cost`,
+      value: n(a.stockOnOpenOrders),
+      icon: PackageOpen,
+      href: '/admin/orders',
+    },
+    {
+      key: 'refundIn',
+      label: 'Supplier refund cheques to deposit',
+      note: 'Suppliers paid you back by cheque, not cleared yet',
+      value: n(a.refundChequesReceivable),
+      icon: Banknote,
+      href: '/admin/refunds',
+    },
+    {
+      key: 'advances',
+      label: 'Suppliers owe you',
+      note: 'Paid or returned more than you bought',
+      value: n(a.supplierAdvances),
+      icon: Truck,
+      href: '/admin/credits?state=OWED',
+    },
+  ];
+
+  const owe: Row[] = [
+    {
+      key: 'ap',
+      label: 'Suppliers, unpaid bills',
+      note: 'Bought on credit, still to pay',
+      value: n(l.accountsPayable),
+      icon: Truck,
+      href: '/admin/credits?state=OWE',
+      always: true,
+    },
+    {
+      key: 'supCheques',
+      label: 'Your cheques not cleared yet',
+      note: c
+        ? `${plural(c.supplierCheques, 'cheque', 'cheques')} given to suppliers, money still in the bank`
+        : 'Given to suppliers, money still in the bank',
+      value: n(l.supplierChequesIssued),
+      icon: Landmark,
+      href: '/admin/cheque-flow',
+    },
+    {
+      key: 'wallet',
+      label: 'Customer money kept for later',
+      note: 'Paid extra, to use on their next invoice',
+      value: n(l.customerAdvances),
+      icon: PiggyBank,
+      href: '/admin/dealers',
+    },
+    {
+      key: 'refundOut',
+      label: 'Refund cheques to customers',
+      note: 'Written, not cleared yet',
+      value: n(l.refundChequesIssued),
+      icon: Banknote,
+      href: '/admin/refunds',
+    },
+  ];
+
+  const own: Row[] = [
+    {
+      key: 'in',
+      label: 'Money put in',
+      note: 'Capital the investors added',
+      value: abs(e.capitalContributions),
+      icon: TrendingUp,
+      href: '/admin/investments?type=DEPOSIT',
+      always: true,
+    },
+    {
+      key: 'out',
+      label: 'Money taken out',
+      note: 'Capital the investors took back',
+      value: abs(e.ownerWithdrawals),
+      icon: HandCoins,
+      href: '/admin/investments?type=WITHDRAWAL',
+      always: true,
+      less: true,
+    },
+    {
+      key: 'earn',
+      label: n(e.accumulatedEarnings) < 0 ? 'Loss so far' : 'Profit kept',
+      note: 'Profit from completed sales, less every expense',
+      value: abs(e.accumulatedEarnings),
+      icon: Coins,
+      href: '/admin/sales-analysis',
+      always: true,
+      less: n(e.accumulatedEarnings) < 0,
+    },
+    {
+      key: 'unalloc',
+      label: 'Profit share not given to anyone',
+      note: `Shares add up to ${Number(r.investorPercentageTotal)}%, so this part has no owner yet`,
+      value: abs(unallocated),
+      icon: Info,
+      href: '/admin/investments',
+      less: unallocated > 0,
+    },
+    {
+      key: 'adjust',
+      label: 'Opening balance and corrections',
+      note: 'Cash the business had before, and cash fixes',
+      value: abs(e.cashAdjustments),
+      icon: Scale,
+      href: '/admin/liquid-cash',
+      less: n(e.cashAdjustments) < 0,
+    },
+  ];
+
+  const show = (rows: Row[]) => rows.filter((row) => row.always || Math.abs(row.value) >= 0.005);
+  return { have: show(have), owe: show(owe), own: show(own) };
 }
 
-function LineItem({
-  label,
-  value,
-  sub,
-  strong,
-}: {
-  label: string;
-  value: string | null;
-  sub?: string;
-  strong?: boolean;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2 last:border-0">
-      <div className="min-w-0 pl-3">
-        <p className={cn('break-words text-sm', strong ? 'font-semibold text-foreground' : 'text-foreground/90')}>{label}</p>
-        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+export default function BalanceSheetPage() {
+  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useBalanceSheetSummary();
+
+  if (isError) {
+    return (
+      <div className="rounded-xl border border-border bg-card shadow-xs">
+        <QueryErrorState error={error} onRetry={() => refetch()} title="Couldn't load the balance sheet" />
       </div>
-      <p
-        className={cn(
-          'shrink-0 whitespace-nowrap text-sm tabular-nums',
-          strong ? 'font-semibold' : 'font-medium',
-          value === null ? 'text-muted-foreground' : amountTone(value),
-        )}
-      >
-        {value === null ? <span className="text-xs italic text-muted-foreground">Not supported</span> : formatCurrency(value)}
-      </p>
+    );
+  }
+  if (isLoading || !data) {
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="Loading">
+        <Skeleton className="h-72 rounded-2xl" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Skeleton className="h-96 rounded-2xl" />
+          <Skeleton className="h-96 rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  const { have, owe, own } = sides(data);
+  const totalAssets = n(data.summary.totalAssets);
+  const totalLiabilities = n(data.summary.totalLiabilities);
+  const totalEquity = n(data.summary.totalEquity);
+
+  return (
+    <div className="balance-sheet min-w-0 space-y-5 sm:space-y-6">
+      <style>{`@media print { aside, header, nav, .no-print { display: none !important; } .balance-sheet { color: #000; } }`}</style>
+      <Hero
+        data={data}
+        totals={{ totalAssets, totalLiabilities, totalEquity }}
+        updatedAt={dataUpdatedAt}
+        refreshing={isFetching}
+        onRefresh={() => refetch()}
+      />
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
+        <Rise step={1}>
+          <Side
+            title="What the business has"
+            caption="Everything it owns or is owed, today"
+            total={totalAssets}
+            totalLabel="Total it has"
+            rows={have}
+            tone="success"
+          />
+        </Rise>
+        <div className="space-y-4">
+          <Rise step={2}>
+            <Side
+              title="What the business owes"
+              caption="Money that must still go out"
+              total={totalLiabilities}
+              totalLabel="Total it owes"
+              rows={owe}
+              tone="destructive"
+            />
+          </Rise>
+          <Rise step={3}>
+            <Side
+              title="What belongs to the investors"
+              caption="Their capital and the profit kept"
+              total={totalEquity}
+              totalLabel="Investors' part"
+              rows={own}
+              tone="primary"
+              footer={
+                <Link
+                  href="/admin/equity"
+                  className="no-print inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  See each investor <ArrowRight className="size-3" />
+                </Link>
+              }
+            />
+          </Rise>
+        </div>
+      </div>
+
+      <Rise step={4}>
+        <AddsUp data={data} />
+      </Rise>
+
+      <Rise step={5}>
+        <Notes data={data} />
+      </Rise>
     </div>
   );
 }
 
-function SectionTotal({ label, value, grand }: { label: string; value: string; grand?: boolean }) {
+function Hero({
+  data,
+  totals,
+  updatedAt,
+  refreshing,
+  onRefresh,
+}: {
+  data: BalanceSheetResponse;
+  totals: { totalAssets: number; totalLiabilities: number; totalEquity: number };
+  updatedAt: number;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const r = data.reconciliation;
+  const { totalAssets, totalLiabilities, totalEquity } = totals;
+  const net = totalAssets - totalLiabilities;
+  const status =
+    r.status === 'BALANCED'
+      ? { label: 'Adds up', icon: CheckCircle2, cls: 'bg-emerald-400/15 text-emerald-200 ring-emerald-300/30' }
+      : r.status === 'BALANCED_WITH_KNOWN_TIMING_DIFFERENCE'
+        ? {
+            label: `Adds up, ${formatCurrency(abs(r.knownDifference))} explained below`,
+            icon: CheckCircle2,
+            cls: 'bg-emerald-400/15 text-emerald-200 ring-emerald-300/30',
+          }
+        : {
+            label: `${formatCurrency(abs(r.unexplainedDifference))} not explained, see below`,
+            icon: AlertTriangle,
+            cls: 'bg-amber-400/15 text-amber-200 ring-amber-300/30',
+          };
+  const StatusIcon = status.icon;
+  const [downloading, setDownloading] = useState(false);
+  const scale = Math.max(totalAssets, totalLiabilities + Math.max(0, totalEquity), 1);
+
+  return (
+    <Rise
+      step={0}
+      className="relative isolate rounded-2xl border border-white/10 bg-brand-navy p-4 text-white shadow-lg shadow-brand-navy/20 sm:p-6 print:bg-white print:text-black print:shadow-none"
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-[radial-gradient(ellipse_at_top_right,#2357e6_0%,transparent_70%)] opacity-35 print:hidden"
+      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <div
+            aria-hidden="true"
+            className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20 sm:size-12"
+          >
+            <FileSpreadsheet className="size-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Balance sheet</h1>
+            <p className="mt-1 max-w-xl text-sm text-white/75">
+              What the business has, what it owes, and what is left for the investors, right now
+            </p>
+          </div>
+        </div>
+        <div className="no-print flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRefresh}
+            loading={refreshing}
+            className="bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 hover:text-white"
+          >
+            {!refreshing && <RefreshCw />}
+            Refresh
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={downloading}
+            onClick={async () => {
+              setDownloading(true);
+              try {
+                await downloadBalanceSheetPdf(data, `balance-sheet-${new Date().toISOString().slice(0, 10)}.pdf`);
+              } catch {
+                toast.error("Couldn't make the PDF, try again");
+              } finally {
+                setDownloading(false);
+              }
+            }}
+            className="bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 hover:text-white"
+          >
+            {!downloading && <Download />}
+            PDF
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.print()}
+            className="bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 hover:text-white"
+          >
+            <Printer />
+            Print
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-stretch">
+        <Total label="It has" value={totalAssets} tone="text-emerald-300" />
+        <Op symbol="minus" />
+        <Total label="It owes" value={totalLiabilities} tone="text-rose-300" />
+        <Op symbol="equals" />
+        <Total
+          label={net < 0 ? 'Short by' : 'Left for the investors'}
+          value={Math.abs(net)}
+          tone={net < 0 ? 'text-rose-300' : 'text-white'}
+          strong
+        />
+      </div>
+
+      {/* Two bars of the same scale: what it has, against what it owes plus the investors' part. */}
+      <div className="mt-4 space-y-2" aria-hidden="true">
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10">
+          <div className="bg-emerald-400" style={{ width: `${(totalAssets / scale) * 100}%` }} />
+        </div>
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10">
+          <div className="bg-rose-400" style={{ width: `${(totalLiabilities / scale) * 100}%` }} />
+          <div className="bg-sky-400" style={{ width: `${(Math.max(0, totalEquity) / scale) * 100}%` }} />
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/65">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-emerald-400" /> Has
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-rose-400" /> Owes
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-sky-400" /> Investors&apos; part {formatCurrency(abs(totalEquity))}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+        <span
+          className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ring-1', status.cls)}
+        >
+          <StatusIcon className="size-3.5" />
+          {status.label}
+        </span>
+        <span className="text-white/60">
+          As of {formatDate(new Date(updatedAt || data.asOf).toISOString())},{' '}
+          {new Date(updatedAt || data.asOf).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </span>
+      </div>
+    </Rise>
+  );
+}
+
+function Total({ label, value, tone, strong }: { label: string; value: number; tone: string; strong?: boolean }) {
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-3',
-        grand
-          ? 'mt-4 rounded-lg border border-border bg-muted/60 px-3 py-3'
-          : 'mb-2 border-t border-border px-3 pt-2.5 pb-1',
+        'flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ring-1 sm:block sm:p-3',
+        strong ? 'bg-white/[0.12] ring-white/25' : 'bg-white/[0.07] ring-white/10',
       )}
     >
-      <p className={cn('text-foreground', grand ? 'text-[15px] font-semibold' : 'text-sm font-semibold')}>{label}</p>
+      <p className="text-xs text-white/70">{label}</p>
       <p
         className={cn(
-          'whitespace-nowrap tabular-nums',
-          grand ? 'text-[15px] font-semibold' : 'text-sm font-semibold',
-          amountTone(value),
+          'font-bold tabular-nums tracking-tight [overflow-wrap:anywhere] sm:mt-1',
+          strong ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl',
+          tone,
         )}
       >
         {formatCurrency(value)}
@@ -125,583 +483,314 @@ function SectionTotal({ label, value, grand }: { label: string; value: string; g
   );
 }
 
-function GroupLabel({ children }: { children: React.ReactNode }) {
-  return <p className="pb-1 pt-1 text-xs font-semibold text-muted-foreground">{children}</p>;
+/** The minus and equals between the hero totals, as words for screen readers. */
+function Op({ symbol }: { symbol: 'minus' | 'equals' }) {
+  return (
+    <div className="hidden items-center justify-center text-lg font-semibold text-white/50 sm:flex" aria-label={symbol}>
+      {symbol === 'minus' ? '−' : '='}
+    </div>
+  );
 }
 
-function signedCurrency(value: string) {
-  const n = Number(value);
-  return `${n > 0 ? '+' : ''}${formatCurrency(value)}`;
+const TONE = {
+  success: { icon: 'bg-success/10 text-success', total: 'text-success', bar: 'bg-success' },
+  destructive: { icon: 'bg-destructive/10 text-destructive', total: 'text-destructive', bar: 'bg-destructive' },
+  primary: { icon: 'bg-primary/10 text-primary', total: 'text-primary', bar: 'bg-primary' },
+} as const;
+
+function Side({
+  title,
+  caption,
+  total,
+  totalLabel,
+  rows,
+  tone,
+  footer,
+}: {
+  title: string;
+  caption: string;
+  total: number;
+  totalLabel: string;
+  rows: Row[];
+  tone: keyof typeof TONE;
+  footer?: React.ReactNode;
+}) {
+  const t = TONE[tone];
+  const biggest = Math.max(...rows.map((row) => row.value), 1);
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3 sm:px-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
+          <p className="text-xs text-muted-foreground">{caption}</p>
+        </div>
+        <p className={cn('ml-auto shrink-0 text-lg font-bold tabular-nums', t.total)}>
+          {formatCurrency(Math.abs(total))}
+        </p>
+      </header>
+      <ul className="divide-y divide-border">
+        {rows.map((row) => {
+          const Icon = row.icon;
+          const body = (
+            <>
+              <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', t.icon)}>
+                <Icon className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 text-sm font-medium text-foreground">{row.label}</span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-sm font-semibold tabular-nums',
+                      row.less ? 'text-destructive' : 'text-foreground',
+                    )}
+                  >
+                    {row.less && <span className="mr-1 text-[11px] font-medium">Less</span>}
+                    {formatCurrency(row.value)}
+                  </span>
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{row.note}</span>
+                {!row.less && row.value > 0 && (
+                  <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <span
+                      className={cn('block h-full rounded-full opacity-70', t.bar)}
+                      style={{ width: `${(row.value / biggest) * 100}%` }}
+                    />
+                  </span>
+                )}
+              </span>
+              {row.href && (
+                <ChevronRight className="no-print size-4 shrink-0 self-center text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
+              )}
+            </>
+          );
+          return (
+            <li key={row.key}>
+              {row.href ? (
+                <Link
+                  href={row.href}
+                  className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/40 sm:px-5"
+                >
+                  {body}
+                </Link>
+              ) : (
+                <div className="flex items-start gap-3 px-4 py-3 sm:px-5">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:px-5">
+        <span className="text-sm font-semibold">{totalLabel}</span>
+        <span className={cn('text-base font-bold tabular-nums', t.total)}>{formatCurrency(Math.abs(total))}</span>
+        {footer && <div className="w-full">{footer}</div>}
+      </footer>
+    </section>
+  );
 }
 
-function ReconciliationBanner({ data }: { data: BalanceSheetResponse }) {
-  const meta = STATUS_META[data.reconciliation.status];
-  const Icon = meta.icon;
-  const showBreakdown = data.reconciliation.status !== 'BALANCED';
-  const transportDifference = data.reconciliation.knownTransportChargeDifference;
+const SOURCE_LABEL = { PURCHASE: 'Bill', RETURN: 'Return', REPLACEMENT: 'Replacement' } as const;
+
+/** Checks the two sides: what is left should equal the investors' part; any gap is named. */
+function AddsUp({ data }: { data: BalanceSheetResponse }) {
+  const r = data.reconciliation;
+  const raw = n(data.summary.rawDifference);
+  const unexplained = n(r.unexplainedDifference);
+  const left = n(data.summary.totalAssets) - n(data.summary.totalLiabilities);
+  const costGap = n(r.knownCostPriceDifference);
+  const unalloc = n(r.knownUnallocatedEquityDifference);
+  const transport = n(r.knownTransportChargeDifference);
+  const balanced = Math.abs(raw) < 0.005;
 
   return (
-    <div className={cn('rounded-xl border p-4 shadow-xs sm:p-5', meta.border, meta.bg)}>
-      <div className="flex items-start gap-3">
-        <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', meta.iconTone)}>
-          <Icon className="size-[18px]" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{meta.label}</h2>
-            <Badge variant={meta.badge}>{data.reconciliation.status.replace(/_/g, ' ')}</Badge>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Assets <span className="font-medium tabular-nums text-foreground">{formatCurrency(data.summary.totalAssets)}</span>{' '}
-            vs. Liabilities + Equity{' '}
-            <span className="font-medium tabular-nums text-foreground">
-              {formatCurrency(data.summary.liabilitiesAndEquity)}
-            </span>{' '}
-            , raw difference{' '}
-            <span className={cn('font-semibold tabular-nums', amountTone(data.summary.rawDifference))}>
-              {signedCurrency(data.summary.rawDifference)}
-            </span>
-          </p>
-        </div>
-      </div>
-
-      {showBreakdown && (
-        <div
+    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <header className="flex items-start gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <span
           className={cn(
-            'mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2',
-            transportDifference !== undefined ? 'lg:grid-cols-5' : 'lg:grid-cols-4',
+            'grid size-9 shrink-0 place-items-center rounded-lg',
+            Math.abs(unexplained) < 0.005 ? 'bg-success/10 text-success' : 'bg-warning/15 text-warning-foreground',
           )}
         >
-          <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-xs font-medium text-muted-foreground">Known Order Timing Gap</p>
-            <p className={cn('mt-0.5 text-sm font-semibold tabular-nums', amountTone(data.reconciliation.knownOrderTimingDifference))}>
-              {signedCurrency(data.reconciliation.knownOrderTimingDifference)}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {data.reconciliation.inFlightOrderCount} order{data.reconciliation.inFlightOrderCount === 1 ? '' : 's'} in fulfillment
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-xs font-medium text-muted-foreground">Known Unallocated Equity</p>
-            <p
-              className={cn(
-                'mt-0.5 text-sm font-semibold tabular-nums',
-                amountTone(data.reconciliation.knownUnallocatedEquityDifference),
-              )}
-            >
-              {signedCurrency(data.reconciliation.knownUnallocatedEquityDifference)}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Investor share total: {data.reconciliation.investorPercentageTotal}%
-            </p>
-          </div>
-          {transportDifference !== undefined && (
-            <div className="rounded-lg border border-border bg-card p-3">
-              <p className="text-xs font-medium text-muted-foreground">Known Transport Charge Difference</p>
-              <p className={cn('mt-0.5 text-sm font-semibold tabular-nums', amountTone(transportDifference))}>
-                {signedCurrency(transportDifference)}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Transport charges deducted from payables (unrecorded counterpart)
-              </p>
-            </div>
-          )}
-          <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-xs font-medium text-muted-foreground">Total Known Difference</p>
-            <p className={cn('mt-0.5 text-sm font-semibold tabular-nums', amountTone(data.reconciliation.knownDifference))}>
-              {signedCurrency(data.reconciliation.knownDifference)}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-xs font-medium text-muted-foreground">Unexplained Difference</p>
-            <p
-              className={cn(
-                'mt-0.5 text-sm font-semibold tabular-nums',
-                Number(data.reconciliation.unexplainedDifference) === 0 ? 'text-success' : 'text-destructive',
-              )}
-            >
-              {signedCurrency(data.reconciliation.unexplainedDifference)}
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CompositionBar({ label, value, pct, barClassName }: { label: string; value: number; pct: number; barClassName: string }) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="text-foreground">{label}</span>
-        <span className="shrink-0 font-medium tabular-nums text-foreground">
-          {formatCurrency(value)} <span className="text-muted-foreground">({pct}%)</span>
+          {Math.abs(unexplained) < 0.005 ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
         </span>
-      </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-        <div className={cn('h-full rounded-full transition-all duration-700', barClassName)} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
-/** Interactive Balance Sheet Visual Analytics Diagram View */
-function BalanceSheetDiagramView({ data }: { data: BalanceSheetResponse }) {
-  const assets = Number(data.summary.totalAssets) || 1;
-  const liabilities = Number(data.summary.totalLiabilities);
-  const equity = Number(data.summary.totalEquity);
-  const liabAndEq = Number(data.summary.liabilitiesAndEquity) || 1;
-
-  // Assets Breakdown Items
-  const cash = Number(data.assets.current.cashAndBank) || 0;
-  const ar = Number(data.assets.current.accountsReceivable) || 0;
-  const cheques = Number(data.assets.current.chequesInHand) || 0;
-  const inv = Number(data.assets.current.inventory) || 0;
-  const refundCheques = Number(data.assets.current.refundChequesReceivable) || 0;
-
-  const cashPct = Math.max(Math.round((cash / assets) * 100), 0);
-  const arPct = Math.max(Math.round((ar / assets) * 100), 0);
-  const chequesPct = Math.max(Math.round((cheques / assets) * 100), 0);
-  const invPct = Math.max(Math.round((inv / assets) * 100), 0);
-  const refundChequesPct = Math.max(Math.round((refundCheques / assets) * 100), 0);
-
-  // Liabilities vs Equity Pct
-  const liabPct = Math.max(Math.round((liabilities / liabAndEq) * 100), 0);
-  const eqPct = Math.max(Math.round((equity / liabAndEq) * 100), 0);
-
-  return (
-    <div className="space-y-4">
-      {/* 1. Visual Accounting Equation Scale */}
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
-          <CardTitle>Accounting Equation Balance Scale</CardTitle>
-          <Badge variant="outline">Assets = Liabilities + Equity</Badge>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* Left: Assets Scale Bar */}
-          <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-muted-foreground">Total Assets</span>
-              <span className={cn('text-lg font-semibold tabular-nums', amountTone(assets))}>{formatCurrency(assets)}</span>
-            </div>
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-success transition-all duration-700" style={{ width: '100%' }} />
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 text-xs text-muted-foreground tabular-nums">
-              <span>Cash: {cashPct}%</span>
-              <span>Receivables: {arPct}%</span>
-              <span>Cheques: {chequesPct}%</span>
-              <span>Inventory: {invPct}%</span>
-            </div>
-          </div>
-
-          {/* Right: Liabilities + Equity Scale Bar */}
-          <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-muted-foreground">Liabilities + Equity</span>
-              <span className={cn('text-lg font-semibold tabular-nums', amountTone(liabAndEq))}>{formatCurrency(liabAndEq)}</span>
-            </div>
-            <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-l-full bg-destructive transition-all duration-700" style={{ width: `${liabPct}%` }} />
-              <div className="h-full rounded-r-full bg-primary transition-all duration-700" style={{ width: `${eqPct}%` }} />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-full bg-destructive" aria-hidden />
-                Liabilities: <span className="font-medium text-foreground">{formatCurrency(liabilities)}</span> ({liabPct}%)
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-full bg-primary" aria-hidden />
-                Equity: <span className={cn('font-medium', amountTone(equity))}>{formatCurrency(equity)}</span> ({eqPct}%)
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 2. Detailed Assets & Liabilities Proportion Diagrams */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Assets Composition Breakdown */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle>Assets Composition Breakdown</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <CompositionBar label="Cash & Liquid Bank Balance" value={cash} pct={cashPct} barClassName="bg-success" />
-            <CompositionBar label="Accounts Receivable (Customer Balances)" value={ar} pct={arPct} barClassName="bg-primary" />
-            <CompositionBar
-              label="Cheques in Hand (Pending Bank Clearance)"
-              value={cheques}
-              pct={chequesPct}
-              barClassName="bg-warning"
-            />
-            <CompositionBar label="Product Inventory (At Current Cost)" value={inv} pct={invPct} barClassName="bg-purple" />
-            {data.assets.current.refundChequesReceivable !== undefined && (
-              <CompositionBar
-                label="Refund Cheques Receivable (Suppliers)"
-                value={refundCheques}
-                pct={refundChequesPct}
-                barClassName="bg-info"
-              />
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Capital & Liabilities Structure */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle>Liabilities &amp; Capital Structure</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-lg border border-border">
-              <div className="space-y-2 p-3 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Accounts Payable (Suppliers)</span>
-                  <span className="font-medium tabular-nums">{formatCurrency(data.liabilities.current.accountsPayable)}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Supplier Cheques Issued</span>
-                  <span className="font-medium tabular-nums">
-                    {formatCurrency(data.liabilities.current.supplierChequesIssued)}
-                  </span>
-                </div>
-                {data.liabilities.current.refundChequesIssued !== undefined && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">Refund Cheques Issued</span>
-                    <span className="font-medium tabular-nums">
-                      {formatCurrency(data.liabilities.current.refundChequesIssued)}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="flex justify-between gap-3 border-t border-border bg-muted/50 px-3 py-2.5 text-sm font-semibold">
-                <span className="text-foreground">Total Current Liabilities</span>
-                <span className="tabular-nums text-foreground">{formatCurrency(data.liabilities.totalLiabilities)}</span>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-border">
-              <div className="space-y-2 p-3 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Capital Contributions</span>
-                  <span className={cn('font-medium tabular-nums', amountTone(data.equity.capitalContributions))}>
-                    {formatCurrency(data.equity.capitalContributions)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Owner Withdrawals</span>
-                  <span className={cn('font-medium tabular-nums', amountTone(data.equity.ownerWithdrawals))}>
-                    {formatCurrency(data.equity.ownerWithdrawals)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Accumulated Net Earnings</span>
-                  <span className={cn('font-medium tabular-nums', amountTone(data.equity.accumulatedEarnings))}>
-                    {formatCurrency(data.equity.accumulatedEarnings)}
-                  </span>
-                </div>
-                {data.equity.cashAdjustments !== undefined && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">Opening balance &amp; cash adjustments</span>
-                    <span className={cn('font-medium tabular-nums', amountTone(data.equity.cashAdjustments))}>
-                      {formatCurrency(data.equity.cashAdjustments)}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="flex justify-between gap-3 border-t border-border bg-muted/50 px-3 py-2.5 text-sm font-semibold">
-                <span className="text-foreground">Total Net Equity</span>
-                <span className={cn('tabular-nums', amountTone(data.equity.totalEquity))}>
-                  {formatCurrency(data.equity.totalEquity)}
-                </span>
-              </div>
-              {data.equity.investorEquity !== undefined && (
-                <div className="flex justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-                  <span>Investor equity (Equity ledger)</span>
-                  <span className="tabular-nums">{formatCurrency(data.equity.investorEquity)}</span>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-export default function BalanceSheetPage() {
-  const { data, isLoading, isError, error, refetch, isFetching } = useBalanceSheetSummary();
-  const [viewMode, setViewMode] = useState<'REGISTER' | 'DIAGRAM'>('REGISTER');
-  const [isExporting, setIsExporting] = useState(false);
-
-  async function handleDownloadPdf() {
-    if (!data) return;
-    setIsExporting(true);
-    try {
-      await downloadBalanceSheetPdf(data, `balance-sheet-${businessToday()}.pdf`);
-    } finally {
-      setIsExporting(false);
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Balance Sheet Statement"
-        description="Live Assets = Liabilities + Equity snapshot composed from Liquid Cash, Credit Balances, and Equity ledgers."
-        meta={
-          data && (
-            <Badge variant="muted">
-              <Calendar />
-              As of {formatDate(data.asOf)} (Current Live Position)
-            </Badge>
-          )
-        }
-        actions={
-          <>
-            <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as 'REGISTER' | 'DIAGRAM')} className="shrink-0">
-              <TabsList>
-                <TabsTrigger value="REGISTER">
-                  <FileSpreadsheet className="size-3.5" />
-                  Register
-                </TabsTrigger>
-                <TabsTrigger value="DIAGRAM">
-                  <BarChart3 className="size-3.5" />
-                  Diagram Stat
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshCw className={cn(isFetching && 'animate-spin')} />
-              {isFetching ? 'Refreshing...' : 'Refresh'}
-            </Button>
-            <Button onClick={handleDownloadPdf} disabled={!data} loading={isExporting}>
-              {!isExporting && <Download />}
-              {isExporting ? 'Generating PDF...' : 'Download PDF'}
-            </Button>
-          </>
-        }
-      />
-
-      {isError ? (
-        <Card>
-          <QueryErrorState error={error} onRetry={() => refetch()} title="Couldn't load the balance sheet" />
-        </Card>
-      ) : isLoading || !data ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Loading">
-          <Skeleton className="h-24 rounded-xl" />
-          <div className="grid gap-4 sm:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-[108px] rounded-xl" />
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Skeleton className="h-96 rounded-xl" />
-            <Skeleton className="h-96 rounded-xl" />
-          </div>
-        </div>
-      ) : (
-        <>
-          <ReconciliationBanner data={data} />
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Total Assets" value={formatCurrency(data.summary.totalAssets)} icon={Wallet} tone="success" />
-            <StatCard
-              label="Total Liabilities"
-              value={formatCurrency(data.summary.totalLiabilities)}
-              icon={HandCoins}
-              tone="destructive"
-            />
-            <StatCard label="Total Equity" value={formatCurrency(data.summary.totalEquity)} icon={PieChartIcon} />
-          </div>
-
-          {viewMode === 'DIAGRAM' ? (
-            <BalanceSheetDiagramView data={data} />
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {/* Assets */}
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle>Assets Register</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <GroupLabel>Current Assets</GroupLabel>
-                    <LineItem label="Cash & Bank Balance" value={data.assets.current.cashAndBank} />
-                    <LineItem label="Accounts Receivable (Customers)" value={data.assets.current.accountsReceivable} />
-                    <LineItem
-                      label="Cheques in Hand"
-                      value={data.assets.current.chequesInHand}
-                      sub="Pending customer cheques: recorded but not cleared"
-                    />
-                    {data.assets.current.refundChequesReceivable !== undefined && (
-                      <LineItem
-                        label="Refund Cheques Receivable"
-                        value={data.assets.current.refundChequesReceivable}
-                        sub="Supplier refund cheques received: not yet cleared"
-                      />
-                    )}
-                    <LineItem label="Product Inventory" value={data.assets.current.inventory} sub="Valued at current wholesale cost" />
-                    <LineItem label="Supplier Advances" value={data.assets.current.supplierAdvances} />
-                    <LineItem label="Prepaid Expenses" value={data.assets.current.prepaidExpenses} />
-                    <LineItem label="Other Current Assets" value={data.assets.current.otherCurrentAssets} />
-                    <SectionTotal label="Total Current Assets" value={data.assets.current.totalCurrentAssets} />
-
-                    <GroupLabel>Non-Current Assets</GroupLabel>
-                    <LineItem label="Fixed Assets" value={data.assets.nonCurrent.fixedAssets} />
-                    <LineItem label="Accumulated Depreciation" value={data.assets.nonCurrent.accumulatedDepreciation} />
-                    <SectionTotal label="Total Non-Current Assets" value={data.assets.nonCurrent.totalNonCurrentAssets} />
-
-                    <SectionTotal label="Total Assets" value={data.assets.totalAssets} grand />
-                  </CardContent>
-                </Card>
-
-                {/* Liabilities */}
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle>Liabilities Register</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <GroupLabel>Current Liabilities</GroupLabel>
-                    <LineItem label="Accounts Payable (Suppliers)" value={data.liabilities.current.accountsPayable} />
-                    <LineItem
-                      label="Supplier Cheques Issued"
-                      value={data.liabilities.current.supplierChequesIssued}
-                      sub="Pending supplier cheques: written but not cleared"
-                    />
-                    {data.liabilities.current.refundChequesIssued !== undefined && (
-                      <LineItem
-                        label="Refund Cheques Issued"
-                        value={data.liabilities.current.refundChequesIssued}
-                        sub="Customer refund cheques written: not yet cleared"
-                      />
-                    )}
-                    <LineItem label="Tax Payable" value={data.liabilities.current.taxPayable} />
-                    <LineItem label="Accrued Expenses" value={data.liabilities.current.accruedExpenses} />
-                    <LineItem
-                      label="Customer Advances"
-                      value={data.liabilities.current.customerAdvances}
-                      sub="Customer wallets: extra paid, owed back until used or refunded"
-                    />
-                    <SectionTotal label="Total Current Liabilities" value={data.liabilities.current.totalCurrentLiabilities} />
-
-                    <GroupLabel>Non-Current Liabilities</GroupLabel>
-                    <LineItem label="Business Loans" value={data.liabilities.nonCurrent.loans} />
-                    <SectionTotal
-                      label="Total Non-Current Liabilities"
-                      value={data.liabilities.nonCurrent.totalNonCurrentLiabilities}
-                    />
-
-                    <SectionTotal label="Total Liabilities" value={data.liabilities.totalLiabilities} grand />
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {/* Equity */}
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle>Equity Register</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <LineItem
-                      label="Capital Contributions"
-                      value={data.equity.capitalContributions}
-                      sub="Positive capital injections"
-                    />
-                    <LineItem
-                      label="Owner Withdrawals"
-                      value={data.equity.ownerWithdrawals}
-                      sub="Negative investment records: reduces net equity"
-                    />
-                    <LineItem
-                      label="Accumulated Net Earnings"
-                      value={data.equity.accumulatedEarnings}
-                      sub="All-time gross sales profit − operational expenses"
-                    />
-                    {data.equity.cashAdjustments !== undefined && (
-                      <LineItem
-                        label="Opening balance & cash adjustments"
-                        value={data.equity.cashAdjustments}
-                        sub="Opening Liquid Cash balance plus evidenced corrections"
-                      />
-                    )}
-                    <SectionTotal label="Total Net Equity" value={data.equity.totalEquity} grand />
-                    {data.equity.investorEquity !== undefined && (
-                      <p className="mt-2 flex justify-between gap-3 px-3 text-xs text-muted-foreground">
-                        <span>Investor equity (Equity ledger: contributions + attributed earnings)</span>
-                        <span className="shrink-0 tabular-nums">{formatCurrency(data.equity.investorEquity)}</span>
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Memorandum */}
-                <Card className="border-dashed">
-                  <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-2">
-                    <CardTitle>Memorandum</CardTitle>
-                    <Badge variant="muted">Excluded From Totals</Badge>
-                  </CardHeader>
-                  <CardContent>
-                    <LineItem
-                      label="Commission Payable"
-                      value={data.memorandum.commissionPayable.value}
-                      sub={`${data.memorandum.commissionPayable.pendingOrApprovedLineCount} pending/approved commission line${
-                        data.memorandum.commissionPayable.pendingOrApprovedLineCount === 1 ? '' : 's'
-                      }`}
-                      strong
-                    />
-                    <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                      Unpaid representative commission, deliberately excluded from Total Liabilities because commission
-                      expenses are recognized upon settlement payout.
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-            </>
-          )}
-
-          {/* Accounting Notes & Unsupported Items */}
-          {data.accountingWarnings.length > 0 && (
-            <div className="rounded-xl border border-warning/25 bg-warning/5 p-4 sm:p-5">
-              <div className="flex items-center gap-2">
-                <Info className="size-4 text-warning" />
-                <h3 className="text-sm font-semibold text-foreground">Accounting Disclosures &amp; Notes</h3>
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-muted-foreground">
-                {data.accountingWarnings.map((warning, i) => (
-                  <li key={i}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {data.unsupported.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm">
-                  Currently Unsupported Ledger Categories ({data.unsupported.length})
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  These categories currently lack an underlying transaction model and display as unavailable.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-1.5">
-                {data.unsupported.map((field) => (
-                  <Badge key={field} variant="outline" className="font-mono">
-                    {field}
-                  </Badge>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Receipt className="size-3.5" />
-            <span>Every figure is derived live from existing transactional databases; no values are statically cached.</span>
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-tight">Does it add up?</h2>
+          <p className="text-xs text-muted-foreground">
+            What is left after paying everything should match the investors&apos; part
           </p>
-        </>
+        </div>
+      </header>
+
+      <dl className="space-y-1.5 px-4 py-3 text-sm sm:px-5">
+        <Check label="Left after paying everything" value={left} />
+        <Check label="Investors' part" value={n(data.summary.totalEquity)} />
+        <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold">
+          <dt>{balanced ? 'They match' : 'Difference'}</dt>
+          <dd className={cn('tabular-nums', balanced ? 'text-success' : 'text-foreground')}>
+            {formatCurrency(abs(raw))}
+          </dd>
+        </div>
+      </dl>
+
+      {!balanced && (
+        <div className="space-y-3 border-t border-border px-4 py-3 sm:px-5">
+          {Math.abs(costGap) >= 0.005 && (
+            <Explained
+              title="Bills booked at another price than the cost price"
+              amount={costGap}
+              text="Stock and profit are worked out with each product's cost price today. These lines were bought or returned at a different price, so the two sides differ by this much. If the cost price is wrong, change it on the product; if the price on the bill was a discount, nothing needs fixing."
+            >
+              <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border text-xs">
+                {r.costPriceGaps.map((gap, i) => {
+                  const content = (
+                    <>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-foreground">{gap.productName}</span>
+                        <span className="block text-muted-foreground tabular-nums">
+                          {SOURCE_LABEL[gap.source]} {gap.reference}, {formatDate(gap.date)}: {gap.quantity} at{' '}
+                          {formatCurrency(gap.unitCost)}, cost price now {formatCurrency(gap.costPrice)}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 font-semibold tabular-nums',
+                          n(gap.difference) < 0 ? 'text-destructive' : 'text-foreground',
+                        )}
+                      >
+                        {n(gap.difference) < 0 && <span className="mr-1 font-medium">Less</span>}
+                        {formatCurrency(abs(gap.difference))}
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={`${gap.source}-${gap.reference}-${gap.productId}-${i}`}>
+                      {gap.documentId ? (
+                        <Link
+                          href={`/admin/purchases/${gap.documentId}`}
+                          className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-3 px-3 py-2">{content}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Explained>
+          )}
+          {Math.abs(unalloc) >= 0.005 && (
+            <Explained
+              title="Profit share not given to anyone"
+              amount={unalloc}
+              text={`The investors' shares add up to ${Number(r.investorPercentageTotal)}%, so this part of the profit belongs to no investor yet. Set the shares on the Investments page.`}
+            />
+          )}
+          {Math.abs(transport) >= 0.005 && (
+            <Explained
+              title="Transport charges with no payment recorded"
+              amount={transport}
+              text="Transport was taken off supplier bills, but no payment to a transporter or expense was recorded for it."
+            />
+          )}
+          {Math.abs(unexplained) >= 0.005 ? (
+            <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-foreground dark:text-warning">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <span className="font-semibold">{formatCurrency(abs(unexplained))} is not explained yet.</span>{' '}
+                Something was recorded on one side only. Check recent stock changes, cost price edits and payments
+              </span>
+            </p>
+          ) : (
+            <p className="flex items-center gap-2 text-sm font-medium text-success">
+              <CheckCircle2 className="size-4" />
+              The whole difference is explained above
+            </p>
+          )}
+        </div>
       )}
+    </section>
+  );
+}
+
+function Check({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn('font-medium tabular-nums', value < 0 && 'text-destructive')}>
+        {formatCurrency(Math.abs(value))}
+      </dd>
     </div>
+  );
+}
+
+function Explained({
+  title,
+  amount,
+  text,
+  children,
+}: {
+  title: string;
+  amount: number;
+  text: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl bg-muted/40 p-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(abs(amount))}</p>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">{text}</p>
+      {children}
+    </div>
+  );
+}
+
+/** What the sheet leaves out, in plain words. */
+function Notes({ data }: { data: BalanceSheetResponse }) {
+  const commission = n(data.memorandum.commissionPayable.value);
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground shadow-xs sm:p-5">
+      <h2 className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+        <Info className="size-4" /> Good to know
+      </h2>
+      <ul className="list-disc space-y-1 pl-4">
+        {commission > 0 && (
+          <li>
+            <Link href="/admin/commission" className="font-medium text-primary hover:underline">
+              Commission waiting to be paid
+            </Link>{' '}
+            {formatCurrency(commission)} on{' '}
+            {plural(data.memorandum.commissionPayable.pendingOrApprovedLineCount, 'line', 'lines')} is not counted as
+            owed yet. It is taken off when the payout is made
+          </li>
+        )}
+        <li>Stock is valued at each product&apos;s cost price today, not the price of each bill</li>
+        <li>
+          Orders count as sales once they are completed; until then their stock shows as stock on orders in progress
+        </li>
+        <li>Shop fittings, vehicles, loans and tax are not recorded here, so they are not part of these totals</li>
+      </ul>
+      <div className="no-print mt-3 flex flex-wrap gap-2">
+        <QuickLink href="/admin/liquid-cash" icon={Wallet} label="Liquid cash" />
+        <QuickLink href="/admin/credit-balance" icon={Scale} label="Credit balance" />
+        <QuickLink href="/admin/equity" icon={Coins} label="Equity" />
+        <QuickLink href="/admin/orders" icon={ShoppingCart} label="Orders" />
+      </div>
+    </section>
+  );
+}
+
+function QuickLink({ href, icon: Icon, label }: { href: string; icon: typeof Wallet; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+    >
+      <Icon className="size-3.5" />
+      {label}
+    </Link>
   );
 }

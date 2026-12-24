@@ -242,6 +242,46 @@ function Purchases() {
     );
   }
 
+  const filterSection = (
+    <section
+      aria-label="Purchase filters"
+      className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
+    >
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] xl:grid-cols-[minmax(0,1fr)_14rem_auto]">
+        <SearchField
+          value={search}
+          onChange={(value) => setFilters({ q: value })}
+          placeholder={tab === 'purchases' ? 'Bill number or supplier' : 'Return number, reason, bill or supplier'}
+          label="Search"
+        />
+        <Select value={supplierId || 'all'} onValueChange={(value) => setFilters({ supplierId: value })}>
+          <SelectTrigger aria-label="Supplier">
+            <SelectValue placeholder="All suppliers" />
+          </SelectTrigger>
+          <SelectContent searchable searchPlaceholder="Search suppliers">
+            <SelectItem value="all">All suppliers</SelectItem>
+            {suppliers?.data.map((supplier) => (
+              <SelectItem key={supplier.id} value={supplier.id}>
+                {supplier.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <DateRangeField
+          from={dateFrom}
+          to={dateTo}
+          onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })}
+          className="md:col-span-2 xl:col-span-1"
+        />
+      </div>
+      <InvalidRangeNote from={dateFrom} to={dateTo} />
+      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <DateChips from={dateFrom} to={dateTo} onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })} />
+        <ClearFiltersButton count={filterCount} onClear={clearFilters} />
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -304,7 +344,7 @@ function Purchases() {
             },
             {
               key: 'returns',
-              label: 'With goods sent back',
+              label: 'Sent back',
               note: summary ? `${formatCurrency(summary.withReturns.value)} returned` : undefined,
               value: summary?.withReturns.count ?? 0,
               icon: Undo2,
@@ -326,46 +366,10 @@ function Purchases() {
         />
       )}
 
-      <section
-        aria-label="Purchase filters"
-        className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5"
-      >
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] xl:grid-cols-[minmax(0,1fr)_14rem_auto]">
-          <SearchField
-            value={search}
-            onChange={(value) => setFilters({ q: value })}
-            placeholder={tab === 'purchases' ? 'Bill number or supplier' : 'Return number, reason, bill or supplier'}
-            label="Search"
-          />
-          <Select value={supplierId || 'all'} onValueChange={(value) => setFilters({ supplierId: value })}>
-            <SelectTrigger aria-label="Supplier">
-              <SelectValue placeholder="All suppliers" />
-            </SelectTrigger>
-            <SelectContent searchable searchPlaceholder="Search suppliers">
-              <SelectItem value="all">All suppliers</SelectItem>
-              {suppliers?.data.map((supplier) => (
-                <SelectItem key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <DateRangeField
-            from={dateFrom}
-            to={dateTo}
-            onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })}
-            className="md:col-span-2 xl:col-span-1"
-          />
-        </div>
-        <InvalidRangeNote from={dateFrom} to={dateTo} />
-        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <DateChips from={dateFrom} to={dateTo} onChange={(from, to) => setFilters({ dateFrom: from, dateTo: to })} />
-          <ClearFiltersButton count={filterCount} onClear={clearFilters} />
-        </div>
-      </section>
+      {tab === 'purchases' && filterSection}
 
       {tab === 'returns' ? (
-        <PurchaseReturnsTab filters={shared} />
+        <PurchaseReturnsTab filters={shared}>{filterSection}</PurchaseReturnsTab>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           <SectionHeader

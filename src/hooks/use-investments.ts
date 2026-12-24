@@ -4,11 +4,14 @@ import { equityKeys } from './use-equity';
 import { liquidCashKeys } from './use-liquid-cash';
 import { balanceSheetKeys } from './use-balance-sheet';
 import { dashboardKeys } from './use-dashboard';
-import type { ChequeStatus, PaginationParams } from '@/lib/api/types';
+import { investorKeys } from './use-investors';
+import type { ChequeStatus, PaginationParams, PaymentMode } from '@/lib/api/types';
 
 export type InvestmentParams = PaginationParams & {
   investorId?: string;
   type?: 'DEPOSIT' | 'WITHDRAWAL';
+  mode?: PaymentMode;
+  chequeState?: 'PENDING' | 'RETURNED';
   dateFrom?: string;
   dateTo?: string;
 };
@@ -40,6 +43,8 @@ export function useInvestment(id: string | undefined) {
 // the balance sheet and the dashboard; refresh all of them after any write.
 function invalidateInvestmentData(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: investmentKeys.all });
+  // Investor rows carry their capital totals.
+  queryClient.invalidateQueries({ queryKey: investorKeys.all });
   queryClient.invalidateQueries({ queryKey: equityKeys.all });
   queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
   queryClient.invalidateQueries({ queryKey: balanceSheetKeys.all });

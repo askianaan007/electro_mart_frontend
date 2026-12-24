@@ -1,15 +1,5 @@
 import { formatCurrency } from '@/lib/utils';
-import {
-  GOLD,
-  SLATE_900,
-  SLATE_500,
-  SLATE_300,
-  GREEN,
-  RED,
-  AMBER,
-  BLUE,
-  loadImageDataUrl,
-} from '@/lib/statement-pdf';
+import { GOLD, SLATE_900, SLATE_500, SLATE_300, GREEN, RED, AMBER, BLUE, loadImageDataUrl } from '@/lib/statement-pdf';
 import type { BalanceSheetResponse, ReconciliationStatus } from '@/lib/api/types';
 
 const PAGE_MARGIN = 14;
@@ -20,7 +10,7 @@ const WHITE: [number, number, number] = [255, 255, 255];
 
 const STATUS_META: Record<ReconciliationStatus, { label: string; color: [number, number, number] }> = {
   BALANCED: { label: 'BALANCED', color: GREEN },
-  BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: { label: 'BALANCED: KNOWN TIMING DIFFERENCE', color: AMBER },
+  BALANCED_WITH_KNOWN_TIMING_DIFFERENCE: { label: 'BALANCED: DIFFERENCE EXPLAINED', color: AMBER },
   UNBALANCED: { label: 'UNBALANCED: NEEDS INVESTIGATION', color: RED },
 };
 
@@ -50,6 +40,12 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'ASSETS', amount: null, kind: 'section' });
   push({ label: 'Current Assets', amount: null, kind: 'subsection' });
   push({ label: 'Cash & Bank', amount: data.assets.current.cashAndBank, kind: 'item' });
+  push({
+    label: 'Stock on Orders in Progress',
+    sub: `${data.reconciliation.inFlightOrderCount} order(s) approved, packed or delivered, at cost`,
+    amount: data.assets.current.stockOnOpenOrders,
+    kind: 'item',
+  });
   push({ label: 'Accounts Receivable', amount: data.assets.current.accountsReceivable, kind: 'item' });
   push({
     label: 'Cheques in Hand',
@@ -96,7 +92,11 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'Tax Payable', amount: data.liabilities.current.taxPayable, kind: 'item' });
   push({ label: 'Accrued Expenses', amount: data.liabilities.current.accruedExpenses, kind: 'item' });
   push({ label: 'Customer Advances', amount: data.liabilities.current.customerAdvances, kind: 'item' });
-  push({ label: 'Total Current Liabilities', amount: data.liabilities.current.totalCurrentLiabilities, kind: 'subtotal' });
+  push({
+    label: 'Total Current Liabilities',
+    amount: data.liabilities.current.totalCurrentLiabilities,
+    kind: 'subtotal',
+  });
   push({ label: 'Non-Current Liabilities', amount: null, kind: 'subsection' });
   push({ label: 'Business Loans', amount: data.liabilities.nonCurrent.loans, kind: 'item' });
   push({
@@ -107,7 +107,12 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'TOTAL LIABILITIES', amount: data.liabilities.totalLiabilities, kind: 'total' });
 
   push({ label: 'EQUITY', amount: null, kind: 'section' });
-  push({ label: 'Capital Contributions', sub: 'Positive investments', amount: data.equity.capitalContributions, kind: 'item' });
+  push({
+    label: 'Capital Contributions',
+    sub: 'Positive investments',
+    amount: data.equity.capitalContributions,
+    kind: 'item',
+  });
   push({ label: 'Owner Withdrawals', sub: 'Negative investments', amount: data.equity.ownerWithdrawals, kind: 'item' });
   push({
     label: 'Accumulated Earnings',
@@ -146,9 +151,9 @@ function buildRows(data: BalanceSheetResponse): Row[] {
   push({ label: 'Total Liabilities + Equity', amount: data.summary.liabilitiesAndEquity, kind: 'item' });
   push({ label: 'Raw Difference', amount: data.summary.rawDifference, kind: 'subtotal' });
   push({
-    label: 'Known Order-Timing Difference',
-    sub: `${data.reconciliation.inFlightOrderCount} order(s) approved/packed/delivered, not yet completed`,
-    amount: data.reconciliation.knownOrderTimingDifference,
+    label: 'Known Cost Price Difference',
+    sub: 'Stock and profit at the current cost price, bills at their own price',
+    amount: data.reconciliation.knownCostPriceDifference,
     kind: 'item',
   });
   push({
@@ -293,7 +298,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   );
   if (data.reconciliation.status !== 'BALANCED') {
     const cols = [
-      { label: 'Known Order-Timing Gap', value: data.reconciliation.knownOrderTimingDifference },
+      { label: 'Known Cost Price Gap', value: data.reconciliation.knownCostPriceDifference },
       { label: 'Known Unallocated Equity', value: data.reconciliation.knownUnallocatedEquityDifference },
       ...(data.reconciliation.knownTransportChargeDifference !== undefined
         ? [{ label: 'Known Transport Charge Gap', value: data.reconciliation.knownTransportChargeDifference }]
@@ -340,11 +345,7 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
   y += barHeight + 5;
 
   doc.setTextColor(...SLATE_500);
-  doc.text(
-    `LIABILITIES + EQUITY: ${formatCurrency(data.summary.liabilitiesAndEquity)}`,
-    PAGE_MARGIN,
-    y,
-  );
+  doc.text(`LIABILITIES + EQUITY: ${formatCurrency(data.summary.liabilitiesAndEquity)}`, PAGE_MARGIN, y);
   y += 2;
   const liabWidth = contentWidth * (liabTotal / liabAndEq);
   const eqWidth = contentWidth - liabWidth;
@@ -411,7 +412,13 @@ export async function downloadBalanceSheetPdf(data: BalanceSheetResponse, filena
     { label: 'Owner Withdrawals', value: Math.abs(n(data.equity.ownerWithdrawals)), color: PURPLE },
     { label: 'Accumulated Earnings', value: Math.max(n(data.equity.accumulatedEarnings), 0), color: GREEN },
     ...(data.equity.cashAdjustments !== undefined
-      ? [{ label: 'Opening Balance & Cash Adjustments', value: Math.abs(n(data.equity.cashAdjustments)), color: SLATE_500 }]
+      ? [
+          {
+            label: 'Opening Balance & Cash Adjustments',
+            value: Math.abs(n(data.equity.cashAdjustments)),
+            color: SLATE_500,
+          },
+        ]
       : []),
   ];
   for (const item of leItems) {

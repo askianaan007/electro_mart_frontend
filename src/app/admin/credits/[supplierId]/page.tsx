@@ -2,16 +2,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
-  Coins,
+  CircleCheck,
+  FileText,
   HandCoins,
-  PackageCheck,
-  Plus,
+  Mail,
+  Phone,
+  ReceiptText,
   Search,
+  ShoppingBag,
   Trash2,
   Truck,
   Undo2,
@@ -19,19 +23,16 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
-import { StatCard } from '@/components/stat-card';
-import { FilterBar } from '@/components/filter-bar';
-import { SectionHeader } from '@/components/section-header';
-import { PageHeader } from '@/components/page-header';
 import { PageSkeleton, TableSkeleton } from '@/components/loading-state';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ChequeStatusBadge } from '@/components/status-badge';
 import { RowActionsMenu, StatusMenuBadge } from '@/components/row-actions';
+import { Rise } from '@/components/admin/dashboard/rise';
+import { ChoiceChips, ClearFiltersButton, DateRangeField, SearchField } from '@/components/filters/list-filters';
 import { SettlementFormDialog } from '@/components/admin/settlement-form-dialog';
 import { RefundFormDialog } from '@/components/admin/refund-form-dialog';
 import { useRefundRowActions } from '@/components/admin/refund-row-actions';
@@ -60,908 +61,238 @@ import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { ChequeViewButton, refundCheque, refundDetails, supplierPaymentCheque } from '@/components/cheque/cheque-view';
 import type { ChequeStatus, PaymentMode, PurchaseReturn, SupplierPayment } from '@/lib/api/types';
 
-const CHEQUE_REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
-const SETTLEMENT_DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-function canRevertToPending(payment: SupplierPayment) {
+const ACTION_GRID =
+  'grid grid-cols-2 gap-2.5 empty:hidden *:min-w-0 *:px-2.5 max-sm:*:min-h-11 max-sm:*:whitespace-normal max-sm:*:text-center [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-wrap sm:items-center sm:*:px-4';
+const HERO_SECONDARY =
+  'border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white focus-visible:ring-white/50';
+const HERO_PRIMARY = 'bg-white text-brand-navy shadow-sm hover:bg-slate-100 focus-visible:ring-white/50';
+
+type Tab = 'payments' | 'bills' | 'returns' | 'refunds';
+const TABS: Tab[] = ['payments', 'bills', 'returns', 'refunds'];
+
+const MODE_LABEL: Record<PaymentMode, string> = { CASH: 'Cash', CHEQUE: 'Cheque', BANK_TRANSFER: 'Bank transfer' };
+
+/** Cleared or bounced cheques go back to pending only within a day of the change. */
+function canRevertToPending(payment: SupplierPayment, now: number) {
   if (payment.mode !== 'CHEQUE') return false;
   if (payment.chequeStatus !== 'CLEARED' && payment.chequeStatus !== 'RETURNED') return false;
   if (!payment.chequeStatusUpdatedAt) return false;
-  return Date.now() - new Date(payment.chequeStatusUpdatedAt).getTime() <= CHEQUE_REVERT_WINDOW_MS;
+  return now - new Date(payment.chequeStatusUpdatedAt).getTime() <= DAY_MS;
 }
 
-function canDeleteSettlement(payment: SupplierPayment) {
-  return Date.now() - new Date(payment.createdAt).getTime() <= SETTLEMENT_DELETE_WINDOW_MS;
+function canDeleteSettlement(payment: SupplierPayment, now: number) {
+  return now - new Date(payment.createdAt).getTime() <= DAY_MS;
 }
 
-/** Which order a return was against, or a nudge that it isn't tied to one. */
-function returnOrder(purchaseReturn: PurchaseReturn) {
-  if (!purchaseReturn.purchase) return <span className="text-muted-foreground">Not linked</span>;
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <Link href={`/admin/purchases/${purchaseReturn.purchase.id}`} className="text-primary hover:underline">
-        #{purchaseReturn.purchase.invoiceNumber}
-      </Link>
-      {purchaseReturn.isCancellation && <Badge variant="muted">Cancellation</Badge>}
-    </span>
-  );
-}
-
-export default function SupplierCreditDetailPage() {
+// A [supplierId] route renders per request, so useSearchParams needs no Suspense here
+// (a wrapper made the server and client trees differ).
+export default function SupplierCreditPage() {
   const { supplierId } = useParams<{ supplierId: string }>();
   const router = useRouter();
-  const { data, isLoading, isError, error, refetch } = useSupplierCreditDetail(supplierId);
+  const params = useSearchParams();
+  const rawTab = params.get('tab') as Tab | null;
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useSupplierCreditDetail(supplierId);
+
   const [settlementOpen, setSettlementOpen] = useState(false);
   const [refundFormOpen, setRefundFormOpen] = useState(false);
-  const [refundsPage, setRefundsPage] = useState(1);
-  const refundActions = useRefundRowActions();
-  const [revertPayment, setRevertPayment] = useState<SupplierPayment | null>(null);
-  const [deletePayment, setDeletePayment] = useState<SupplierPayment | null>(null);
-  const updateChequeStatus = useUpdateChequeStatus();
-  const deleteSettlement = useDeleteSettlement();
 
-  // Settlements filters
-  const [settlementsPage, setSettlementsPage] = useState(1);
-  const [settlementsSearch, setSettlementsSearch] = useState('');
-  const debouncedSettlementsSearch = useDebouncedValue(settlementsSearch);
-  const [modeFilter, setModeFilter] = useState<'all' | PaymentMode>('all');
-  const [chequeStatusFilter, setChequeStatusFilter] = useState<'all' | ChequeStatus>('all');
-  const [settlementsDateFrom, setSettlementsDateFrom] = useState('');
-  const [settlementsDateTo, setSettlementsDateTo] = useState('');
-  const [sortBy, setSortBy] = useState<'paymentDate' | 'chequeDepositDate'>('paymentDate');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const settlementsFiltersActive =
-    !!settlementsSearch ||
-    modeFilter !== 'all' ||
-    chequeStatusFilter !== 'all' ||
-    !!settlementsDateFrom ||
-    !!settlementsDateTo;
-
-  const {
-    data: settlements,
-    isLoading: settlementsLoading,
-    isFetching: settlementsFetching,
-    isError: settlementsIsError,
-    error: settlementsError,
-    refetch: refetchSettlements,
-  } = useSupplierSettlements(supplierId, {
-    page: settlementsPage,
-    limit: 10,
-    search: debouncedSettlementsSearch || undefined,
-    mode: modeFilter === 'all' ? undefined : modeFilter,
-    chequeStatus: chequeStatusFilter === 'all' ? undefined : chequeStatusFilter,
-    dateFrom: settlementsDateFrom || undefined,
-    dateTo: settlementsDateTo || undefined,
-    sortBy,
-    sortOrder,
+  // Counts for the tab labels (one row each, cheap).
+  const purchasesCount = usePurchases({ supplierId, page: 1, limit: 1 });
+  const returnsCount = usePurchaseReturns({ supplierId, page: 1, limit: 1 });
+  const refundsCount = useRefunds({ supplierId, page: 1, limit: 1 });
+  const paymentsCount = useSupplierSettlements(supplierId, { page: 1, limit: 1 });
+  const pendingCheques = useSupplierSettlements(supplierId, {
+    page: 1,
+    limit: 1,
+    mode: 'CHEQUE',
+    chequeStatus: 'PENDING',
   });
-
-  // Purchases filtersk
-  const [purchasesPage, setPurchasesPage] = useState(1);
-  const [purchasesSearch, setPurchasesSearch] = useState('');
-  const debouncedPurchasesSearch = useDebouncedValue(purchasesSearch);
-  const [purchasesDateFrom, setPurchasesDateFrom] = useState('');
-  const [purchasesDateTo, setPurchasesDateTo] = useState('');
-  const purchasesFiltersActive = !!purchasesSearch || !!purchasesDateFrom || !!purchasesDateTo;
-
-  const {
-    data: purchases,
-    isLoading: purchasesLoading,
-    isFetching: purchasesFetching,
-    isError: purchasesIsError,
-    error: purchasesError,
-    refetch: refetchPurchases,
-  } = usePurchases({
-    supplierId,
-    page: purchasesPage,
-    limit: 10,
-    search: debouncedPurchasesSearch || undefined,
-    dateFrom: purchasesDateFrom || undefined,
-    dateTo: purchasesDateTo || undefined,
-  });
-
-  // Returns filters
-  const [returnsPage, setReturnsPage] = useState(1);
-  const [returnsSearch, setReturnsSearch] = useState('');
-  const debouncedReturnsSearch = useDebouncedValue(returnsSearch);
-  const [returnsDateFrom, setReturnsDateFrom] = useState('');
-  const [returnsDateTo, setReturnsDateTo] = useState('');
-  const returnsFiltersActive = !!returnsSearch || !!returnsDateFrom || !!returnsDateTo;
-
-  const {
-    data: purchaseReturns,
-    isLoading: returnsLoading,
-    isFetching: returnsFetching,
-    isError: returnsIsError,
-    error: returnsError,
-    refetch: refetchReturns,
-  } = usePurchaseReturns({
-    supplierId,
-    page: returnsPage,
-    limit: 10,
-    search: debouncedReturnsSearch || undefined,
-    dateFrom: returnsDateFrom || undefined,
-    dateTo: returnsDateTo || undefined,
-  });
-
-  const {
-    data: refunds,
-    isLoading: refundsLoading,
-    isFetching: refundsFetching,
-    isError: refundsIsError,
-    error: refundsError,
-    refetch: refetchRefunds,
-  } = useRefunds({ supplierId, page: refundsPage, limit: 10 });
 
   if (isError) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Supplier credit" onBack={() => router.back()} />
+        <Button variant="ghost" size="sm" onClick={() => router.back()} className="-ml-2">
+          <ArrowLeft /> Back
+        </Button>
         <div className="rounded-xl border border-border bg-card shadow-xs">
           <QueryErrorState error={error} onRetry={() => refetch()} />
         </div>
       </div>
     );
   }
+  if (isLoading || !data) return <PageSkeleton />;
 
-  if (isLoading || !data) {
-    return <PageSkeleton />;
+  const balance = Number(data.creditBalance);
+  const owedToUs = balance < 0 ? -balance : 0;
+  const refundTotal = refundsCount.data?.meta.total ?? 0;
+  const showRefunds = owedToUs > 0 || refundTotal > 0;
+  const tabs = TABS.filter((t) => t !== 'refunds' || showRefunds);
+  const tab: Tab = rawTab && tabs.includes(rawTab) ? rawTab : 'payments';
+  const pendingCount = pendingCheques.data?.meta.total ?? 0;
+
+  function setTab(next: Tab) {
+    const url = new URL(window.location.href);
+    if (next === 'payments') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url);
   }
 
-  const hasTransport = Number(data.totalTransportCharges) > 0;
-  const hasReplacements = Number(data.totalReplacements ?? 0) > 0;
-  const hasRefunds = Number(data.totalRefundsReceived ?? 0) > 0;
-  const statCount = (4 + Number(hasTransport) + Number(hasReplacements) + Number(hasRefunds)) as 4 | 5 | 6 | 7;
-  // Negative: we've paid more than we now owe (returns, a cancelled order's advance); the supplier owes us.
-  const owedToUs = Number(data.creditBalance) < 0 ? -Number(data.creditBalance) : 0;
-  const showRefunds = owedToUs > 0 || (refunds?.meta.total ?? 0) > 0;
-
-  /**
-   * Cheque badge that opens only the transitions the backend allows right now:
-   * PENDING → CLEARED / RETURNED, and CLEARED / RETURNED → PENDING within 1 day
-   * of the status change. CLEARED ↔ RETURNED directly is never allowed.
-   */
-  function settlementStatusControl(payment: SupplierPayment) {
-    if (!payment.chequeStatus) return <span className="text-muted-foreground">-</span>;
-    if (payment.mode === 'CHEQUE' && payment.chequeStatus !== 'PENDING' && !canRevertToPending(payment)) {
-      // Locked: say why instead of showing a dead control.
-      return (
-        <span title="Status is final; it can only be reverted to pending within 1 day of the last status change">
-          <ChequeStatusBadge status={payment.chequeStatus} />
-        </span>
-      );
-    }
-    const busy = updateChequeStatus.isPending && updateChequeStatus.variables?.paymentId === payment.id;
-    const options =
-      payment.mode === 'CHEQUE' && payment.chequeStatus === 'PENDING'
-        ? [
-            { label: 'Pending', current: true, onSelect: () => undefined },
-            { label: 'Mark Cleared', onSelect: () => markCheque(payment.id, 'CLEARED') },
-            { label: 'Mark Returned', destructive: true, onSelect: () => markCheque(payment.id, 'RETURNED') },
-          ]
-        : payment.mode === 'CHEQUE' && canRevertToPending(payment)
-          ? [{ label: 'Revert to Pending', onSelect: () => setRevertPayment(payment) }]
-          : [];
-    return (
-      <StatusMenuBadge
-        label="Change cheque status"
-        busy={busy}
-        badge={<ChequeStatusBadge status={payment.chequeStatus} />}
-        options={options}
-      />
-    );
-  }
-
-  function settlementActions(payment: SupplierPayment) {
-    return (
-      <RowActionsMenu
-        label="Settlement actions"
-        groups={[
-          [
-            {
-              label: 'Delete settlement',
-              icon: Trash2,
-              destructive: true,
-              hidden: !canDeleteSettlement(payment),
-              onSelect: () => setDeletePayment(payment),
-            },
-          ],
-        ]}
-      />
-    );
-  }
-
-  function markCheque(paymentId: string, status: ChequeStatus) {
-    updateChequeStatus.mutate(
-      { paymentId, status },
-      {
-        onSuccess: () => {
-          if (status === 'CLEARED') toast.success('Cheque marked cleared');
-          else if (status === 'RETURNED') toast.success('Cheque marked returned; credit restored');
-          else toast.success('Cheque reverted to pending');
-        },
-        onError: (error) => toast.error(getErrorMessage(error)),
-      },
-    );
-  }
-
-  function confirmRevert() {
-    if (!revertPayment) return;
-    markCheque(revertPayment.id, 'PENDING');
-    setRevertPayment(null);
-  }
-
-  function confirmDelete() {
-    if (!deletePayment) return;
-    deleteSettlement.mutate(deletePayment.id, {
-      onSuccess: () => toast.success('Settlement deleted'),
-      onError: (error) => toast.error(getErrorMessage(error)),
-    });
-    setDeletePayment(null);
-  }
-
-  function clearSettlementsFilters() {
-    setSettlementsSearch('');
-    setModeFilter('all');
-    setChequeStatusFilter('all');
-    setSettlementsDateFrom('');
-    setSettlementsDateTo('');
-    setSettlementsPage(1);
-  }
-
-  function clearPurchasesFilters() {
-    setPurchasesSearch('');
-    setPurchasesDateFrom('');
-    setPurchasesDateTo('');
-    setPurchasesPage(1);
-  }
-
-  function clearReturnsFilters() {
-    setReturnsSearch('');
-    setReturnsDateFrom('');
-    setReturnsDateTo('');
-    setReturnsPage(1);
-  }
+  const tabCount: Record<Tab, number | undefined> = {
+    payments: paymentsCount.data?.meta.total,
+    bills: purchasesCount.data?.meta.total,
+    returns: returnsCount.data?.meta.total,
+    refunds: refundsCount.data?.meta.total,
+  };
+  const tabLabel: Record<Tab, string> = {
+    payments: 'Payments',
+    bills: 'Bills',
+    returns: 'Returns',
+    refunds: 'Paid back',
+  };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={data.supplier.name}
-        description="Credit (payable) history"
-        onBack={() => router.back()}
-        actions={
-          <>
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      <Rise
+        step={0}
+        className="relative isolate rounded-2xl border border-white/10 bg-brand-navy p-4 text-white shadow-lg shadow-brand-navy/20 sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 rounded-2xl bg-[radial-gradient(ellipse_at_top_right,#2357e6_0%,transparent_70%)] opacity-35"
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => router.back()}
+          className="-ml-2 mb-4 text-white/80 hover:bg-white/10 hover:text-white"
+        >
+          <ArrowLeft aria-hidden="true" /> Back
+        </Button>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20 sm:size-12"
+            >
+              <Wallet className="size-5" />
+            </div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{data.supplier.name}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/75">
+                {data.supplier.contact && <span>{data.supplier.contact}</span>}
+                {data.supplier.phone && (
+                  <a href={`tel:${data.supplier.phone}`} className="inline-flex items-center gap-1.5 hover:text-white">
+                    <Phone aria-hidden="true" className="size-3.5" />
+                    {data.supplier.phone}
+                  </a>
+                )}
+                {data.supplier.email && (
+                  <a
+                    href={`mailto:${data.supplier.email}`}
+                    className="inline-flex min-w-0 items-center gap-1.5 hover:text-white"
+                  >
+                    <Mail aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span className="truncate">{data.supplier.email}</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="text-left sm:text-right">
+            <p className="text-xs font-medium uppercase tracking-wide text-white/60">
+              {balance > 0 ? 'You owe them' : balance < 0 ? 'They owe you' : 'Balance'}
+            </p>
+            <p className="mt-0.5 text-3xl font-bold tracking-tight tabular-nums">
+              {balance === 0 ? 'Settled up' : formatCurrency(Math.abs(balance))}
+            </p>
+            {pendingCount > 0 && (
+              <p className="mt-1 text-xs text-white/70">
+                {pendingCount} {pendingCount === 1 ? 'cheque' : 'cheques'} still to clear
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="mt-5 border-t border-white/15 pt-4">
+          <div className={ACTION_GRID}>
+            <Button className={HERO_PRIMARY} onClick={() => setSettlementOpen(true)}>
+              <HandCoins />
+              Pay supplier
+            </Button>
             {owedToUs > 0 && (
-              <Button variant="outline" onClick={() => setRefundFormOpen(true)}>
-                <HandCoins />
-                Record Refund
+              <Button variant="outline" className={HERO_SECONDARY} onClick={() => setRefundFormOpen(true)}>
+                <Undo2 />
+                Record money back
               </Button>
             )}
-            <Button onClick={() => setSettlementOpen(true)}>
-              <Plus />
-              Record Settlement
+            <Button variant="outline" className={HERO_SECONDARY} asChild>
+              <Link href={`/admin/suppliers/${supplierId}/statement`}>
+                <FileText />
+                Statement
+              </Link>
             </Button>
-          </>
-        }
-      />
-
-      {/* Balance = purchases − returns + replacements − settled − transport + refunds received.
-          Replacements / refunds only show when non-zero. */}
-      <div
-        className={cn(
-          'grid gap-4 sm:grid-cols-2',
-          { 4: 'xl:grid-cols-4', 5: 'xl:grid-cols-5', 6: 'xl:grid-cols-3', 7: 'xl:grid-cols-4' }[statCount],
-        )}
-      >
-        <StatCard label="Total Purchases" value={formatCurrency(data.totalPurchases)} icon={Truck} />
-        <StatCard label="Returns" value={`−${formatCurrency(data.totalReturns)}`} icon={Undo2} tone="warning" />
-        {hasReplacements && (
-          <StatCard
-            label="Replacements"
-            value={`+${formatCurrency(data.totalReplacements ?? 0)}`}
-            icon={PackageCheck}
-            hint="Goods received in place of returns"
-          />
-        )}
-        {hasTransport && (
-          <StatCard
-            label="Transport Charges"
-            value={`−${formatCurrency(data.totalTransportCharges)}`}
-            icon={Truck}
-            tone="warning"
-            hint="Deducted from credit"
-          />
-        )}
-        <StatCard label="Settled" value={`−${formatCurrency(data.totalSettled)}`} icon={Wallet} tone="success" />
-        {hasRefunds && (
-          <StatCard
-            label="Refunds Received"
-            value={`+${formatCurrency(data.totalRefundsReceived ?? 0)}`}
-            icon={HandCoins}
-            hint="Cash the supplier paid back"
-          />
-        )}
-        {owedToUs > 0 ? (
-          <StatCard
-            label="Supplier Owes You"
-            value={formatCurrency(owedToUs)}
-            icon={Coins}
-            tone="success"
-            hint="Record the refund when it's received"
-          />
-        ) : (
-          <StatCard label="Credit Balance" value={formatCurrency(data.creditBalance)} icon={Coins} hint="Currently owed" />
-        )}
-      </div>
-
-      {/* Settlements */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader title="Settlements" isFetching={settlementsFetching && !settlementsLoading} className="pb-3" />
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-[12rem]">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search reference..."
-              value={settlementsSearch}
-              onChange={(e) => {
-                setSettlementsSearch(e.target.value);
-                setSettlementsPage(1);
-              }}
-              className="pl-9"
-            />
-          </div>
-          <Select
-            value={modeFilter}
-            onValueChange={(v) => {
-              setModeFilter(v as 'all' | PaymentMode);
-              setSettlementsPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-40">
-              <SelectValue placeholder="All modes" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All modes</SelectItem>
-              <SelectItem value="CASH">Cash</SelectItem>
-              <SelectItem value="CHEQUE">Cheque</SelectItem>
-              <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={chequeStatusFilter}
-            onValueChange={(v) => {
-              setChequeStatusFilter(v as 'all' | ChequeStatus);
-              setSettlementsPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-40">
-              <SelectValue placeholder="All cheque status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All cheque status</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="CLEARED">Cleared</SelectItem>
-              <SelectItem value="RETURNED">Returned</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
-            <Input
-              type="date"
-              value={settlementsDateFrom}
-              onChange={(e) => {
-                setSettlementsDateFrom(e.target.value);
-                setSettlementsPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-            <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={settlementsDateTo}
-              onChange={(e) => {
-                setSettlementsDateTo(e.target.value);
-                setSettlementsPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-          </div>
-          <Select
-            value={sortBy}
-            onValueChange={(v) => {
-              setSortBy(v as 'paymentDate' | 'chequeDepositDate');
-              setSettlementsPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-44">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="paymentDate">Sort by Payment Date</SelectItem>
-              <SelectItem value="chequeDepositDate">Sort by Deposit Date</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            size="icon"
-            title={sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}
-            aria-label={sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}
-            onClick={() => {
-              setSortOrder((v) => (v === 'desc' ? 'asc' : 'desc'));
-              setSettlementsPage(1);
-            }}
-          >
-            {sortOrder === 'desc' ? <ArrowDown /> : <ArrowUp />}
-          </Button>
-          {settlementsFiltersActive && (
-            <Button variant="ghost" size="sm" onClick={clearSettlementsFilters}>
-              Clear filters
+            <Button variant="outline" className={HERO_SECONDARY} asChild>
+              <Link href={`/admin/purchases?supplierId=${supplierId}`}>
+                <ShoppingBag />
+                Purchases
+              </Link>
             </Button>
-          )}
-        </FilterBar>
+          </div>
+        </div>
+      </Rise>
 
-        {settlementsLoading ? (
-          <TableSkeleton rows={3} />
-        ) : settlementsIsError ? (
-          <QueryErrorState error={settlementsError} onRetry={() => refetchSettlements()} />
-        ) : !settlements || settlements.data.length === 0 ? (
-          settlementsFiltersActive ? (
-            <EmptyState
-              icon={Search}
-              title="No matching settlements"
-              description="Try adjusting or clearing your filters"
-              action={
-                <Button variant="outline" size="sm" onClick={clearSettlementsFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState icon={HandCoins} title="No settlements yet" description="Record a cash or cheque payment" />
-          )
-        ) : (
-          <>
-            <div className={cn('hidden sm:block', settlementsFetching && 'opacity-60 transition-opacity')}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Mode</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Cheque Status</TableHead>
-                    <TableHead>Deposit Date</TableHead>
-                    <TableHead className="w-12 text-right">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {settlements.data.map((payment) => (
-                    <TableRow key={payment.id}>
-                      <TableCell className="whitespace-normal break-words">{formatDate(payment.paymentDate)}</TableCell>
-                      <TableCell>{payment.mode.replace('_', ' ')}</TableCell>
-                      <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {payment.reference ?? 'No reference'}
-                        {payment.bankName && <span className="block text-xs">{payment.bankName}</span>}
-                        {payment.mode === 'CHEQUE' && (
-                          <ChequeViewButton
-                            className="mt-1"
-                            cheque={supplierPaymentCheque(payment, data.supplier.name)}
-                            details={payment.remarks ? [{ label: 'Note', value: payment.remarks }] : []}
-                            title={payment.reference ? `Cheque No ${payment.reference}` : 'Cheque'}
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-normal break-words text-right font-medium tabular-nums">
-                        {formatCurrency(payment.amount)}
-                      </TableCell>
-                      <TableCell>{settlementStatusControl(payment)}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {payment.chequeDepositDate ? formatDate(payment.chequeDepositDate) : '-'}
-                      </TableCell>
-                      <TableCell className="text-right">{settlementActions(payment)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-3 lg:items-start">
+        <div className="min-w-0 lg:order-2 lg:sticky lg:top-6">
+          <BalanceCard data={data} />
+        </div>
 
-            <div className={cn('space-y-3 p-4 sm:hidden', settlementsFetching && 'opacity-60 transition-opacity')}>
-              {settlements.data.map((payment) => (
-                <div key={payment.id} data-cheque-row className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="break-words font-medium">{payment.mode.replace('_', ' ')}</span>
-                    <span className="shrink-0 break-words font-semibold tabular-nums">
-                      {formatCurrency(payment.amount)}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{formatDate(payment.paymentDate)}</span>
-                    <span className="break-words text-right">
-                      {payment.reference ?? 'No reference'}
-                      {payment.bankName ? ` · ${payment.bankName}` : ''}
-                    </span>
-                  </div>
-                  {payment.chequeDepositDate && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Deposit {formatDate(payment.chequeDepositDate)}
-                    </p>
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-xs lg:col-span-2">
+          <div className="border-b border-border p-3 sm:p-4">
+            <div
+              role="tablist"
+              aria-label="Account sections"
+              className={cn('grid gap-1 rounded-xl bg-muted p-1', tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}
+            >
+              {tabs.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={cn(
+                    'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors',
+                    tab === t ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
                   )}
-                  {payment.mode === 'CHEQUE' && (
-                    <ChequeViewButton
-                      className="mt-1"
-                      cheque={supplierPaymentCheque(payment, data.supplier.name)}
-                      details={payment.remarks ? [{ label: 'Note', value: payment.remarks }] : []}
-                      title={payment.reference ? `Cheque No ${payment.reference}` : 'Cheque'}
-                    />
-                  )}
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
-                    {settlementStatusControl(payment)}
-                    {settlementActions(payment)}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <PaginationBar meta={settlements.meta} onPageChange={setSettlementsPage} />
-          </>
-        )}
-      </div>
-
-      {/* Purchases */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader title="Purchases" isFetching={purchasesFetching && !purchasesLoading} className="pb-3" />
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-[12rem]">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search invoice #..."
-              value={purchasesSearch}
-              onChange={(e) => {
-                setPurchasesSearch(e.target.value);
-                setPurchasesPage(1);
-              }}
-              className="pl-9"
-            />
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
-            <Input
-              type="date"
-              value={purchasesDateFrom}
-              onChange={(e) => {
-                setPurchasesDateFrom(e.target.value);
-                setPurchasesPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-            <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={purchasesDateTo}
-              onChange={(e) => {
-                setPurchasesDateTo(e.target.value);
-                setPurchasesPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-          </div>
-          {purchasesFiltersActive && (
-            <Button variant="ghost" size="sm" onClick={clearPurchasesFilters}>
-              Clear filters
-            </Button>
-          )}
-        </FilterBar>
-
-        {purchasesLoading ? (
-          <TableSkeleton rows={3} />
-        ) : purchasesIsError ? (
-          <QueryErrorState error={purchasesError} onRetry={() => refetchPurchases()} />
-        ) : !purchases || purchases.data.length === 0 ? (
-          purchasesFiltersActive ? (
-            <EmptyState
-              icon={Search}
-              title="No matching purchases"
-              description="Try adjusting or clearing your filters"
-              action={
-                <Button variant="outline" size="sm" onClick={clearPurchasesFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState icon={Truck} title="No purchases yet" />
-          )
-        ) : (
-          <>
-            <div className={cn('hidden sm:block', purchasesFetching && 'opacity-60 transition-opacity')}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Invoice #</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Transport</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {purchases.data.map((purchase) => (
-                    <TableRow key={purchase.id}>
-                      <TableCell className="whitespace-normal break-words">
-                        {formatDate(purchase.purchaseDate)}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/admin/purchases/${purchase.id}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {purchase.invoiceNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="whitespace-normal break-words text-right font-medium tabular-nums">
-                        {formatCurrency(purchase.totalValue)}
-                      </TableCell>
-                      <TableCell className="whitespace-normal break-words text-right tabular-nums">
-                        {Number(purchase.transportCharges) > 0 ? (
-                          <span className="text-warning-foreground dark:text-warning">
-                            −{formatCurrency(purchase.transportCharges)}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className={cn('space-y-3 p-4 sm:hidden', purchasesFetching && 'opacity-60 transition-opacity')}>
-              {purchases.data.map((purchase) => (
-                <Link
-                  key={purchase.id}
-                  href={`/admin/purchases/${purchase.id}`}
-                  className="block rounded-lg border border-border bg-card p-4 transition-colors hover:bg-muted/40"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="break-words font-medium text-primary">{purchase.invoiceNumber}</span>
-                    <span className="shrink-0 break-words font-semibold tabular-nums">
-                      {formatCurrency(purchase.totalValue)}
+                  <span className="truncate">{tabLabel[t]}</span>
+                  {tabCount[t] !== undefined && (
+                    <span className="hidden rounded-full bg-muted-foreground/10 px-1.5 text-[11px] tabular-nums sm:inline">
+                      {tabCount[t]}
                     </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">{formatDate(purchase.purchaseDate)}</p>
-                    {Number(purchase.transportCharges) > 0 && (
-                      <p className="text-xs tabular-nums text-warning-foreground dark:text-warning">
-                        −{formatCurrency(purchase.transportCharges)} transport
-                      </p>
-                    )}
-                  </div>
-                </Link>
+                  )}
+                </button>
               ))}
             </div>
-
-            <PaginationBar meta={purchases.meta} onPageChange={setPurchasesPage} />
-          </>
-        )}
-      </div>
-
-      {/* Returns */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <SectionHeader
-          title="Returns"
-          description="Record returns from the order they came on, so it tracks what's left to return."
-          isFetching={returnsFetching && !returnsLoading}
-          className="pb-3"
-        />
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-[12rem]">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search return # or reason..."
-              value={returnsSearch}
-              onChange={(e) => {
-                setReturnsSearch(e.target.value);
-                setReturnsPage(1);
-              }}
-              className="pl-9"
-            />
           </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
-            <Input
-              type="date"
-              value={returnsDateFrom}
-              onChange={(e) => {
-                setReturnsDateFrom(e.target.value);
-                setReturnsPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-            <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={returnsDateTo}
-              onChange={(e) => {
-                setReturnsDateTo(e.target.value);
-                setReturnsPage(1);
-              }}
-              className="min-w-0 w-full sm:w-auto"
-            />
-          </div>
-          {returnsFiltersActive && (
-            <Button variant="ghost" size="sm" onClick={clearReturnsFilters}>
-              Clear filters
-            </Button>
+          {tab === 'payments' && (
+            <PaymentsTab supplierId={supplierId} supplierName={data.supplier.name} now={dataUpdatedAt} />
           )}
-        </FilterBar>
-
-        {returnsLoading ? (
-          <TableSkeleton rows={3} />
-        ) : returnsIsError ? (
-          <QueryErrorState error={returnsError} onRetry={() => refetchReturns()} />
-        ) : !purchaseReturns || purchaseReturns.data.length === 0 ? (
-          returnsFiltersActive ? (
-            <EmptyState
-              icon={Search}
-              title="No matching returns"
-              description="Try adjusting or clearing your filters"
-              action={
-                <Button variant="outline" size="sm" onClick={clearReturnsFilters}>
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState icon={Undo2} title="No returns yet" />
-          )
-        ) : (
-          <>
-            <div className={cn('hidden sm:block', returnsFetching && 'opacity-60 transition-opacity')}>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Return #</TableHead>
-                    <TableHead>Order</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {purchaseReturns.data.map((purchaseReturn) => (
-                    <TableRow key={purchaseReturn.id}>
-                      <TableCell className="whitespace-normal break-words">
-                        {formatDate(purchaseReturn.returnDate)}
-                      </TableCell>
-                      <TableCell className="font-medium">{purchaseReturn.returnNumber}</TableCell>
-                      <TableCell className="whitespace-normal">{returnOrder(purchaseReturn)}</TableCell>
-                      <TableCell className="whitespace-normal break-words">{purchaseReturn.reason}</TableCell>
-                      <TableCell className="whitespace-normal break-words text-right font-medium tabular-nums text-destructive">
-                        −{formatCurrency(purchaseReturn.totalAmount)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className={cn('space-y-3 p-4 sm:hidden', returnsFetching && 'opacity-60 transition-opacity')}>
-              {purchaseReturns.data.map((purchaseReturn) => (
-                <div key={purchaseReturn.id} className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="break-words font-medium">{purchaseReturn.returnNumber}</span>
-                    <span className="shrink-0 break-words font-semibold tabular-nums text-destructive">
-                      −{formatCurrency(purchaseReturn.totalAmount)}
-                    </span>
-                  </div>
-                  <p className="mt-1 break-words text-sm text-muted-foreground">{purchaseReturn.reason}</p>
-                  <div className="mt-1 text-xs">{returnOrder(purchaseReturn)}</div>
-                  <p className="mt-1 text-xs text-muted-foreground">{formatDate(purchaseReturn.returnDate)}</p>
-                </div>
-              ))}
-            </div>
-
-            <PaginationBar meta={purchaseReturns.meta} onPageChange={setReturnsPage} />
-          </>
-        )}
-      </div>
-
-      {showRefunds && (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-          <SectionHeader
-            title="Refunds received"
-            description="Money the supplier paid back. A cheque counts in Liquid Cash only once marked cleared."
-            isFetching={refundsFetching && !refundsLoading}
-            className="pb-3"
-          />
-          {refundsLoading ? (
-            <TableSkeleton rows={2} />
-          ) : refundsIsError ? (
-            <QueryErrorState error={refundsError} onRetry={() => refetchRefunds()} />
-          ) : !refunds || refunds.data.length === 0 ? (
-            <EmptyState
-              icon={HandCoins}
-              title="Nothing received yet"
-              description={`${data.supplier.name} owes you ${formatCurrency(owedToUs)}. Record it when it's paid back.`}
-            />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Refund #</TableHead>
-                      <TableHead>Order</TableHead>
-                      <TableHead>Mode</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead className="w-10" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {refunds.data.map((refund) => (
-                      <TableRow key={refund.id} className={cn(refund.cancelledAt && 'opacity-60')}>
-                        <TableCell>{formatDate(refund.refundDate)}</TableCell>
-                        <TableCell className="font-medium">{refund.refundNumber}</TableCell>
-                        <TableCell>
-                          {refund.purchase ? (
-                            <Link
-                              href={`/admin/purchases/${refund.purchase.id}`}
-                              className="text-primary hover:underline"
-                            >
-                              #{refund.purchase.invoiceNumber}
-                            </Link>
-                          ) : (
-                            <span className="text-muted-foreground">-</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-normal">
-                          {refund.mode === 'BANK_TRANSFER' ? 'Bank transfer' : refund.mode === 'CHEQUE' ? 'Cheque' : 'Cash'}
-                          {refund.mode === 'CHEQUE' && (
-                            <div className="text-xs text-muted-foreground">
-                              {refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'No cheque number'}
-                              <div>
-                                <ChequeViewButton
-                                  className="mt-1"
-                                  cheque={refundCheque(refund)}
-                                  details={refundDetails(refund)}
-                                  title={refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'Cheque'}
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {refundActions.statusControl(refund) ??
-                              (!refund.cancelledAt && <span className="text-sm text-success">Received</span>)}
-                            {refundActions.cancelledBadge(refund)}
-                          </div>
-                        </TableCell>
-                        <TableCell
-                          className={cn('text-right font-medium tabular-nums', refund.cancelledAt && 'line-through')}
-                        >
-                          +{formatCurrency(refund.amount)}
-                        </TableCell>
-                        <TableCell>{refundActions.menu(refund)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <PaginationBar meta={refunds.meta} onPageChange={setRefundsPage} />
-            </>
+          {tab === 'bills' && <BillsTab supplierId={supplierId} />}
+          {tab === 'returns' && <ReturnsTab supplierId={supplierId} />}
+          {tab === 'refunds' && (
+            <RefundsTab supplierId={supplierId} supplierName={data.supplier.name} owedToUs={owedToUs} />
           )}
         </div>
-      )}
+      </div>
 
       <RefundFormDialog
         open={refundFormOpen}
         onOpenChange={setRefundFormOpen}
         supplier={{ id: data.supplier.id, name: data.supplier.name }}
       />
-      {refundActions.dialogs}
-
       <SettlementFormDialog
         open={settlementOpen}
         onOpenChange={setSettlementOpen}
@@ -969,21 +300,374 @@ export default function SupplierCreditDetailPage() {
         supplierName={data.supplier.name}
         creditBalance={data.creditBalance}
       />
+    </div>
+  );
+}
+
+/** How the balance adds up: bought, plus replacements, less returns, transport and payments. */
+function BalanceCard({ data }: { data: NonNullable<ReturnType<typeof useSupplierCreditDetail>['data']> }) {
+  const balance = Number(data.creditBalance);
+  const lines: { label: string; value: number; sign: '+' | '−' }[] = [
+    { label: 'Bought', value: Number(data.totalPurchases), sign: '+' },
+    { label: 'Replacement goods', value: Number(data.totalReplacements ?? 0), sign: '+' },
+    { label: 'Returned to them', value: Number(data.totalReturns), sign: '−' },
+    { label: 'Transport', value: Number(data.totalTransportCharges), sign: '−' },
+    { label: 'Paid to them', value: Number(data.totalSettled), sign: '−' },
+    { label: 'Paid back to you', value: Number(data.totalRefundsReceived ?? 0), sign: '+' },
+  ];
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2">
+          <ReceiptText aria-hidden="true" className="size-4 text-primary" />
+          How the balance adds up
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl className="space-y-2 text-sm">
+          {lines
+            .filter((l, i) => i === 0 || l.value > 0)
+            .map((l) => (
+              <div key={l.label} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{l.label}</dt>
+                <dd className="font-medium tabular-nums">
+                  {l.sign === '−' && l.value > 0 ? 'less ' : ''}
+                  {formatCurrency(l.value)}
+                </dd>
+              </div>
+            ))}
+          <div className="flex justify-between gap-3 border-t border-border pt-2.5 text-base">
+            <dt className="font-semibold">{balance > 0 ? 'You owe' : balance < 0 ? 'They owe you' : 'Balance'}</dt>
+            <dd
+              className={cn(
+                'font-bold tabular-nums',
+                balance > 0 ? 'text-destructive' : balance < 0 ? 'text-success' : 'text-muted-foreground',
+              )}
+            >
+              {balance === 0 ? 'Settled up' : formatCurrency(Math.abs(balance))}
+            </dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Cheques count as paid when given; a bounced cheque goes back on the balance
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TabFilters({ children, onClear, count }: { children: React.ReactNode; onClear: () => void; count: number }) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-border p-3 sm:p-4 xl:flex-row xl:flex-wrap xl:items-center">
+      {children}
+      <ClearFiltersButton count={count} onClear={onClear} />
+    </div>
+  );
+}
+
+function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; supplierName: string; now: number }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const debounced = useDebouncedValue(search.trim());
+  const [mode, setMode] = useState<PaymentMode | 'all'>('all');
+  const [status, setStatus] = useState<ChequeStatus | 'all'>('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [sortBy, setSortBy] = useState<'paymentDate' | 'chequeDepositDate'>('paymentDate');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [revertPayment, setRevertPayment] = useState<SupplierPayment | null>(null);
+  const [deletePayment, setDeletePayment] = useState<SupplierPayment | null>(null);
+  const updateChequeStatus = useUpdateChequeStatus();
+  const deleteSettlement = useDeleteSettlement();
+
+  const active = Number(!!search) + Number(mode !== 'all') + Number(status !== 'all') + Number(!!(from || to));
+  const { data, isLoading, isFetching, isError, error, refetch } = useSupplierSettlements(supplierId, {
+    page,
+    limit: 10,
+    search: debounced || undefined,
+    mode: mode === 'all' ? undefined : mode,
+    chequeStatus: status === 'all' ? undefined : status,
+    dateFrom: from || undefined,
+    dateTo: to || undefined,
+    sortBy,
+    sortOrder,
+  });
+
+  function clear() {
+    setSearch('');
+    setMode('all');
+    setStatus('all');
+    setFrom('');
+    setTo('');
+    setPage(1);
+  }
+
+  function markCheque(paymentId: string, next: ChequeStatus) {
+    updateChequeStatus.mutate(
+      { paymentId, status: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            next === 'CLEARED'
+              ? 'Cheque marked cleared'
+              : next === 'RETURNED'
+                ? 'Cheque marked bounced, the amount is back on the balance'
+                : 'Cheque back to pending',
+          ),
+        onError: (e) => toast.error(getErrorMessage(e)),
+      },
+    );
+  }
+
+  function statusControl(payment: SupplierPayment) {
+    if (payment.mode !== 'CHEQUE' || !payment.chequeStatus) {
+      return (
+        <span className="inline-flex items-center gap-1 text-xs text-success">
+          <CircleCheck aria-hidden="true" className="size-3.5" /> Paid
+        </span>
+      );
+    }
+    if (payment.chequeStatus !== 'PENDING' && !canRevertToPending(payment, now)) {
+      return (
+        <span title="Final; it could go back to pending only within a day of the change">
+          <ChequeStatusBadge status={payment.chequeStatus} />
+        </span>
+      );
+    }
+    const options =
+      payment.chequeStatus === 'PENDING'
+        ? [
+            { label: 'Pending', current: true, onSelect: () => undefined },
+            { label: 'Mark cleared', onSelect: () => markCheque(payment.id, 'CLEARED') },
+            { label: 'Mark bounced', destructive: true, onSelect: () => markCheque(payment.id, 'RETURNED') },
+          ]
+        : [{ label: 'Back to pending', onSelect: () => setRevertPayment(payment) }];
+    return (
+      <StatusMenuBadge
+        label="Change cheque status"
+        busy={updateChequeStatus.isPending && updateChequeStatus.variables?.paymentId === payment.id}
+        badge={<ChequeStatusBadge status={payment.chequeStatus} />}
+        options={options}
+      />
+    );
+  }
+
+  function actions(payment: SupplierPayment, className?: string) {
+    if (!canDeleteSettlement(payment, now)) return <span className="block size-8" />;
+    return (
+      <RowActionsMenu
+        label="Payment actions"
+        className={className}
+        groups={[
+          [{ label: 'Delete payment', icon: Trash2, destructive: true, onSelect: () => setDeletePayment(payment) }],
+        ]}
+      />
+    );
+  }
+
+  const paymentLine = (payment: SupplierPayment) => (
+    <div className="min-w-0">
+      <p className="font-medium text-foreground">
+        {MODE_LABEL[payment.mode]}
+        {payment.reference && (
+          <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">
+            {payment.mode === 'CHEQUE' ? `No ${payment.reference}` : payment.reference}
+          </span>
+        )}
+      </p>
+      <p className="truncate text-xs text-muted-foreground">
+        {[
+          payment.bankName,
+          payment.chequeDepositDate && `deposit ${formatDate(payment.chequeDepositDate)}`,
+          payment.remarks,
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'No note'}
+      </p>
+      {payment.mode === 'CHEQUE' && (
+        <ChequeViewButton
+          className="mt-1"
+          cheque={supplierPaymentCheque(payment, supplierName)}
+          details={payment.remarks ? [{ label: 'Note', value: payment.remarks }] : []}
+          title={payment.reference ? `Cheque No ${payment.reference}` : 'Cheque'}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <TabFilters count={active} onClear={clear}>
+        <SearchField
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          placeholder="Cheque number or reference"
+          label="Search payments"
+          className="xl:max-w-64"
+        />
+        <ChoiceChips
+          label="Paid by"
+          value={mode}
+          onChange={(v) => {
+            setMode(v);
+            if (v !== 'CHEQUE') setStatus('all');
+            setPage(1);
+          }}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'CASH', label: 'Cash' },
+            { value: 'BANK_TRANSFER', label: 'Bank' },
+            { value: 'CHEQUE', label: 'Cheque' },
+          ]}
+        />
+        <ChoiceChips
+          label="Cheque"
+          value={status}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
+          options={[
+            { value: 'all', label: 'Any' },
+            { value: 'PENDING', label: 'To clear', dot: 'bg-warning' },
+            { value: 'CLEARED', label: 'Cleared', dot: 'bg-success' },
+            { value: 'RETURNED', label: 'Bounced', dot: 'bg-destructive' },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <DateRangeField
+            from={from}
+            to={to}
+            onChange={(f, t) => {
+              setFrom(f);
+              setTo(t);
+              setPage(1);
+            }}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSortBy((v) => (v === 'paymentDate' ? 'chequeDepositDate' : 'paymentDate'));
+              setPage(1);
+            }}
+          >
+            {sortBy === 'paymentDate' ? 'By payment date' : 'By deposit date'}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label={sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}
+            title={sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}
+            onClick={() => {
+              setSortOrder((v) => (v === 'desc' ? 'asc' : 'desc'));
+              setPage(1);
+            }}
+          >
+            {sortOrder === 'desc' ? <ArrowDown /> : <ArrowUp />}
+          </Button>
+        </div>
+      </TabFilters>
+
+      {isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : isError ? (
+        <QueryErrorState error={error} onRetry={() => refetch()} />
+      ) : !data || data.data.length === 0 ? (
+        active > 0 ? (
+          <EmptyState icon={Search} title="No matching payments" description="Try other filters" />
+        ) : (
+          <EmptyState
+            icon={HandCoins}
+            title="No payments yet"
+            description="Pay supplier records cash, bank or cheque"
+          />
+        )
+      ) : (
+        <>
+          <div className={cn('hidden md:block', isFetching && 'opacity-60 transition-opacity')}>
+            <Table className="table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">Date</TableHead>
+                  <TableHead>Payment</TableHead>
+                  <TableHead className="w-36">Status</TableHead>
+                  <TableHead className="w-36 text-right">Amount</TableHead>
+                  <TableHead className="w-12" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.data.map((payment) => (
+                  <TableRow key={payment.id}>
+                    <TableCell className="whitespace-nowrap">{formatDate(payment.paymentDate)}</TableCell>
+                    <TableCell className="whitespace-normal">{paymentLine(payment)}</TableCell>
+                    <TableCell>{statusControl(payment)}</TableCell>
+                    <TableCell
+                      className={cn(
+                        'text-right font-semibold tabular-nums',
+                        payment.chequeStatus === 'RETURNED' && 'text-muted-foreground line-through',
+                      )}
+                    >
+                      {formatCurrency(payment.amount)}
+                    </TableCell>
+                    <TableCell>{actions(payment)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className={cn('space-y-2 p-3 md:hidden', isFetching && 'opacity-60')}>
+            {data.data.map((payment) => (
+              <li key={payment.id} data-cheque-row className="rounded-xl border border-border p-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  {paymentLine(payment)}
+                  <span
+                    className={cn(
+                      'shrink-0 font-semibold tabular-nums',
+                      payment.chequeStatus === 'RETURNED' && 'text-muted-foreground line-through',
+                    )}
+                  >
+                    {formatCurrency(payment.amount)}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5">
+                  <span className="text-xs text-muted-foreground">{formatDate(payment.paymentDate)}</span>
+                  <div className="flex items-center gap-1">
+                    {statusControl(payment)}
+                    {actions(payment, '-mr-2')}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <PaginationBar meta={data.meta} onPageChange={setPage} />
+        </>
+      )}
 
       <AlertDialog open={!!revertPayment} onOpenChange={(open) => !open && setRevertPayment(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Revert cheque to pending?</AlertDialogTitle>
+            <AlertDialogTitle>Put this cheque back to pending?</AlertDialogTitle>
             <AlertDialogDescription>
-              This cheque{revertPayment?.reference ? ` (${revertPayment.reference})` : ''} was marked{' '}
-              {revertPayment?.chequeStatus?.toLowerCase()}. Reverting sets it back to pending so it can be marked
-              cleared or returned again. Available only within 1 day of the last status change.
+              It shows as {revertPayment?.chequeStatus === 'RETURNED' ? 'bounced' : 'cleared'} now. Back to pending lets
+              you mark it again; this is allowed only within a day of the last change
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {revertPayment && <PaymentBox payment={revertPayment} />}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmRevert} disabled={updateChequeStatus.isPending}>
-              Revert to Pending
+            <AlertDialogCancel>Keep as is</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={updateChequeStatus.isPending}
+              onClick={() => {
+                if (revertPayment) markCheque(revertPayment.id, 'PENDING');
+                setRevertPayment(null);
+              }}
+            >
+              Back to pending
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -992,26 +676,344 @@ export default function SupplierCreditDetailPage() {
       <AlertDialog open={!!deletePayment} onOpenChange={(open) => !open && setDeletePayment(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this settlement?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this payment?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes the {deletePayment?.mode.replace('_', ' ').toLowerCase()} settlement of{' '}
-              {deletePayment ? formatCurrency(deletePayment.amount) : ''}
-              {deletePayment?.reference ? ` (${deletePayment.reference})` : ''} and restores the credit balance. Only
-              available within 1 day of recording it.
+              It is removed for good and the amount goes back on what you owe. Allowed only within a day of recording it
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deletePayment && <PaymentBox payment={deletePayment} />}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmDelete}
               disabled={deleteSettlement.isPending}
               className={buttonVariants({ variant: 'destructive' })}
+              onClick={() => {
+                if (!deletePayment) return;
+                deleteSettlement.mutate(deletePayment.id, {
+                  onSuccess: () => toast.success('Payment deleted'),
+                  onError: (e) => toast.error(getErrorMessage(e)),
+                });
+                setDeletePayment(null);
+              }}
             >
-              Delete
+              Delete payment
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
+  );
+}
+
+function PaymentBox({ payment }: { payment: SupplierPayment }) {
+  return (
+    <dl className="space-y-1.5 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+      <div className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">Paid by</dt>
+        <dd className="font-medium">
+          {MODE_LABEL[payment.mode]}
+          {payment.reference ? ` ${payment.reference}` : ''}
+        </dd>
+      </div>
+      {payment.bankName && (
+        <div className="flex justify-between gap-3">
+          <dt className="text-muted-foreground">Bank</dt>
+          <dd className="truncate font-medium">{payment.bankName}</dd>
+        </div>
+      )}
+      <div className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">Date</dt>
+        <dd className="font-medium">{formatDate(payment.paymentDate)}</dd>
+      </div>
+      <div className="flex justify-between gap-3 border-t border-border pt-1.5">
+        <dt className="text-muted-foreground">Amount</dt>
+        <dd className="font-semibold tabular-nums">{formatCurrency(payment.amount)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function BillsTab({ supplierId }: { supplierId: string }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const debounced = useDebouncedValue(search.trim());
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const active = Number(!!search) + Number(!!(from || to));
+  const { data, isLoading, isFetching, isError, error, refetch } = usePurchases({
+    supplierId,
+    page,
+    limit: 10,
+    search: debounced || undefined,
+    dateFrom: from || undefined,
+    dateTo: to || undefined,
+  });
+
+  return (
+    <>
+      <TabFilters
+        count={active}
+        onClear={() => {
+          setSearch('');
+          setFrom('');
+          setTo('');
+          setPage(1);
+        }}
+      >
+        <SearchField
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          placeholder="Bill number"
+          label="Search bills"
+          className="xl:max-w-64"
+        />
+        <DateRangeField
+          from={from}
+          to={to}
+          onChange={(f, t) => {
+            setFrom(f);
+            setTo(t);
+            setPage(1);
+          }}
+        />
+      </TabFilters>
+      {isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : isError ? (
+        <QueryErrorState error={error} onRetry={() => refetch()} />
+      ) : !data || data.data.length === 0 ? (
+        active > 0 ? (
+          <EmptyState icon={Search} title="No matching bills" description="Try other filters" />
+        ) : (
+          <EmptyState icon={Truck} title="No bills yet" />
+        )
+      ) : (
+        <>
+          <ul className={cn('divide-y divide-border', isFetching && 'opacity-60')}>
+            {data.data.map((purchase) => {
+              const units = purchase.items.reduce((s, i) => s + i.quantity, 0);
+              const transport = Number(purchase.transportCharges);
+              return (
+                <li key={purchase.id}>
+                  <Link
+                    href={`/admin/purchases/${purchase.id}`}
+                    className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40 sm:px-5"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 font-medium text-primary">
+                        {purchase.invoiceNumber}
+                        {purchase.cancelledAt && <Badge variant="destructive">Cancelled</Badge>}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {formatDate(purchase.purchaseDate)} · {units} {units === 1 ? 'unit' : 'units'}
+                        {transport > 0 && ` · transport ${formatCurrency(transport)}`}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        'shrink-0 font-semibold tabular-nums',
+                        purchase.cancelledAt && 'text-muted-foreground line-through',
+                      )}
+                    >
+                      {formatCurrency(purchase.totalValue)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <PaginationBar meta={data.meta} onPageChange={setPage} />
+        </>
+      )}
+    </>
+  );
+}
+
+function ReturnsTab({ supplierId }: { supplierId: string }) {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const debounced = useDebouncedValue(search.trim());
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const active = Number(!!search) + Number(!!(from || to));
+  const { data, isLoading, isFetching, isError, error, refetch } = usePurchaseReturns({
+    supplierId,
+    page,
+    limit: 10,
+    search: debounced || undefined,
+    dateFrom: from || undefined,
+    dateTo: to || undefined,
+  });
+
+  const fromBill = (r: PurchaseReturn) =>
+    r.purchase ? (
+      <Link href={`/admin/purchases/${r.purchase.id}`} className="text-primary hover:underline">
+        bill {r.purchase.invoiceNumber}
+      </Link>
+    ) : (
+      <span>from stock</span>
+    );
+
+  return (
+    <>
+      <TabFilters
+        count={active}
+        onClear={() => {
+          setSearch('');
+          setFrom('');
+          setTo('');
+          setPage(1);
+        }}
+      >
+        <SearchField
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          placeholder="Return number or reason"
+          label="Search returns"
+          className="xl:max-w-64"
+        />
+        <DateRangeField
+          from={from}
+          to={to}
+          onChange={(f, t) => {
+            setFrom(f);
+            setTo(t);
+            setPage(1);
+          }}
+        />
+      </TabFilters>
+      {isLoading ? (
+        <TableSkeleton rows={4} />
+      ) : isError ? (
+        <QueryErrorState error={error} onRetry={() => refetch()} />
+      ) : !data || data.data.length === 0 ? (
+        active > 0 ? (
+          <EmptyState icon={Search} title="No matching returns" description="Try other filters" />
+        ) : (
+          <EmptyState
+            icon={Undo2}
+            title="No returns yet"
+            description="Send goods back from the bill they came on, so it knows what is left"
+          />
+        )
+      ) : (
+        <>
+          <ul className={cn('divide-y divide-border', isFetching && 'opacity-60')}>
+            {data.data.map((r) => {
+              const units = r.items.reduce((s, i) => s + i.quantity, 0);
+              return (
+                <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 font-medium">
+                      {r.returnNumber}
+                      {r.isCancellation && <Badge variant="muted">Cancelled bill</Badge>}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">{r.reason}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDate(r.returnDate)} · {units} {units === 1 ? 'unit' : 'units'} · {fromBill(r)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-semibold tabular-nums text-destructive">
+                    less {formatCurrency(r.totalAmount)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <PaginationBar meta={data.meta} onPageChange={setPage} />
+        </>
+      )}
+    </>
+  );
+}
+
+function RefundsTab({
+  supplierId,
+  supplierName,
+  owedToUs,
+}: {
+  supplierId: string;
+  supplierName: string;
+  owedToUs: number;
+}) {
+  const [page, setPage] = useState(1);
+  const refundActions = useRefundRowActions();
+  const { data, isLoading, isFetching, isError, error, refetch } = useRefunds({ supplierId, page, limit: 10 });
+
+  return (
+    <>
+      <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
+        Money {supplierName} paid back to you. A cheque counts in cash on hand once it is cleared
+      </p>
+      {isLoading ? (
+        <TableSkeleton rows={3} />
+      ) : isError ? (
+        <QueryErrorState error={error} onRetry={() => refetch()} />
+      ) : !data || data.data.length === 0 ? (
+        <EmptyState
+          icon={HandCoins}
+          title="Nothing paid back yet"
+          description={`${supplierName} owes you ${formatCurrency(owedToUs)}. Record it when it comes in`}
+        />
+      ) : (
+        <>
+          <ul className={cn('divide-y divide-border', isFetching && 'opacity-60')}>
+            {data.data.map((refund) => (
+              <li
+                key={refund.id}
+                className={cn(
+                  'flex items-start justify-between gap-3 px-4 py-3 sm:px-5',
+                  refund.cancelledAt && 'opacity-60',
+                )}
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{refund.refundNumber}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDate(refund.refundDate)} ·{' '}
+                    {refund.mode === 'BANK_TRANSFER' ? 'Bank transfer' : refund.mode === 'CHEQUE' ? 'Cheque' : 'Cash'}
+                    {refund.mode === 'CHEQUE' && refund.chequeNumber ? ` No ${refund.chequeNumber}` : ''}
+                    {refund.purchase && (
+                      <>
+                        {' · '}
+                        <Link href={`/admin/purchases/${refund.purchase.id}`} className="text-primary hover:underline">
+                          bill {refund.purchase.invoiceNumber}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                  {refund.mode === 'CHEQUE' && (
+                    <ChequeViewButton
+                      className="mt-1"
+                      cheque={refundCheque(refund)}
+                      details={refundDetails(refund)}
+                      title={refund.chequeNumber ? `Cheque No ${refund.chequeNumber}` : 'Cheque'}
+                    />
+                  )}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {refundActions.statusControl(refund) ??
+                      (!refund.cancelledAt && <span className="text-xs text-success">Received</span>)}
+                    {refundActions.cancelledBadge(refund)}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-start gap-1">
+                  <span className={cn('font-semibold tabular-nums text-success', refund.cancelledAt && 'line-through')}>
+                    {formatCurrency(refund.amount)}
+                  </span>
+                  {refundActions.menu(refund)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <PaginationBar meta={data.meta} onPageChange={setPage} />
+        </>
+      )}
+      {refundActions.dialogs}
+    </>
   );
 }

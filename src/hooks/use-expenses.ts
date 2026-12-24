@@ -9,6 +9,9 @@ import type { PaginationParams } from '@/lib/api/types';
 export type ExpenseParams = PaginationParams & {
   dateFrom?: string;
   dateTo?: string;
+  kind?: 'COMMISSION' | 'OTHER';
+  /** Saved expense type: description contains it. */
+  category?: string;
 };
 
 export const expenseKeys = {
@@ -16,6 +19,7 @@ export const expenseKeys = {
   lists: () => [...expenseKeys.all, 'list'] as const,
   list: (params: ExpenseParams) => [...expenseKeys.lists(), params] as const,
   detail: (id: string) => [...expenseKeys.all, 'detail', id] as const,
+  categories: () => [...expenseKeys.all, 'categories'] as const,
 };
 
 export function useExpenses(params: ExpenseParams) {
@@ -64,5 +68,27 @@ export function useDeleteExpense() {
   return useMutation({
     mutationFn: (id: string) => api.expenses.remove(id),
     onSuccess: () => invalidateExpenseData(queryClient),
+  });
+}
+
+/** Saved expense types (chips), most used first, with how many expenses match. */
+export function useExpenseCategories() {
+  return useQuery({ queryKey: expenseKeys.categories(), queryFn: () => api.expenses.categories() });
+}
+
+export function useCreateExpenseCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.expenses.createCategory(name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.categories() }),
+  });
+}
+
+/** Removes the chip only; expenses stay as they are. */
+export function useDeleteExpenseCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.expenses.deleteCategory(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.categories() }),
   });
 }
