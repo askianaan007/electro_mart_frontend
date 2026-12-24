@@ -14,6 +14,8 @@ export type SettlementsParams = PaginationParams & {
   dateTo?: string;
   sortBy?: 'paymentDate' | 'chequeDepositDate';
   sortOrder?: 'asc' | 'desc';
+  /** A payment category id, or NONE. */
+  categoryId?: string;
 };
 
 export const creditKeys = {
@@ -22,6 +24,7 @@ export const creditKeys = {
   detail: (supplierId: string) => [...creditKeys.all, 'detail', supplierId] as const,
   settlements: (supplierId: string, params: SettlementsParams) =>
     [...creditKeys.all, 'settlements', supplierId, params] as const,
+  paymentCategories: () => [...creditKeys.all, 'payment-categories'] as const,
 };
 
 export function useCreditsSummary(params: CreditsSummaryParams) {
@@ -60,6 +63,7 @@ export function useCreateSettlement(supplierId: string) {
       chequeDepositDate?: string;
       bankName?: string;
       remarks?: string;
+      categoryId?: string;
       // Only sent after the user confirms a 409 POSSIBLE_DUPLICATE.
       confirmDuplicate?: boolean;
     }) => api.credits.createSettlement(supplierId, data),
@@ -99,5 +103,37 @@ export function useDeleteSettlement() {
       queryClient.invalidateQueries({ queryKey: liquidCashKeys.all });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
+  });
+}
+
+/** Saved supplier payment categories, most used first. */
+export function usePaymentCategories() {
+  return useQuery({ queryKey: creditKeys.paymentCategories(), queryFn: () => api.credits.paymentCategories() });
+}
+
+export function useCreatePaymentCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.credits.createPaymentCategory(name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: creditKeys.paymentCategories() }),
+  });
+}
+
+/** Refused by the server while a payment uses it. */
+export function useDeletePaymentCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.credits.deletePaymentCategory(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: creditKeys.paymentCategories() }),
+  });
+}
+
+/** Only the label changes; balances stay the same. */
+export function useUpdateSettlementCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { paymentId: string; categoryId: string | null }) =>
+      api.credits.updateSettlementCategory(vars.paymentId, vars.categoryId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: creditKeys.all }),
   });
 }

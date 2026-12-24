@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { PaymentCategoryPicker } from '@/components/admin/payment-category-picker';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
@@ -48,6 +49,7 @@ const schema = z
     chequeDepositDate: z.string(),
     bankName: z.string().max(80, 'Keep the bank name under 80 characters'),
     remarks: z.string(),
+    categoryId: z.string(),
   })
   .superRefine((data, ctx) => {
     // Cheque Flow lists this cheque by its number, bank and date.
@@ -70,6 +72,7 @@ const blank = (): FormValues => ({
   chequeDepositDate: '',
   bankName: '',
   remarks: '',
+  categoryId: '',
 });
 
 /** Records a payment to a supplier: cash, bank transfer or a cheque (pending until it clears). */
@@ -157,6 +160,7 @@ function SettlementForm({
       chequeDepositDate: values.mode === 'CHEQUE' ? values.chequeDepositDate : undefined,
       bankName: values.mode === 'CHEQUE' ? values.bankName.trim() : undefined,
       remarks: values.remarks.trim() || undefined,
+      categoryId: values.categoryId || undefined,
     }),
   );
 
@@ -190,6 +194,21 @@ function SettlementForm({
               </Button>
             )}
           </div>
+
+          <FormField
+            control={form.control}
+            name="categoryId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>What was it for</FormLabel>
+                <PaymentCategoryPicker
+                  value={field.value || null}
+                  onChange={(categoryId) => field.onChange(categoryId ?? '')}
+                />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
           <FormField
             control={form.control}
