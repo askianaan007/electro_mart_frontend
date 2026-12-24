@@ -5,9 +5,14 @@ import { inventoryKeys } from './use-inventory';
 import { creditKeys } from './use-credits';
 import { creditBalanceKeys } from './use-credit-balance';
 import { balanceSheetKeys } from './use-balance-sheet';
-import type { PaginationParams } from '@/lib/api/types';
+import type { PaginationParams, PurchaseState } from '@/lib/api/types';
 
-export type PurchaseParams = PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string };
+export type PurchaseParams = PaginationParams & {
+  supplierId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  state?: PurchaseState;
+};
 
 export const purchaseKeys = {
   all: ['purchases'] as const,

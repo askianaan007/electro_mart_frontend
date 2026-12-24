@@ -18,14 +18,21 @@ import type {
   Category,
   ChequeStatus,
   CreditsSummary,
+  CreditState,
   CashAdjustment,
   Refund,
   RefundParty,
+  SupplierAccountStatement,
+  PurchaseState,
+  PurchaseSummary,
+  RefundState,
+  RefundSummary,
   DealerDashboardSummary,
   Dealer,
   DealerDetail,
   EquitySummary,
   EquityHistoryEntry,
+  EquityHistorySummary,
   LiquidCashSummary,
   LiquidCashHistoryEntry,
   LiquidCashEntryType,
@@ -34,12 +41,15 @@ import type {
   CreditBalanceHistoryEntry,
   CreditBalanceEntryType,
   Expense,
+  ExpenseSummary,
+  ExpenseCategory,
   Invoice,
   OutstandingInvoice,
   InventoryLog,
   InventoryLogType,
   InventoryStockRow,
   Investment,
+  InvestmentSummary,
   Investor,
   Order,
   OrderStatus,
@@ -175,7 +185,11 @@ export const api = {
 
   suppliers: {
     list: (params: PaginationParams) =>
-      apiClient.get<Paginated<Supplier>>('/suppliers', { params: buildParams(params) }).then((r) => r.data),
+      apiClient
+        .get<Paginated<Supplier> & { summary?: { owedToSuppliers: string; owedBySuppliers: string } }>('/suppliers', {
+          params: buildParams(params),
+        })
+        .then((r) => r.data),
     get: (id: string) => apiClient.get<Supplier>(`/suppliers/${id}`).then((r) => r.data),
     create: (data: Record<string, unknown>) => apiClient.post<Supplier>('/suppliers', data).then((r) => r.data),
     update: (id: string, data: Record<string, unknown>) =>
@@ -247,8 +261,12 @@ export const api = {
   },
 
   purchases: {
-    list: (params: PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string }) =>
-      apiClient.get<Paginated<Purchase>>('/purchases', { params: buildParams(params) }).then((r) => r.data),
+    list: (
+      params: PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string; state?: PurchaseState },
+    ) =>
+      apiClient
+        .get<Paginated<Purchase> & { summary?: PurchaseSummary }>('/purchases', { params: buildParams(params) })
+        .then((r) => r.data),
     get: (id: string) => apiClient.get<Purchase>(`/purchases/${id}`).then((r) => r.data),
     create: (data: {
       supplierId: string;
@@ -276,7 +294,9 @@ export const api = {
   purchaseReturns: {
     list: (params: PaginationParams & { supplierId?: string; dateFrom?: string; dateTo?: string; linked?: boolean }) =>
       apiClient
-        .get<Paginated<PurchaseReturn>>('/purchase-returns', { params: buildParams(params) })
+        .get<Paginated<PurchaseReturn> & { summary?: { totalAmount: string } }>('/purchase-returns', {
+          params: buildParams(params),
+        })
         .then((r) => r.data),
     listForPurchase: (purchaseId: string) =>
       apiClient.get<PurchaseReturn[]>(`/purchase-returns/by-purchase/${purchaseId}`).then((r) => r.data),
@@ -462,10 +482,15 @@ export const api = {
       params: PaginationParams & {
         investorId?: string;
         type?: 'DEPOSIT' | 'WITHDRAWAL';
+        mode?: PaymentMode;
+        chequeState?: 'PENDING' | 'RETURNED';
         dateFrom?: string;
         dateTo?: string;
       },
-    ) => apiClient.get<Paginated<Investment>>('/investments', { params: buildParams(params) }).then((r) => r.data),
+    ) =>
+      apiClient
+        .get<Paginated<Investment> & { summary?: InvestmentSummary }>('/investments', { params: buildParams(params) })
+        .then((r) => r.data),
     get: (id: string) => apiClient.get<Investment>(`/investments/${id}`).then((r) => r.data),
     create: (data: Record<string, unknown>) => apiClient.post<Investment>('/investments', data).then((r) => r.data),
     update: (id: string, data: Record<string, unknown>) =>
@@ -477,8 +502,20 @@ export const api = {
 
   refunds: {
     list: (
-      params: PaginationParams & { party?: RefundParty; dealerId?: string; supplierId?: string; purchaseId?: string },
-    ) => apiClient.get<Paginated<Refund>>('/refunds', { params: buildParams(params) }).then((r) => r.data),
+      params: PaginationParams & {
+        party?: RefundParty;
+        dealerId?: string;
+        supplierId?: string;
+        purchaseId?: string;
+        mode?: PaymentMode;
+        state?: RefundState;
+        dateFrom?: string;
+        dateTo?: string;
+      },
+    ) =>
+      apiClient
+        .get<Paginated<Refund> & { summary?: RefundSummary }>('/refunds', { params: buildParams(params) })
+        .then((r) => r.data),
     available: (party: RefundParty, id: string) =>
       apiClient
         .get<{ party: RefundParty; id: string; availableCredit: number }>(
@@ -513,9 +550,22 @@ export const api = {
   },
 
   expenses: {
-    list: (params: PaginationParams & { dateFrom?: string; dateTo?: string }) =>
-      apiClient.get<Paginated<Expense>>('/expenses', { params: buildParams(params) }).then((r) => r.data),
+    list: (
+      params: PaginationParams & {
+        dateFrom?: string;
+        dateTo?: string;
+        kind?: 'COMMISSION' | 'OTHER';
+        category?: string;
+      },
+    ) =>
+      apiClient
+        .get<Paginated<Expense> & { summary?: ExpenseSummary }>('/expenses', { params: buildParams(params) })
+        .then((r) => r.data),
     get: (id: string) => apiClient.get<Expense>(`/expenses/${id}`).then((r) => r.data),
+    categories: () => apiClient.get<ExpenseCategory[]>('/expenses/categories').then((r) => r.data),
+    createCategory: (name: string) =>
+      apiClient.post<ExpenseCategory>('/expenses/categories', { name }).then((r) => r.data),
+    deleteCategory: (id: string) => apiClient.delete(`/expenses/categories/${id}`).then((r) => r.data),
     create: (data: Record<string, unknown>) => apiClient.post<Expense>('/expenses', data).then((r) => r.data),
     update: (id: string, data: Record<string, unknown>) =>
       apiClient.patch<Expense>(`/expenses/${id}`, data).then((r) => r.data),
@@ -533,7 +583,9 @@ export const api = {
       },
     ) =>
       apiClient
-        .get<Paginated<EquityHistoryEntry>>('/equity/history', { params: buildParams(params) })
+        .get<Paginated<EquityHistoryEntry> & { summary?: EquityHistorySummary }>('/equity/history', {
+          params: buildParams(params),
+        })
         .then((r) => r.data),
   },
 
@@ -672,9 +724,13 @@ export const api = {
   },
 
   credits: {
-    summary: (params: PaginationParams & { onlyOutstanding?: boolean }) =>
+    summary: (params: PaginationParams & { onlyOutstanding?: boolean; state?: CreditState }) =>
       apiClient.get<CreditsSummary>('/credits', { params: buildParams(params) }).then((r) => r.data),
     detail: (supplierId: string) => apiClient.get<SupplierCreditDetail>(`/credits/${supplierId}`).then((r) => r.data),
+    statement: (supplierId: string, params: { dateFrom?: string; dateTo?: string }) =>
+      apiClient
+        .get<SupplierAccountStatement>(`/credits/${supplierId}/statement`, { params: buildParams(params) })
+        .then((r) => r.data),
     settlements: (
       supplierId: string,
       params: PaginationParams & {

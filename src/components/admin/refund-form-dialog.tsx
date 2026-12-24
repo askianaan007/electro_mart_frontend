@@ -5,8 +5,16 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { toast } from 'sonner';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -29,6 +37,16 @@ import { BankSelect } from '@/components/cheque/bank-select';
 
 const MAX_AMOUNT = 1_000_000_000;
 
+const PARTY_OPTIONS = [
+  { value: 'DEALER', label: 'Customer', note: 'You pay out', icon: ArrowUpRight },
+  { value: 'SUPPLIER', label: 'Supplier', note: 'You receive', icon: ArrowDownLeft },
+] as const;
+const MODE_OPTIONS = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'BANK_TRANSFER', label: 'Bank' },
+  { value: 'CHEQUE', label: 'Cheque' },
+] as const;
+
 const schema = z
   .object({
     party: z.enum(['DEALER', 'SUPPLIER']),
@@ -48,7 +66,11 @@ const schema = z
   })
   .superRefine((data, ctx) => {
     if (data.refundDate > businessToday()) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['refundDate'], message: 'Refund date cannot be in the future' });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['refundDate'],
+        message: 'Refund date cannot be in the future',
+      });
     }
     if (data.mode !== 'CHEQUE') return;
     if (!data.chequeNumber.trim()) {
@@ -235,7 +257,7 @@ export function RefundFormDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent title={isEdit ? 'Edit refund' : 'Record refund'}>
+        <DialogContent title={isEdit ? 'Edit refund' : 'Record refund'} mobileFullScreen>
           <DialogHeader>
             <DialogTitle>
               {isEdit
@@ -246,45 +268,68 @@ export function RefundFormDialog({
             </DialogTitle>
             <DialogDescription>
               {isEdit
-                ? 'Corrections are kept in the history; Liquid Cash shows the change as a dated correction.'
+                ? 'The change is kept in the history and shows in Liquid Cash as a dated correction'
                 : supplier
-                  ? 'Record money the supplier has actually paid back. Until it arrives, leave it as owed; nothing is added to Liquid Cash.'
-                  : 'Pay back a customer who holds a credit with you, or record a supplier paying back a credit they owe you.'}
+                  ? 'Record money the supplier has paid back. Until it arrives, leave it as owed'
+                  : 'Pay back a customer who holds a credit, or record a supplier paying you back'}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={onSubmit} className="space-y-4">
               {linkedPurchase && (
                 <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-                  <span className="text-muted-foreground">For order </span>
-                  <span className="font-medium">#{linkedPurchase.invoiceNumber}</span>
+                  <span className="text-muted-foreground">For purchase </span>
+                  <span className="font-medium">{linkedPurchase.invoiceNumber}</span>
                 </p>
               )}
-              <div className={cn('grid gap-4 sm:grid-cols-2', presetParty && 'hidden')}>
+              <div className={cn('space-y-4', presetParty && 'hidden')}>
                 <FormField
                   control={form.control}
                   name="party"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Refund with</FormLabel>
-                      <Select
-                        value={field.value}
-                        onValueChange={(v) => {
-                          field.onChange(v);
-                          form.setValue('counterpartyId', '');
-                          form.clearErrors(['counterpartyId', 'amount']);
-                        }}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="DEALER">Customer (we pay out)</SelectItem>
-                          <SelectItem value="SUPPLIER">Supplier (we receive)</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div role="radiogroup" aria-label="Refund with" className="grid grid-cols-2 gap-2">
+                        {PARTY_OPTIONS.map((option) => {
+                          const selected = field.value === option.value;
+                          const Icon = option.icon;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => {
+                                if (selected) return;
+                                field.onChange(option.value);
+                                form.setValue('counterpartyId', '');
+                                form.clearErrors(['counterpartyId', 'amount']);
+                              }}
+                              className={cn(
+                                'flex min-h-16 items-start gap-2.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                                selected
+                                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                  : 'border-border bg-card hover:bg-muted/50',
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'grid size-8 shrink-0 place-items-center rounded-lg',
+                                  option.value === 'DEALER'
+                                    ? 'bg-destructive/10 text-destructive'
+                                    : 'bg-success/10 text-success',
+                                )}
+                              >
+                                <Icon className="size-4" />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block text-sm font-medium text-foreground">{option.label}</span>
+                                <span className="block text-xs text-muted-foreground">{option.note}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </FormItem>
                   )}
                 />
@@ -342,13 +387,24 @@ export function RefundFormDialog({
                     <span className="text-destructive">{getErrorMessage(available.error)}</span>
                   ) : noCredit ? (
                     <span>
-                      No credit to refund:{' '}
-                      {isDealer ? 'this customer doesn’t hold a credit with you.' : 'this supplier doesn’t owe you a credit.'}
+                      Nothing to refund.{' '}
+                      {isDealer ? 'This customer holds no credit' : 'This supplier owes you no credit'}
                     </span>
                   ) : (
                     <>
-                      <span className="text-muted-foreground">Available to refund</span>
-                      <span className="font-semibold tabular-nums">{formatCurrency(availableCredit ?? 0)}</span>
+                      <span className="min-w-0">
+                        <span className="block text-xs text-muted-foreground">Available to refund</span>
+                        <span className="block font-semibold tabular-nums">{formatCurrency(availableCredit ?? 0)}</span>
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0 rounded-full"
+                        onClick={() => form.setValue('amount', String(availableCredit ?? 0), { shouldValidate: true })}
+                      >
+                        Use all
+                      </Button>
                     </>
                   )}
                 </div>
@@ -367,6 +423,8 @@ export function RefundFormDialog({
                           min={0.01}
                           max={availableCredit && availableCredit > 0 ? availableCredit : undefined}
                           step="0.01"
+                          inputMode="decimal"
+                          placeholder="0.00"
                           className="tabular-nums"
                           {...field}
                         />
@@ -390,34 +448,45 @@ export function RefundFormDialog({
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="mode"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Mode</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="CASH">Cash</SelectItem>
-                          <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
-                          <SelectItem value="CHEQUE">Cheque</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </FormItem>
-                  )}
-                />
+              <FormField
+                control={form.control}
+                name="mode"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{isDealer ? 'Paid by' : 'Received by'}</FormLabel>
+                    <div
+                      role="radiogroup"
+                      aria-label="Payment way"
+                      className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1"
+                    >
+                      {MODE_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={field.value === option.value}
+                          onClick={() => field.onChange(option.value)}
+                          className={cn(
+                            'min-h-10 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                            field.value === option.value
+                              ? 'bg-card text-foreground shadow-xs'
+                              : 'text-muted-foreground hover:text-foreground',
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <div>
                 <FormField
                   control={form.control}
                   name="reference"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Reference (optional)</FormLabel>
+                      <FormLabel>Reference, optional</FormLabel>
                       <FormControl>
                         <Input {...field} />
                       </FormControl>
@@ -438,7 +507,11 @@ export function RefundFormDialog({
                         <FormItem>
                           <FormLabel>Bank</FormLabel>
                           <FormControl>
-                            <BankSelect value={field.value ?? ''} onChange={field.onChange} invalid={!!fieldState.error} />
+                            <BankSelect
+                              value={field.value ?? ''}
+                              onChange={field.onChange}
+                              invalid={!!fieldState.error}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -472,8 +545,7 @@ export function RefundFormDialog({
                     )}
                   />
                   <FormDescription>
-                    The {isDealer ? 'customer' : 'supplier'}&apos;s credit is used up immediately; Liquid Cash only
-                    changes once this cheque is marked cleared.
+                    The credit is used now. Liquid Cash changes once the cheque is marked cleared
                   </FormDescription>
                 </div>
               )}
@@ -485,14 +557,15 @@ export function RefundFormDialog({
                   <FormItem>
                     <FormLabel>Reason</FormLabel>
                     <FormControl>
-                      <Textarea rows={2} placeholder="e.g. Credit from sales return SR-0012" {...field} />
+                      <Textarea rows={2} placeholder="Credit from customer return RTN-2026-00012" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              <DialogFooter>
+              {/* Stays in reach above the keyboard on phones. */}
+              <DialogFooter className="sticky bottom-0 -mx-5 -mb-5 border-t border-border bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 max-sm:flex-col-reverse sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>

@@ -2,20 +2,39 @@
 
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, FileText, MoreHorizontal, Plus, RotateCcw, Search, TrendingUp, Trash2, XCircle } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  FileText,
+  ListFilter,
+  Mail,
+  Pencil,
+  Phone,
+  PiggyBank,
+  Plus,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  Trash2,
+  TrendingUp,
+  UserPlus,
+  XCircle,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { ChequeStatusBadge } from '@/components/status-badge';
+import { CountTiles } from '@/components/count-tiles';
 import { EmptyState } from '@/components/empty-state';
 import { QueryErrorState } from '@/components/query-error-state';
 import { PaginationBar } from '@/components/pagination-bar';
-import { FilterBar } from '@/components/filter-bar';
 import { SectionHeader } from '@/components/section-header';
 import { PageHeader } from '@/components/page-header';
 import { TableSkeleton } from '@/components/loading-state';
+import { RowActionsMenu } from '@/components/row-actions';
+import { ChoiceChips, ClearFiltersButton, DateRangeField, SearchField } from '@/components/filters/list-filters';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog,
@@ -27,13 +46,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { ACCENTS, ShareSplit, initials, type Accent } from '@/components/admin/investor-accents';
 import { InvestorFormDialog } from '@/components/admin/investor-form-dialog';
 import { InvestmentFormDialog } from '@/components/admin/investment-form-dialog';
 import { InvestorStatementDialog } from '@/components/admin/investor-statement-dialog';
@@ -41,26 +54,30 @@ import { useAllInvestors, useDeleteInvestor } from '@/hooks/use-investors';
 import { useDeleteInvestment, useInvestments, useUpdateInvestmentChequeStatus } from '@/hooks/use-investments';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { getErrorMessage } from '@/lib/api/error';
+import { PRIMARY_ACTION } from '@/lib/action-classes';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
-import type { ChequeStatus, Investment, Investor } from '@/lib/api/types';
+import type { ChequeStatus, Investment, Investor, PaymentMode } from '@/lib/api/types';
 
-// Mirrors the backend's INVESTMENT cheque rule: a cleared/returned cheque can be reverted to
-// pending only within 1 day of being marked (a mis-click correction window).
+// Mirrors the backend: a cleared or bounced cheque goes back to pending only within a day.
 const CHEQUE_REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-function canRevertCheque(investment: Investment) {
+type Direction = 'DEPOSIT' | 'WITHDRAWAL';
+type ChequeState = 'PENDING' | 'RETURNED';
+const MODE_LABEL: Record<PaymentMode, string> = { CASH: 'Cash', CHEQUE: 'Cheque', BANK_TRANSFER: 'Bank transfer' };
+
+function canRevertCheque(investment: Investment, now: number) {
   if (investment.chequeStatus !== 'CLEARED' && investment.chequeStatus !== 'RETURNED') return false;
   if (!investment.chequeStatusUpdatedAt) return false;
-  return Date.now() - new Date(investment.chequeStatusUpdatedAt).getTime() <= CHEQUE_REVERT_WINDOW_MS;
+  return now - new Date(investment.chequeStatusUpdatedAt).getTime() <= CHEQUE_REVERT_WINDOW_MS;
 }
 
-/** Cheque status for cheque entries; a CHEQUE row with no status predates tracking and counts as cleared. */
+/** Cheque status for cheque entries; a cheque with no status predates tracking and counts as cleared. */
 function InvestmentChequeBadge({ investment }: { investment: Investment }) {
   if (investment.mode !== 'CHEQUE') return null;
   if (!investment.chequeStatus) {
     return (
       <Badge variant="muted" title="Recorded before cheque tracking; counts as cleared">
-        Cleared (legacy)
+        Cleared, older entry
       </Badge>
     );
   }
@@ -69,109 +86,108 @@ function InvestmentChequeBadge({ investment }: { investment: Investment }) {
 
 export default function InvestmentsPage() {
   return (
-    <Suspense fallback={null}>
-      <InvestmentsPageContent />
+    <Suspense fallback={<TableSkeleton rows={6} />}>
+      <Investments />
     </Suspense>
   );
 }
 
-/** Reads `?type=` so links from elsewhere (e.g. Liquid Cash) can open pre-filtered. */
-function InvestmentsPageContent() {
-  const searchParams = useSearchParams();
-  const initialType = searchParams.get('type');
+/** Filters live in the URL, so links from elsewhere (such as Liquid Cash with ?type=) open pre-filtered. */
+function Investments() {
+  const params = useSearchParams();
+  const search = params.get('q') ?? '';
+  const investorFilter = params.get('investor') ?? 'all';
+  const rawType = params.get('type');
+  const type: Direction | 'all' = rawType === 'DEPOSIT' || rawType === 'WITHDRAWAL' ? rawType : 'all';
+  const rawMode = params.get('mode') as PaymentMode | null;
+  const mode: PaymentMode | 'all' = rawMode && rawMode in MODE_LABEL ? rawMode : 'all';
+  const rawCheque = params.get('cheque');
+  const cheque: ChequeState | 'all' = rawCheque === 'PENDING' || rawCheque === 'RETURNED' ? rawCheque : 'all';
+  const dateFrom = params.get('from') ?? '';
+  const dateTo = params.get('to') ?? '';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const debouncedSearch = useDebouncedValue(search.trim());
 
   const [investorFormOpen, setInvestorFormOpen] = useState(false);
   const [editingInvestor, setEditingInvestor] = useState<Investor | undefined>(undefined);
   const [deletingInvestor, setDeletingInvestor] = useState<Investor | null>(null);
   const [statementInvestor, setStatementInvestor] = useState<Investor | null>(null);
-
-  const [investmentFormOpen, setInvestmentFormOpen] = useState(false);
-  const [editingInvestment, setEditingInvestment] = useState<Investment | undefined>(undefined);
+  const [entryForm, setEntryForm] = useState<{
+    open: boolean;
+    investment?: Investment;
+    investorId?: string;
+    direction?: 'IN' | 'OUT';
+  }>({ open: false });
   const [deletingInvestment, setDeletingInvestment] = useState<Investment | null>(null);
 
-  const [investorSearch, setInvestorSearch] = useState('');
-  const debouncedInvestorSearch = useDebouncedValue(investorSearch);
+  const investorsQuery = useAllInvestors();
+  const investors = investorsQuery.data?.data ?? [];
+  const totalShare = investors.reduce((sum, i) => sum + Number(i.profitSharePercentage), 0);
 
-  const [investorFilter, setInvestorFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'DEPOSIT' | 'WITHDRAWAL'>(
-    initialType === 'DEPOSIT' || initialType === 'WITHDRAWAL' ? initialType : 'all',
-  );
-  const [ledgerSearch, setLedgerSearch] = useState('');
-  const debouncedLedgerSearch = useDebouncedValue(ledgerSearch);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [page, setPage] = useState(1);
-
-  const {
-    data: investors,
-    isLoading: investorsLoading,
-    isError: investorsError,
-    error: investorsErrorObj,
-    refetch: refetchInvestors,
-  } = useAllInvestors();
-  const totalProfitShare = (investors?.data ?? []).reduce(
-    (sum, investor) => sum + Number(investor.profitSharePercentage),
-    0,
-  );
-  const filteredInvestors = (investors?.data ?? []).filter((investor) => {
-    if (!debouncedInvestorSearch) return true;
-    const term = debouncedInvestorSearch.toLowerCase();
-    return (
-      investor.name.toLowerCase().includes(term) ||
-      investor.phone?.toLowerCase().includes(term) ||
-      investor.email?.toLowerCase().includes(term)
-    );
-  });
-
-  const ledgerFiltersActive =
-    !!ledgerSearch || investorFilter !== 'all' || typeFilter !== 'all' || !!dateFrom || !!dateTo;
-
-  const {
-    data: investments,
-    isLoading: investmentsLoading,
-    isFetching: investmentsFetching,
-    isError: investmentsError,
-    error: investmentsErrorObj,
-    refetch: refetchInvestments,
-  } = useInvestments({
+  const { data, isLoading, isFetching, isError, error, refetch, dataUpdatedAt } = useInvestments({
     page,
     limit: 20,
     investorId: investorFilter === 'all' ? undefined : investorFilter,
-    type: typeFilter === 'all' ? undefined : typeFilter,
-    search: debouncedLedgerSearch || undefined,
+    type: type === 'all' ? undefined : type,
+    mode: mode === 'all' ? undefined : mode,
+    chequeState: cheque === 'all' ? undefined : cheque,
+    search: debouncedSearch || undefined,
     dateFrom: dateFrom || undefined,
     dateTo: dateTo || undefined,
   });
+  const summary = data?.summary;
+  const activeFilters =
+    Number(!!search) +
+    Number(investorFilter !== 'all') +
+    Number(type !== 'all') +
+    Number(mode !== 'all') +
+    Number(cheque !== 'all') +
+    Number(!!(dateFrom || dateTo));
 
   const deleteInvestor = useDeleteInvestor();
   const deleteInvestment = useDeleteInvestment();
   const updateChequeStatus = useUpdateInvestmentChequeStatus();
 
+  function setFilters(updates: {
+    q?: string;
+    investor?: string;
+    type?: Direction | 'all';
+    mode?: PaymentMode | 'all';
+    cheque?: ChequeState | 'all';
+    from?: string;
+    to?: string;
+    page?: number;
+  }) {
+    const url = new URL(window.location.href);
+    for (const key of ['q', 'investor', 'type', 'mode', 'cheque', 'from', 'to'] as const) {
+      if (!(key in updates)) continue;
+      const value = updates[key];
+      if (value && value !== 'all') url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    if (updates.page && updates.page > 1) url.searchParams.set('page', String(updates.page));
+    else url.searchParams.delete('page');
+    window.history.replaceState(null, '', url);
+  }
+
+  const clearAll = () =>
+    setFilters({ q: '', investor: 'all', type: 'all', mode: 'all', cheque: 'all', from: '', to: '' });
+
   function confirmDeleteInvestor() {
     if (!deletingInvestor) return;
     deleteInvestor.mutate(deletingInvestor.id, {
-      onSuccess: () => {
-        toast.success('Investor deleted');
-        setDeletingInvestor(null);
-      },
-      onError: (error) => {
-        toast.error(getErrorMessage(error));
-        setDeletingInvestor(null);
-      },
+      onSuccess: () => toast.success(`${deletingInvestor.name} removed`),
+      onError: (e) => toast.error(getErrorMessage(e)),
+      onSettled: () => setDeletingInvestor(null),
     });
   }
 
   function confirmDeleteInvestment() {
     if (!deletingInvestment) return;
     deleteInvestment.mutate(deletingInvestment.id, {
-      onSuccess: () => {
-        toast.success('Investment entry deleted');
-        setDeletingInvestment(null);
-      },
-      onError: (error) => {
-        toast.error(getErrorMessage(error));
-        setDeletingInvestment(null);
-      },
+      onSuccess: () => toast.success('Entry deleted'),
+      onError: (e) => toast.error(getErrorMessage(e)),
+      onSettled: () => setDeletingInvestment(null),
     });
   }
 
@@ -182,119 +198,149 @@ function InvestmentsPageContent() {
         onSuccess: () =>
           toast.success(
             status === 'PENDING'
-              ? 'Cheque reverted to pending'
+              ? 'Cheque back to pending'
               : status === 'CLEARED'
-                ? 'Cheque marked cleared; it now counts toward Liquid Cash and equity'
-                : 'Cheque marked returned',
+                ? 'Cheque cleared, it now counts in cash on hand and capital'
+                : 'Cheque marked bounced',
           ),
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (e) => toast.error(getErrorMessage(e)),
       },
     );
   }
 
-  function clearLedgerFilters() {
-    setLedgerSearch('');
-    setInvestorFilter('all');
-    setTypeFilter('all');
-    setDateFrom('');
-    setDateTo('');
-    setPage(1);
+  const openEntry = (state: Omit<typeof entryForm, 'open'> = {}) => setEntryForm({ open: true, ...state });
+
+  function entryMenu(investment: Investment, className?: string) {
+    const pendingCheque = investment.mode === 'CHEQUE' && investment.chequeStatus === 'PENDING';
+    const revertable = investment.mode === 'CHEQUE' && canRevertCheque(investment, dataUpdatedAt);
+    return (
+      <RowActionsMenu
+        label="Entry actions"
+        className={className}
+        groups={[
+          [
+            {
+              label: 'Mark cleared',
+              icon: CheckCircle2,
+              hidden: !pendingCheque,
+              onSelect: () => changeChequeStatus(investment, 'CLEARED'),
+            },
+            {
+              label: 'Mark bounced',
+              icon: XCircle,
+              destructive: true,
+              hidden: !pendingCheque,
+              onSelect: () => changeChequeStatus(investment, 'RETURNED'),
+            },
+            {
+              label: 'Back to pending',
+              icon: RotateCcw,
+              hidden: !revertable,
+              onSelect: () => changeChequeStatus(investment, 'PENDING'),
+            },
+          ],
+          [
+            { label: 'Edit entry', icon: Pencil, onSelect: () => openEntry({ investment }) },
+            {
+              label: 'Delete entry',
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => setDeletingInvestment(investment),
+            },
+          ],
+        ]}
+      />
+    );
   }
 
-  const investorActions = (investor: Investor, className?: string) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn('size-8', className)}
-          aria-label={`Actions for ${investor.name}`}
+  function investorMenu(investor: Investor) {
+    return (
+      <RowActionsMenu
+        label={`Actions for ${investor.name}`}
+        className="-mr-2 -mt-1 shrink-0 text-white hover:bg-white/15 hover:text-white data-[state=open]:bg-white/15 data-[state=open]:text-white"
+        groups={[
+          [
+            {
+              label: 'Money in',
+              icon: ArrowDownLeft,
+              onSelect: () => openEntry({ investorId: investor.id, direction: 'IN' }),
+            },
+            {
+              label: 'Money out',
+              icon: ArrowUpRight,
+              onSelect: () => openEntry({ investorId: investor.id, direction: 'OUT' }),
+            },
+            { label: 'Show their entries', icon: ListFilter, onSelect: () => setFilters({ investor: investor.id }) },
+            { label: 'Statement', icon: FileText, onSelect: () => setStatementInvestor(investor) },
+          ],
+          [
+            {
+              label: 'Edit investor',
+              icon: Pencil,
+              onSelect: () => {
+                setEditingInvestor(investor);
+                setInvestorFormOpen(true);
+              },
+            },
+            {
+              label: 'Delete investor',
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => setDeletingInvestor(investor),
+            },
+          ],
+        ]}
+      />
+    );
+  }
+
+  const amountCell = (investment: Investment) => {
+    const value = Number(investment.amount);
+    const uncounted = investment.mode === 'CHEQUE' && investment.chequeStatus && investment.chequeStatus !== 'CLEARED';
+    return (
+      <div className="min-w-0 tabular-nums">
+        <p
+          className={cn(
+            'font-semibold',
+            value >= 0 ? 'text-success' : 'text-destructive',
+            investment.chequeStatus === 'RETURNED' && 'text-muted-foreground line-through',
+          )}
         >
-          <MoreHorizontal className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setStatementInvestor(investor)}>
-          <FileText />
-          Statement
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            setEditingInvestor(investor);
-            setInvestorFormOpen(true);
-          }}
-        >
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={() => setDeletingInvestor(investor)}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {formatCurrency(Math.abs(value))}
+        </p>
+        <p className="text-[11px] text-muted-foreground">
+          {value >= 0 ? 'Money in' : 'Money out'}
+          {uncounted ? ', not counted' : ''}
+        </p>
+      </div>
+    );
+  };
+
+  const details = (investment: Investment) => (
+    <div className="min-w-0">
+      <p className="font-medium text-foreground [overflow-wrap:anywhere]">{investment.reason}</p>
+      {(investment.remarks || investment.chequeNumber) && (
+        <p className="truncate text-xs text-muted-foreground">
+          {[
+            investment.chequeNumber && `Cheque No ${investment.chequeNumber}`,
+            investment.bankName,
+            investment.chequeDate && `dated ${formatDate(investment.chequeDate)}`,
+            investment.remarks,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
+    </div>
   );
 
-  const investmentActions = (investment: Investment, className?: string) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className={cn('size-8', className)} aria-label="Entry actions">
-          <MoreHorizontal className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {investment.mode === 'CHEQUE' && investment.chequeStatus === 'PENDING' && (
-          <>
-            <DropdownMenuItem
-              disabled={updateChequeStatus.isPending}
-              onClick={() => changeChequeStatus(investment, 'CLEARED')}
-            >
-              <CheckCircle2 />
-              Mark cleared
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={updateChequeStatus.isPending}
-              onClick={() => changeChequeStatus(investment, 'RETURNED')}
-            >
-              <XCircle />
-              Mark returned (bounced)
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {investment.mode === 'CHEQUE' && canRevertCheque(investment) && (
-          <>
-            <DropdownMenuItem
-              disabled={updateChequeStatus.isPending}
-              onClick={() => changeChequeStatus(investment, 'PENDING')}
-            >
-              <RotateCcw />
-              Revert to pending
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem
-          onClick={() => {
-            setEditingInvestment(investment);
-            setInvestmentFormOpen(true);
-          }}
-        >
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={() => setDeletingInvestment(investment)}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const showInvestorChips = investors.length > 0 && investors.length <= 5;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Investments"
-        description="Manage equity partners and their capital ledger."
+        description="Money partners put into the business, and what they take out"
         actions={
           <>
             <Button
@@ -304,220 +350,209 @@ function InvestmentsPageContent() {
                 setInvestorFormOpen(true);
               }}
             >
-              <Plus />
-              Add Investor
+              <UserPlus />
+              Add investor
             </Button>
-            <Button
-              onClick={() => {
-                setEditingInvestment(undefined);
-                setInvestmentFormOpen(true);
-              }}
-            >
+            <Button className={PRIMARY_ACTION} onClick={() => openEntry()} disabled={investors.length === 0}>
               <Plus />
-              Add Entry
+              Money in or out
             </Button>
           </>
         }
       />
 
+      {/* Totals follow the investor, search and date filters; the tiles filter the ledger. */}
+      <CountTiles
+        tiles={[
+          {
+            key: 'in',
+            label: 'Money in',
+            note: summary ? `${summary.deposited.count} entries` : 'Capital put in',
+            value: Number(summary?.deposited.amount ?? 0),
+            display: formatCurrency(summary?.deposited.amount ?? 0),
+            icon: ArrowDownLeft,
+            tone: 'success',
+            onClick: () => setFilters({ type: type === 'DEPOSIT' ? 'all' : 'DEPOSIT' }),
+            active: type === 'DEPOSIT',
+          },
+          {
+            key: 'out',
+            label: 'Money out',
+            note: summary ? `${summary.withdrawn.count} entries` : 'Taken out',
+            value: Number(summary?.withdrawn.amount ?? 0),
+            display: formatCurrency(summary?.withdrawn.amount ?? 0),
+            icon: ArrowUpRight,
+            tone: 'destructive',
+            onClick: () => setFilters({ type: type === 'WITHDRAWAL' ? 'all' : 'WITHDRAWAL' }),
+            active: type === 'WITHDRAWAL',
+          },
+          {
+            key: 'net',
+            label: 'Capital in the business',
+            note: 'Money in less money out',
+            value: Number(summary?.net ?? 0),
+            display: formatCurrency(summary?.net ?? 0),
+            icon: PiggyBank,
+            tone: 'primary',
+          },
+          {
+            key: 'cheques',
+            label: 'Cheques to clear',
+            note: summary?.pendingCheques.count
+              ? `${summary.pendingCheques.count} not counted yet`
+              : 'Counted once cleared',
+            value: Number(summary?.pendingCheques.amount ?? 0),
+            display: formatCurrency(summary?.pendingCheques.amount ?? 0),
+            icon: ReceiptText,
+            tone: 'warning',
+            onClick: () => setFilters({ cheque: cheque === 'PENDING' ? 'all' : 'PENDING' }),
+            active: cheque === 'PENDING',
+          },
+        ]}
+      />
+
+      {/* Investors */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <SectionHeader
           title="Investors"
-          description="Equity partners and their profit-share allocation"
-          className="pb-3"
-          actions={
-            !investorsLoading && investors && investors.data.length > 0 ? (
-              <Badge variant={totalProfitShare > 100 ? 'destructive' : 'muted'} className="tabular-nums">
-                Profit share allocated: {totalProfitShare}% of 100%
-              </Badge>
-            ) : undefined
+          description={
+            investors.length > 0
+              ? `${investors.length} ${investors.length === 1 ? 'partner' : 'partners'}, ${totalShare}% of profit shared out`
+              : 'Partners and their share of profit'
           }
+          className="pb-3"
         />
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search investors..."
-              value={investorSearch}
-              onChange={(e) => setInvestorSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </FilterBar>
-        {investorsLoading ? (
-          <TableSkeleton rows={3} />
-        ) : investorsError ? (
-          <QueryErrorState error={investorsErrorObj} onRetry={() => refetchInvestors()} />
-        ) : !investors || investors.data.length === 0 ? (
+        {investorsQuery.isLoading ? (
+          <TableSkeleton rows={2} />
+        ) : investorsQuery.isError ? (
+          <QueryErrorState error={investorsQuery.error} onRetry={() => investorsQuery.refetch()} />
+        ) : investors.length === 0 ? (
           <EmptyState
             icon={TrendingUp}
             title="No investors yet"
-            description="Add an investor to start tracking equity"
-          />
-        ) : filteredInvestors.length === 0 ? (
-          <EmptyState
-            icon={Search}
-            title="No matching investors"
-            description="Try a different search term"
+            description="Add a partner to start recording their capital"
             action={
-              <Button variant="outline" size="sm" onClick={() => setInvestorSearch('')}>
-                Clear search
+              <Button size="sm" onClick={() => setInvestorFormOpen(true)}>
+                <UserPlus />
+                Add investor
               </Button>
             }
           />
         ) : (
-          <>
-            <div className="hidden sm:block">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead className="text-right">Share %</TableHead>
-                    <TableHead className="w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredInvestors.map((investor) => (
-                    <TableRow key={investor.id}>
-                      <TableCell className="whitespace-normal break-words font-medium">{investor.name}</TableCell>
-                      <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {investor.phone ?? '-'}
-                      </TableCell>
-                      <TableCell className="whitespace-normal break-words text-muted-foreground">
-                        {investor.email ?? '-'}
-                      </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
-                        {Number(investor.profitSharePercentage)}%
-                      </TableCell>
-                      <TableCell className="text-right">{investorActions(investor)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className="space-y-3 p-4 sm:hidden">
-              {filteredInvestors.map((investor) => (
-                <div key={investor.id} className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words font-medium">{investor.name}</p>
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {Number(investor.profitSharePercentage)}% share
-                      </p>
-                    </div>
-                    {investorActions(investor, '-mr-2 -mt-1 shrink-0')}
-                  </div>
-                  <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <span>{investor.phone ?? '-'}</span>
-                    <span className="break-words">{investor.email ?? '-'}</span>
-                  </div>
-                </div>
+          <div className="space-y-4 p-4 pt-0 sm:p-5 sm:pt-0">
+            <ShareSplit investors={investors} />
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {investors.map((investor, index) => (
+                <InvestorCard
+                  key={investor.id}
+                  investor={investor}
+                  accent={ACCENTS[index % ACCENTS.length]}
+                  totalCapital={investors.reduce((sum, i) => sum + Math.max(0, Number(i.netCapital ?? 0)), 0)}
+                  selected={investorFilter === investor.id}
+                  menu={investorMenu(investor)}
+                  onMoneyIn={() => openEntry({ investorId: investor.id, direction: 'IN' })}
+                  onMoneyOut={() => openEntry({ investorId: investor.id, direction: 'OUT' })}
+                />
               ))}
-            </div>
-          </>
+            </ul>
+          </div>
         )}
       </div>
 
+      {/* Ledger */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <SectionHeader
-          title="Investment Ledger"
-          description="Capital contributions and withdrawals"
-          isFetching={investmentsFetching && !investmentsLoading}
+          title="All money in and out"
+          description={
+            data ? `${data.meta.total} ${data.meta.total === 1 ? 'entry' : 'entries'}, newest first` : undefined
+          }
+          isFetching={isFetching && !isLoading}
           className="pb-3"
+          actions={<ClearFiltersButton count={activeFilters} onClear={clearAll} />}
         />
-        <FilterBar>
-          <div className="relative flex-1 sm:max-w-[14rem]">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search reason..."
-              value={ledgerSearch}
-              onChange={(e) => {
-                setLedgerSearch(e.target.value);
-                setPage(1);
-              }}
-              className="pl-9"
+        <div className="flex flex-col gap-3 px-4 pb-4 sm:px-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <SearchField
+              value={search}
+              onChange={(value) => setFilters({ q: value })}
+              placeholder="Reason, note, cheque number or investor"
+              label="Search entries"
+              className="lg:max-w-sm"
             />
+            {!showInvestorChips && investors.length > 0 && (
+              <Select value={investorFilter} onValueChange={(value) => setFilters({ investor: value })}>
+                <SelectTrigger className="lg:w-56" aria-label="Investor">
+                  <SelectValue placeholder="All investors" />
+                </SelectTrigger>
+                <SelectContent searchable searchPlaceholder="Search investors…">
+                  <SelectItem value="all">All investors</SelectItem>
+                  {investors.map((investor) => (
+                    <SelectItem key={investor.id} value={investor.id}>
+                      {investor.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <DateRangeField from={dateFrom} to={dateTo} onChange={(from, to) => setFilters({ from, to })} />
           </div>
-          <Select
-            value={investorFilter}
-            onValueChange={(value) => {
-              setInvestorFilter(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-48">
-              <SelectValue placeholder="All investors" />
-            </SelectTrigger>
-            <SelectContent searchable searchPlaceholder="Search investors…">
-              <SelectItem value="all">All investors</SelectItem>
-              {investors?.data.map((investor) => (
-                <SelectItem key={investor.id} value={investor.id}>
-                  {investor.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={typeFilter}
-            onValueChange={(value) => {
-              setTypeFilter(value as 'all' | 'DEPOSIT' | 'WITHDRAWAL');
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="sm:w-40">
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="DEPOSIT">Deposits</SelectItem>
-              <SelectItem value="WITHDRAWAL">Withdrawals</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-2">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
-              <Input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setPage(1);
-                }}
-                className="min-w-0 w-full sm:w-auto"
+          <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:gap-x-5">
+            {showInvestorChips && (
+              <ChoiceChips
+                label="Investor"
+                value={investorFilter}
+                onChange={(value) => setFilters({ investor: value })}
+                options={[{ value: 'all', label: 'All' }, ...investors.map((i) => ({ value: i.id, label: i.name }))]}
               />
-              <span className="text-sm text-muted-foreground">to</span>
-              <Input
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setPage(1);
-                }}
-                className="min-w-0 w-full sm:w-auto"
+            )}
+            <ChoiceChips
+              label="Show"
+              value={type}
+              onChange={(value) => setFilters({ type: value })}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'DEPOSIT', label: 'Money in', dot: 'bg-success' },
+                { value: 'WITHDRAWAL', label: 'Money out', dot: 'bg-destructive' },
+              ]}
+            />
+            <ChoiceChips
+              label="By"
+              value={mode}
+              onChange={(value) => setFilters({ mode: value, ...(value !== 'CHEQUE' && { cheque: 'all' }) })}
+              options={[
+                { value: 'all', label: 'Any' },
+                { value: 'CASH', label: 'Cash' },
+                { value: 'BANK_TRANSFER', label: 'Bank' },
+                { value: 'CHEQUE', label: 'Cheque' },
+              ]}
+            />
+            {(mode === 'CHEQUE' || cheque !== 'all') && (
+              <ChoiceChips
+                label="Cheque"
+                value={cheque}
+                onChange={(value) => setFilters({ cheque: value })}
+                options={[
+                  { value: 'all', label: 'Any' },
+                  { value: 'PENDING', label: 'To clear', dot: 'bg-warning' },
+                  { value: 'RETURNED', label: 'Bounced', dot: 'bg-destructive' },
+                ]}
               />
-            </div>
+            )}
           </div>
-          {ledgerFiltersActive && (
-            <Button variant="ghost" size="sm" onClick={clearLedgerFilters}>
-              Clear filters
-            </Button>
-          )}
-        </FilterBar>
+        </div>
 
-        {investmentsLoading ? (
+        {isLoading ? (
           <TableSkeleton rows={6} />
-        ) : investmentsError ? (
-          <QueryErrorState error={investmentsErrorObj} onRetry={() => refetchInvestments()} />
-        ) : !investments || investments.data.length === 0 ? (
-          ledgerFiltersActive ? (
+        ) : isError ? (
+          <QueryErrorState error={error} onRetry={() => refetch()} />
+        ) : !data || data.data.length === 0 ? (
+          activeFilters > 0 ? (
             <EmptyState
               icon={Search}
               title="No matching entries"
-              description="Try adjusting or clearing your filters"
+              description="Try other filters"
               action={
-                <Button variant="outline" size="sm" onClick={clearLedgerFilters}>
+                <Button variant="outline" size="sm" onClick={clearAll}>
                   Clear filters
                 </Button>
               }
@@ -525,87 +560,75 @@ function InvestmentsPageContent() {
           ) : (
             <EmptyState
               icon={TrendingUp}
-              title="No investment entries"
-              description="Record a contribution or withdrawal"
+              title="No entries yet"
+              description="Record money an investor puts in or takes out"
             />
           )
         ) : (
           <>
-            <div className={cn('hidden sm:block', investmentsFetching && 'opacity-60 transition-opacity')}>
-              <Table>
+            <div className={cn('hidden md:block', isFetching && 'opacity-60 transition-opacity')}>
+              <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Investor</TableHead>
-                    <TableHead>Mode</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="w-28">Date</TableHead>
+                    <TableHead className="w-44">Investor</TableHead>
                     <TableHead>Reason</TableHead>
-                    <TableHead className="w-10" />
+                    <TableHead className="w-40">Paid by</TableHead>
+                    <TableHead className="w-36 text-right">Amount</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {investments.data.map((investment) => (
+                  {data.data.map((investment) => (
                     <TableRow key={investment.id}>
-                      <TableCell className="whitespace-normal break-words tabular-nums text-muted-foreground">
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
                         {formatDate(investment.investmentDate)}
                       </TableCell>
-                      <TableCell className="whitespace-normal break-words font-medium">
-                        {investment.investor?.name ?? '-'}
-                      </TableCell>
                       <TableCell>
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge variant="muted">{investment.mode.replace('_', ' ')}</Badge>
+                        <p className="truncate font-medium">{investment.investor?.name ?? 'Investor'}</p>
+                      </TableCell>
+                      <TableCell className="whitespace-normal">{details(investment)}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm">{MODE_LABEL[investment.mode]}</span>
                           <InvestmentChequeBadge investment={investment} />
                         </div>
                       </TableCell>
-                      <TableCell
-                        className={cn(
-                          'text-right font-medium tabular-nums',
-                          Number(investment.amount) >= 0 ? 'text-success' : 'text-destructive',
-                        )}
-                      >
-                        {Number(investment.amount) >= 0 ? '+' : ''}
-                        {formatCurrency(investment.amount)}
-                      </TableCell>
-                      <TableCell className="min-w-[12rem] whitespace-normal break-words">{investment.reason}</TableCell>
-                      <TableCell className="text-right">{investmentActions(investment)}</TableCell>
+                      <TableCell className="text-right">{amountCell(investment)}</TableCell>
+                      <TableCell>{entryMenu(investment)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </div>
 
-            <div className={cn('space-y-3 p-4 sm:hidden', investmentsFetching && 'opacity-60 transition-opacity')}>
-              {investments.data.map((investment) => (
-                <div key={investment.id} className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words font-medium">{investment.investor?.name ?? '-'}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                        <span className="text-xs text-muted-foreground">{investment.mode.replace('_', ' ')}</span>
+            <ul className={cn('space-y-2 border-t border-border p-3 md:hidden', isFetching && 'opacity-60')}>
+              {data.data.map((investment) => (
+                <li key={investment.id} className="rounded-xl border border-border bg-card p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-muted-foreground">
+                        {investment.investor?.name ?? 'Investor'}
+                      </p>
+                      {details(investment)}
+                    </div>
+                    {entryMenu(investment, '-mr-2 -mt-1 shrink-0')}
+                  </div>
+                  <div className="mt-2.5 flex items-end justify-between gap-3 rounded-lg bg-muted/50 p-2.5">
+                    <div className="min-w-0 text-xs text-muted-foreground">
+                      <p>{formatDate(investment.investmentDate)}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span>{MODE_LABEL[investment.mode]}</span>
                         <InvestmentChequeBadge investment={investment} />
                       </div>
                     </div>
-                    {investmentActions(investment, '-mr-2 -mt-1 shrink-0')}
+                    <div className="shrink-0 text-right">{amountCell(investment)}</div>
                   </div>
-                  <p className="mt-2 break-words text-sm">{investment.reason}</p>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span className="tabular-nums">{formatDate(investment.investmentDate)}</span>
-                    <span
-                      className={cn(
-                        'shrink-0 break-words text-sm font-medium tabular-nums',
-                        Number(investment.amount) >= 0 ? 'text-success' : 'text-destructive',
-                      )}
-                    >
-                      {Number(investment.amount) >= 0 ? '+' : ''}
-                      {formatCurrency(investment.amount)}
-                    </span>
-                  </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
 
-            <PaginationBar meta={investments.meta} onPageChange={setPage} />
+            <PaginationBar meta={data.meta} onPageChange={(next) => setFilters({ page: next })} />
           </>
         )}
       </div>
@@ -617,28 +640,35 @@ function InvestmentsPageContent() {
         investor={statementInvestor}
       />
       <InvestmentFormDialog
-        open={investmentFormOpen}
-        onOpenChange={setInvestmentFormOpen}
-        investment={editingInvestment}
+        open={entryForm.open}
+        onOpenChange={(open) => setEntryForm((prev) => ({ ...prev, open }))}
+        investment={entryForm.investment}
+        investorId={entryForm.investorId}
+        direction={entryForm.direction}
       />
 
       <AlertDialog open={!!deletingInvestor} onOpenChange={(open) => !open && setDeletingInvestor(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this investor?</AlertDialogTitle>
+            <AlertDialogTitle>Remove {deletingInvestor?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              &quot;{deletingInvestor?.name}&quot; will be permanently removed. This only works if they have no
-              investment history.
+              They are removed for good. This only works when they have no money in or out recorded
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deletingInvestor && (deletingInvestor.entryCount ?? 0) > 0 && (
+            <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+              {deletingInvestor.name} has {deletingInvestor.entryCount}{' '}
+              {deletingInvestor.entryCount === 1 ? 'entry' : 'entries'}, so this will be refused. Delete those first
+            </p>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDeleteInvestor}
               disabled={deleteInvestor.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete
+              Remove investor
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -648,20 +678,174 @@ function InvestmentsPageContent() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
-            <AlertDialogDescription>This investment ledger entry will be permanently removed.</AlertDialogDescription>
+            <AlertDialogDescription>
+              It is removed for good, and cash on hand and the investor&apos;s capital change back
+            </AlertDialogDescription>
           </AlertDialogHeader>
+          {deletingInvestment && (
+            <dl className="space-y-1.5 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Investor</dt>
+                <dd className="truncate font-medium">{deletingInvestment.investor?.name}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Reason</dt>
+                <dd className="truncate font-medium">{deletingInvestment.reason}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Date</dt>
+                <dd className="font-medium">{formatDate(deletingInvestment.investmentDate)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 border-t border-border pt-1.5">
+                <dt className="text-muted-foreground">
+                  {Number(deletingInvestment.amount) >= 0 ? 'Money in' : 'Money out'}
+                </dt>
+                <dd className="font-semibold tabular-nums">
+                  {formatCurrency(Math.abs(Number(deletingInvestment.amount)))}
+                </dd>
+              </div>
+            </dl>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDeleteInvestment}
               disabled={deleteInvestment.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Delete
+              Delete entry
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+function InvestorCard({
+  investor,
+  accent,
+  totalCapital,
+  selected,
+  menu,
+  onMoneyIn,
+  onMoneyOut,
+}: {
+  investor: Investor;
+  accent: Accent;
+  totalCapital: number;
+  selected: boolean;
+  menu: React.ReactNode;
+  onMoneyIn: () => void;
+  onMoneyOut: () => void;
+}) {
+  const capital = Number(investor.netCapital ?? 0);
+  const part = totalCapital > 0 ? Math.round((Math.max(0, capital) / totalCapital) * 100) : 0;
+  const pendingCount = investor.pendingChequeCount ?? 0;
+  return (
+    <li
+      className={cn(
+        'flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-shadow hover:shadow-md',
+        selected ? 'border-primary ring-2 ring-primary/30' : 'border-border',
+      )}
+    >
+      <div className={cn('relative isolate bg-gradient-to-br px-4 pb-4 pt-3.5 text-white', accent.band)}>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-6 -top-10 -z-10 size-32 rounded-full bg-white/10"
+        />
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-white/20 text-sm font-bold ring-2 ring-white/40"
+            >
+              {initials(investor.name)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{investor.name}</p>
+              <span className="mt-0.5 inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                {Number(investor.profitSharePercentage)}% of profit
+              </span>
+            </div>
+          </div>
+          {menu}
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col p-4">
+        <p className="text-xs font-medium text-muted-foreground">Capital in the business</p>
+        <p className="mt-0.5 text-2xl font-bold tracking-tight tabular-nums">{formatCurrency(capital)}</p>
+        <div className="mt-2 flex items-center gap-2">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div className={cn('h-full rounded-full', accent.bar)} style={{ width: `${part}%` }} />
+          </div>
+          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{part}% of all capital</span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="min-w-0 rounded-lg bg-success/10 px-2.5 py-2">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-success">
+              <ArrowDownLeft aria-hidden="true" className="size-3" /> Put in
+            </p>
+            <p className="truncate text-sm font-semibold tabular-nums">{formatCurrency(investor.contributed ?? 0)}</p>
+          </div>
+          <div className="min-w-0 rounded-lg bg-destructive/10 px-2.5 py-2">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-destructive">
+              <ArrowUpRight aria-hidden="true" className="size-3" /> Taken out
+            </p>
+            <p className="truncate text-sm font-semibold tabular-nums">{formatCurrency(investor.withdrawn ?? 0)}</p>
+          </div>
+        </div>
+
+        {pendingCount > 0 && (
+          <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground dark:text-warning">
+            <ReceiptText aria-hidden="true" className="size-3.5 shrink-0" />
+            {pendingCount} {pendingCount === 1 ? 'cheque' : 'cheques'} to clear,{' '}
+            {formatCurrency(investor.pendingCheques ?? 0)}
+          </p>
+        )}
+
+        <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+          {investor.phone && (
+            <a href={`tel:${investor.phone}`} className="flex items-center gap-1.5 hover:text-foreground">
+              <Phone aria-hidden="true" className="size-3.5 shrink-0" />
+              {investor.phone}
+            </a>
+          )}
+          {investor.email && (
+            <a href={`mailto:${investor.email}`} className="flex min-w-0 items-center gap-1.5 hover:text-foreground">
+              <Mail aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="truncate">{investor.email}</span>
+            </a>
+          )}
+          <p className={cn('inline-flex rounded-full px-2 py-0.5 font-medium', accent.soft)}>
+            {investor.entryCount ?? 0} {investor.entryCount === 1 ? 'entry' : 'entries'}
+            {investor.lastEntryAt ? `, last ${formatDate(investor.lastEntryAt)}` : ''}
+          </p>
+        </div>
+
+        <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onMoneyIn}
+            className="border-success/30 text-success hover:bg-success/10 hover:text-success"
+          >
+            <ArrowDownLeft />
+            Money in
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onMoneyOut}
+            className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <ArrowUpRight />
+            Money out
+          </Button>
+        </div>
+      </div>
+    </li>
   );
 }

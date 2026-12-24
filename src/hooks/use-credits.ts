@@ -3,9 +3,9 @@ import { api } from '@/lib/api/endpoints';
 import { creditBalanceKeys } from './use-credit-balance';
 import { balanceSheetKeys } from './use-balance-sheet';
 import { liquidCashKeys } from './use-liquid-cash';
-import type { ChequeStatus, PaymentMode, PaginationParams } from '@/lib/api/types';
+import type { CreditState, ChequeStatus, PaymentMode, PaginationParams } from '@/lib/api/types';
 
-export type CreditsSummaryParams = PaginationParams & { onlyOutstanding?: boolean };
+export type CreditsSummaryParams = PaginationParams & { onlyOutstanding?: boolean; state?: CreditState };
 
 export type SettlementsParams = PaginationParams & {
   mode?: PaymentMode;

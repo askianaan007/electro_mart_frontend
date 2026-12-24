@@ -109,6 +109,10 @@ export interface Supplier {
   phone: string | null;
   email: string | null;
   address: string | null;
+  /** List only: what you owe them (positive) or they owe you (negative). */
+  balance?: string;
+  purchaseCount?: number;
+  lastPurchaseAt?: string | null;
 }
 
 export interface Category {
@@ -270,7 +274,12 @@ export interface CreditSummaryEntry {
   /** Cash the supplier paid back to clear a credit they owed us. */
   totalRefundsReceived?: string;
   creditBalance: string;
+  /** Cheques given but not cleared yet; already counted as paid. */
+  pendingCheques?: string;
+  pendingChequeCount?: number;
 }
+
+export type CreditState = 'OWE' | 'OWED' | 'EVEN';
 
 export interface CreditsSummary {
   entries: CreditSummaryEntry[];
@@ -283,6 +292,12 @@ export interface CreditsSummary {
     totalSettled: string;
     totalRefundsReceived?: string;
     totalCreditBalance: string;
+  };
+  summary?: {
+    counts: { all: number; owe: number; owed: number; even: number };
+    owedToSuppliers: string;
+    owedBySuppliers: string;
+    pendingCheques: string;
   };
 }
 
@@ -482,6 +497,22 @@ export interface Investor {
   email: string | null;
   profitSharePercentage: string;
   createdAt: string;
+  /** List only: counted money in and out (pending or bounced cheques left out). */
+  contributed?: string;
+  withdrawn?: string;
+  netCapital?: string;
+  pendingCheques?: string;
+  pendingChequeCount?: number;
+  entryCount?: number;
+  lastEntryAt?: string | null;
+}
+
+export interface InvestmentSummary {
+  deposited: { count: number; amount: string };
+  withdrawn: { count: number; amount: string };
+  net: string;
+  pendingCheques: { count: number; amount: string };
+  bouncedCheques: number;
 }
 
 export interface Investment {
@@ -511,6 +542,25 @@ export interface Expense {
   createdAt: string;
   /** Set when this expense is a commission settlement's payout; it can't be edited or deleted. */
   representativeSettlement?: { id: string; settlementNumber: string; status: SettlementStatus } | null;
+}
+
+/** A saved expense type: a quick pick and a filter (description contains the name). */
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+  /** List only: expenses whose description contains the name. */
+  count?: number;
+  amount?: string;
+  lastUsed?: string | null;
+}
+
+export interface ExpenseSummary {
+  /** Within the search and date filters. */
+  total: { count: number; amount: string };
+  commission: { count: number; amount: string };
+  /** Calendar months, whatever the filters. */
+  thisMonth: { count: number; amount: string };
+  lastMonth: string;
 }
 
 export type RefundParty = 'DEALER' | 'SUPPLIER';
@@ -592,8 +642,20 @@ export interface EquityHistoryEntry {
   description: string;
   investorId: string | null;
   investorName: string | null;
+  /** Signed: money in positive, money out and expenses negative. With one investor picked, an expense is their share. */
   amount: string;
+  /** Expenses only: the whole expense. */
+  fullAmount?: string | null;
   createdAt: string;
+}
+
+/** Totals over every history row the filters match. */
+export interface EquityHistorySummary {
+  moneyIn: { count: number; amount: string };
+  moneyOut: { count: number; amount: string };
+  expenses: { count: number; amount: string };
+  /** The picked investor's profit share %, when one is picked. */
+  investorShare: string | null;
 }
 
 export type LiquidCashEntryType =
@@ -735,6 +797,8 @@ export interface BalanceSheetResponse {
   assets: {
     current: {
       cashAndBank: string;
+      /** Stock taken for orders not yet completed, at cost. */
+      stockOnOpenOrders: string;
       accountsReceivable: string;
       chequesInHand: string;
       /** Supplier refund cheques received, not yet cleared. */
@@ -788,7 +852,22 @@ export interface BalanceSheetResponse {
     rawDifference: string;
   };
   reconciliation: {
-    knownOrderTimingDifference: string;
+    /** Stock and profit use the current cost price, supplier bills their own cost. */
+    knownCostPriceDifference: string;
+    /** The lines behind knownCostPriceDifference, biggest first. */
+    costPriceGaps: {
+      source: 'PURCHASE' | 'RETURN' | 'REPLACEMENT';
+      documentId: string | null;
+      reference: string;
+      date: string;
+      productId: string;
+      productName: string;
+      quantity: number;
+      unitCost: string;
+      costPrice: string;
+      /** Signed effect on what the business has less what it owes and the investors' part. */
+      difference: string;
+    }[];
     knownUnallocatedEquityDifference: string;
     /** Transport charges deducted from payables with no recorded counterpart (see accountingWarnings). */
     knownTransportChargeDifference?: string;
@@ -805,6 +884,7 @@ export interface BalanceSheetResponse {
       pendingOrApprovedLineCount: number;
     };
   };
+  counts?: { customerCheques: number; supplierCheques: number; openOrders: number };
   accountingWarnings: string[];
   unsupported: string[];
 }
@@ -1817,4 +1897,67 @@ export interface OutstandingInvoice {
   amount: number;
   paid: number;
   due: number;
+}
+
+/** Refunds list filter: active, cancelled, or cheques not yet cleared. */
+export type RefundState = 'ACTIVE' | 'CANCELLED' | 'CHEQUE_PENDING';
+
+/** Totals over every refund matching the filters (party aside), not one page. */
+export interface RefundSummary {
+  paidOut: { count: number; amount: string };
+  received: { count: number; amount: string };
+  chequesPending: { count: number; amount: string };
+  cancelled: { count: number };
+}
+
+/** Purchases list filter: open orders, ones with goods sent back, or called off. */
+export type PurchaseState = 'ACTIVE' | 'RETURNS' | 'CANCELLED';
+
+/** Totals over every purchase matching the filters (state aside). */
+export interface PurchaseSummary {
+  active: { count: number; value: string };
+  withReturns: { count: number; value: string };
+  cancelled: { count: number };
+}
+
+export type StatementEntryType =
+  'INVOICE' | 'TRANSPORT' | 'RETURN' | 'REPLACEMENT' | 'CHEQUE' | 'BOUNCED' | 'TRANSFER' | 'CASH' | 'REFUND';
+
+export interface StatementEntry {
+  date: string;
+  reference: string;
+  type: StatementEntryType;
+  description: string;
+  mode: string;
+  quantity: number | null;
+  unitPrice: number | null;
+  debit: number;
+  credit: number;
+  balance: number;
+}
+
+/** GET /credits/:supplierId/statement: ledger on a cleared basis, then pending cheques. */
+export interface SupplierAccountStatement {
+  supplier: Pick<Supplier, 'id' | 'name' | 'contact' | 'phone' | 'email' | 'address'>;
+  statementDate: string;
+  dateFrom: string | null;
+  openingBalance: number;
+  entries: StatementEntry[];
+  totals: { debit: number; credit: number; closing: number };
+  pending: { date: string; reference: string; description: string; mode: string; amount: number; balance: number }[];
+  summary: {
+    invoiced: { count: number; amount: number };
+    returns: { count: number; amount: number };
+    replacements: { count: number; amount: number };
+    netPurchase: number;
+    transport: { count: number; amount: number };
+    chequesIssued: { count: number; amount: number };
+    chequesBounced: { count: number; amount: number };
+    transfers: { count: number; amount: number };
+    refunds: { count: number; amount: number };
+    paymentsCleared: { count: number; amount: number };
+    balanceCleared: number;
+    pendingCheques: { count: number; amount: number };
+    balanceAfterPending: number;
+  };
 }

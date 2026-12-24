@@ -49,6 +49,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     items: [
       { label: 'Cheque Flow', href: '/admin/cheque-flow', icon: CalendarClock },
       { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+      { label: 'Balance Sheet', href: '/admin/balance-sheet', icon: FileSpreadsheet },
       { label: 'Sales Analysis', href: '/admin/sales-analysis', icon: LineChart },
     ],
   },
@@ -107,7 +108,6 @@ export const adminNavGroups: AdminNavGroup[] = [
       { label: 'Expenses', href: '/admin/expenses', icon: CreditCard },
       { label: 'Equity', href: '/admin/equity', icon: PieChart },
       { label: 'Liquid Cash', href: '/admin/liquid-cash', icon: Coins },
-      { label: 'Balance Sheet', href: '/admin/balance-sheet', icon: FileSpreadsheet },
     ],
   },
   {

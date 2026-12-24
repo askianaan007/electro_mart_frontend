@@ -7,13 +7,17 @@ import { creditKeys } from './use-credits';
 import { creditBalanceKeys } from './use-credit-balance';
 import { balanceSheetKeys } from './use-balance-sheet';
 import { dashboardKeys } from './use-dashboard';
-import type { ChequeStatus, PaginationParams, PaymentMode, RefundParty } from '@/lib/api/types';
+import type { ChequeStatus, PaginationParams, PaymentMode, RefundParty, RefundState } from '@/lib/api/types';
 
 export type RefundParams = PaginationParams & {
   party?: RefundParty;
   dealerId?: string;
   supplierId?: string;
   purchaseId?: string;
+  mode?: PaymentMode;
+  state?: RefundState;
+  dateFrom?: string;
+  dateTo?: string;
 };
 
 export const refundKeys = {
