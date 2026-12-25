@@ -32,11 +32,11 @@ import { CameraScanDialog } from '@/components/scan/camera-scan-dialog';
 import { useAllCustomer } from '@/hooks/use-dealers';
 import { useAllProducts } from '@/hooks/use-products';
 import { useCreateOrder, useUpdateOrder } from '@/hooks/use-orders';
-import { useScanCode } from '@/hooks/use-product-units';
+import { useAssignOrderUnits, useOrderUnits, useScanCode } from '@/hooks/use-product-units';
 import { useDealerWallet } from '@/hooks/use-dealer-wallet';
 import { useBarcodeScanner } from '@/hooks/use-barcode-scanner';
 import { getErrorMessage } from '@/lib/api/error';
-import { cleanSerial, scanBeep, serialKey, UNIT_STATUS_LABEL } from '@/lib/serial';
+import { cleanSerial, newIdempotencyKey, scanBeep, serialKey, UNIT_STATUS_LABEL } from '@/lib/serial';
 import { cn, formatCurrency } from '@/lib/utils';
 import type { Dealer, Order, Product } from '@/lib/api/types';
 
@@ -248,7 +248,12 @@ export function OrderForm({ order }: { order?: Order }) {
   const createOrder = useCreateOrder();
   const updateOrder = useUpdateOrder(order?.id ?? '');
   const scanCode = useScanCode();
-  const pending = createOrder.isPending || updateOrder.isPending;
+  // Edits: serials already on the order, and the call that adds new ones after saving.
+  const orderUnits = useOrderUnits(order?.id);
+  const assignUnits = useAssignOrderUnits(order?.id ?? '');
+  const assignedFor = (productId: string) =>
+    orderUnits.data?.find((l) => l.productId === productId)?.assigned.map((u) => u.serialNumber) ?? [];
+  const pending = createOrder.isPending || updateOrder.isPending || assignUnits.isPending;
 
   const defaults = defaultValuesFor(order);
   const form = useForm<FormValues>({
@@ -299,7 +304,9 @@ export function OrderForm({ order }: { order?: Order }) {
   const walletAvailable = wallet?.available ?? 0;
   const walletCredit = useWallet ? Math.min(walletAvailable, grandTotal) : 0;
   const toPay = grandTotal - walletCredit;
-  const allSerials = watchedItems.flatMap((item) => item.serials ?? []);
+  const assignedSerials = (orderUnits.data ?? []).flatMap((l) => l.assigned.map((u) => u.serialNumber));
+  // Everything this order holds: serials picked here plus, on edits, the ones already assigned.
+  const allSerials = [...watchedItems.flatMap((item) => item.serials ?? []), ...assignedSerials];
 
   function chooseDiscount(choice: DiscountChoice) {
     setDiscountChoice(choice);
@@ -328,7 +335,9 @@ export function OrderForm({ order }: { order?: Order }) {
       const line = items[index];
       const serials = serial ? [...line.serials, serial] : line.serials;
       // A serial for a unit already counted fills that unit; otherwise it's one more.
-      quantity = serial ? Math.max(Number(line.quantity) || 0, serials.length) : (Number(line.quantity) || 0) + 1;
+      quantity = serial
+        ? Math.max(Number(line.quantity) || 0, serials.length + assignedFor(product.id).length)
+        : (Number(line.quantity) || 0) + 1;
       form.setValue(`items.${index}.quantity`, String(quantity), { shouldValidate: true });
       form.setValue(`items.${index}.serials`, serials);
     } else {
@@ -387,7 +396,7 @@ export function OrderForm({ order }: { order?: Order }) {
       addProduct(byCode);
       return;
     }
-    const taken = form.getValues('items').flatMap((item) => item.serials);
+    const taken = [...form.getValues('items').flatMap((item) => item.serials), ...assignedSerials];
     if (taken.some((s) => serialKey(s) === serialKey(code))) {
       scanBeep(false);
       toast.error(`Serial ${code} is already in this order`);
@@ -420,8 +429,7 @@ export function OrderForm({ order }: { order?: Order }) {
       const product = productList.find((p) => p.id === available[0].product.id);
       if (!product) throw new Error(`${available[0].product.name} is not an active product`);
       scanBeep(true);
-      // Serials are only sent when creating; on edits they're managed from the order page.
-      addProduct(product, isEdit ? undefined : available[0].serialNumber);
+      addProduct(product, available[0].serialNumber);
     } catch (error) {
       scanBeep(false);
       toast.error(error instanceof Error && !('isAxiosError' in error) ? error.message : getErrorMessage(error));
@@ -430,13 +438,13 @@ export function OrderForm({ order }: { order?: Order }) {
 
   /** A serial picked from the suggestions: same checks as a scan, without the lookup. */
   function addUnit(unit: { serialNumber: string; status: string; condition: string }, product: Product) {
-    const taken = form.getValues('items').flatMap((item) => item.serials);
+    const taken = [...form.getValues('items').flatMap((item) => item.serials), ...assignedSerials];
     if (taken.some((s) => serialKey(s) === serialKey(unit.serialNumber))) {
       toast.error(`Serial ${unit.serialNumber} is already in this order`);
       return;
     }
     scanBeep(true);
-    addProduct(product, isEdit ? undefined : unit.serialNumber);
+    addProduct(product, unit.serialNumber);
   }
 
   // A USB/Bluetooth scanner works anywhere on the page, even with nothing focused.
@@ -493,9 +501,23 @@ export function OrderForm({ order }: { order?: Order }) {
       };
 
       if (isEdit) {
+        // The order update ignores serials; new ones are added to the saved order right after.
+        const serialLines = values.items
+          .filter((item) => item.serials.length > 0)
+          .map((item) => ({ productId: item.productId, serials: [...assignedFor(item.productId), ...item.serials] }));
+        const added = values.items.reduce((n, item) => n + item.serials.length, 0);
         updateOrder.mutate(payload, {
-          onSuccess: (updated) => {
-            toast.success('Order updated');
+          onSuccess: async (updated) => {
+            if (serialLines.length > 0) {
+              try {
+                await assignUnits.mutateAsync({ lines: serialLines, idempotencyKey: newIdempotencyKey() });
+                toast.success(`Order updated, ${added} ${added === 1 ? 'serial' : 'serials'} added`);
+              } catch (error) {
+                toast.error(`Order updated, but the serials weren't added: ${getErrorMessage(error)}`);
+              }
+            } else {
+              toast.success('Order updated');
+            }
             router.push(`/admin/orders/${updated.id}`);
           },
           onError: (error) => toast.error(getErrorMessage(error)),
@@ -630,7 +652,6 @@ export function OrderForm({ order }: { order?: Order }) {
                   loading={productsLoading}
                   takenSerials={allSerials}
                   busy={scanCode.isPending}
-                  serialsAllowed={!isEdit}
                   onProduct={(product) => addProduct(product)}
                   onUnit={(unit, product) => addUnit(unit, product)}
                   onCode={(code) => void handleCode(code)}
@@ -773,12 +794,14 @@ export function OrderForm({ order }: { order?: Order }) {
                             </p>
                           )}
 
-                          {!isEdit && product?.trackSerials && (
+                          {product?.trackSerials && (
                             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Barcode className="size-3.5" />
-                              {line?.serials.length
-                                ? `${line.serials.length} of ${qty} serials added`
-                                : 'Serials can be scanned now or when packing'}
+                              {isEdit
+                                ? serialLineNote(assignedFor(product.id).length, line?.serials.length ?? 0, qty)
+                                : line?.serials.length
+                                  ? `${line.serials.length} of ${qty} serials added`
+                                  : 'Serials can be scanned now or when packing'}
                             </p>
                           )}
 
@@ -1102,4 +1125,12 @@ export function OrderForm({ order }: { order?: Order }) {
       )}
     </div>
   );
+}
+
+/** Edit screen: serials already on the line, new ones saved with the order, out of the quantity. */
+function serialLineNote(assigned: number, added: number, qty: number) {
+  if (assigned + added === 0) return 'Type or scan a serial to add it, or add them later from the order';
+  const parts = [`${assigned} of ${qty} with a serial`];
+  if (added > 0) parts.push(`${added} more added when you save`);
+  return parts.join(', ');
 }

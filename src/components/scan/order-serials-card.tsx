@@ -200,8 +200,8 @@ function OrderLineSerialsBody({ orderId, line, close }: { orderId: string; line:
       <DialogHeader>
         <DialogTitle>Serials · {line.product.name}</DialogTitle>
         <DialogDescription>
-          Scan each unit going to the customer. {line.required} unit(s) on this line. Serials not registered yet are
-          added as existing stock.
+          Scan each unit going to the customer, or type part of a serial and pick it from the stock list.{' '}
+          {line.required} unit(s) on this line. Serials not registered yet are added as existing stock.
         </DialogDescription>
       </DialogHeader>
 
@@ -214,6 +214,7 @@ function OrderLineSerialsBody({ orderId, line, close }: { orderId: string; line:
         max={line.required}
         autoFocus
         onStateChange={setScan}
+        suggest
       />
 
       {removed.length > 0 && (

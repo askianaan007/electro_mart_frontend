@@ -8,7 +8,7 @@ import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { UnitStatusBadge } from '@/components/scan/unit-status-badge';
 import { productSearchText } from '@/components/admin/product-line-parts';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { useSerialSuggestions } from '@/hooks/use-product-units';
+import { useProductUnits } from '@/hooks/use-product-units';
 import type { Product, SerialSuggestions } from '@/lib/api/types';
 import { serialKey } from '@/lib/serial';
 import { cn, formatCurrency } from '@/lib/utils';
@@ -53,7 +53,6 @@ export function ProductQuickAdd({
   loading,
   takenSerials,
   busy,
-  serialsAllowed,
   onProduct,
   onUnit,
   onCode,
@@ -65,8 +64,6 @@ export function ProductQuickAdd({
   takenSerials: string[];
   /** A full code is being looked up. */
   busy?: boolean;
-  /** False on edits, where serials are handled from the order page. */
-  serialsAllowed: boolean;
   onProduct: (product: Product) => void;
   onUnit: (unit: SuggestedUnit, product: Product) => void;
   /** Enter with nothing picked: look the whole code up, as a scanner would. */
@@ -82,12 +79,22 @@ export function ProductQuickAdd({
   const open = focused && key.length >= 1;
 
   const productMatches = useMemo(() => (open ? matchProducts(products, text) : []), [open, products, text]);
-  const serials = useSerialSuggestions(serialsAllowed && key.length >= 3 ? typed : '');
-  const fresh = !serials.isFetching && typed === text.trim() && serials.data?.query === key;
+  // Only units that can be sold: a plain serial search fills up with sold units first.
+  const typedKey = compact(typed);
+  const serials = useProductUnits(
+    { status: 'IN_STOCK', condition: 'GOOD', search: typed, limit: 20 },
+    typedKey.length >= 3,
+  );
+  const fresh = !serials.isFetching && typed === text.trim();
   const taken = new Set(takenSerials.map(serialKey));
-  const unitMatches =
-    serialsAllowed && key.length >= 3
-      ? (serials.data?.units ?? []).map((unit) => ({ unit, product: products.find((p) => p.id === unit.product.id) }))
+  const rank = (k: string) => (k === key ? 0 : k.startsWith(key) ? 1 : 2);
+  const unitMatches: { unit: SuggestedUnit; product?: Product }[] =
+    key.length >= 3
+      ? (serials.data?.data ?? [])
+          .filter((unit) => unit.serialKey.includes(key))
+          .sort((a, b) => rank(a.serialKey) - rank(b.serialKey) || a.serialKey.localeCompare(b.serialKey))
+          .slice(0, 8)
+          .map((unit) => ({ unit, product: products.find((p) => p.id === unit.product.id) }))
       : [];
 
   const options: Option[] = [
@@ -100,7 +107,7 @@ export function ProductQuickAdd({
       option.unit.status === 'IN_STOCK' &&
       option.unit.condition === 'GOOD' &&
       !taken.has(serialKey(option.unit.serialNumber)));
-  const searchingSerials = serialsAllowed && key.length >= 3 && !fresh;
+  const searchingSerials = key.length >= 3 && !fresh;
 
   function reset() {
     setText('');
@@ -236,7 +243,7 @@ export function ProductQuickAdd({
 
           {unitMatches.length > 0 && (
             <GroupLabel className={productMatches.length > 0 ? 'border-t border-border' : undefined}>
-              Serials
+              In-stock serials
             </GroupLabel>
           )}
           {unitMatches.map(({ unit, product }, j) => {
@@ -280,7 +287,7 @@ export function ProductQuickAdd({
                 </>
               ) : (
                 <>
-                  <SearchX className="size-4" /> No product or serial matches {text.trim()}
+                  <SearchX className="size-4" /> No product or in-stock serial matches {text.trim()}
                 </>
               )}
             </div>
