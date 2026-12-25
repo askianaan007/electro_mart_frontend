@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Camera, ClipboardList, Loader2, ScanLine, X } from 'lucide-react';
+import { Camera, ClipboardList, CornerDownLeft, Loader2, PackageCheck, ScanLine, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { CameraScanDialog } from '@/components/scan/camera-scan-dialog';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { useValidateSerials } from '@/hooks/use-product-units';
+import { useProductUnits, useValidateSerials } from '@/hooks/use-product-units';
 import type { SerialContext, SerialVerdict, SerialVerdictCode } from '@/lib/api/types';
 import { cleanSerial, parseSerialList, scanBeep, serialFormatProblem, serialKey, SERIAL_LIST_MAX } from '@/lib/serial';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 
 export interface SerialScanState {
   /** Every serial passed the server check for this context. */
@@ -42,6 +44,7 @@ export function SerialScanInput({
   accepted,
   reject,
   placeholder = 'Scan or type a serial, then Enter',
+  suggest,
 }: {
   productId: string;
   context: SerialContext;
@@ -59,6 +62,12 @@ export function SerialScanInput({
   /** Verdicts the server allows in general but this screen doesn't, with the message to show. */
   reject?: Partial<Record<SerialVerdictCode, string>>;
   placeholder?: string;
+  /**
+   * While typing, drop down this product's in-stock serials that match, to
+   * pick with a click or the arrow keys and Enter. Enter without picking still
+   * adds what was typed, so scanners work as before.
+   */
+  suggest?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -67,6 +76,10 @@ export function SerialScanInput({
   const [cameraOpen, setCameraOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastAdded = useRef<string | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState(-1);
 
   const debounced = useDebouncedValue(value, 250);
   const validation = useValidateSerials(
@@ -96,6 +109,23 @@ export function SerialScanInput({
   const problems = useMemo(() => [...verdictByKey.values()].filter((v) => !v.ok), [verdictByKey]);
   const overMax = max !== undefined && value.length > max;
   const full = max !== undefined && value.length >= max;
+  const query = useDebouncedValue(draft.trim(), 200);
+  const showSuggest = !!suggest && !!productId && focused && !dismissed && !disabled && !full;
+  const inStock = useProductUnits(
+    { productId, status: 'IN_STOCK', condition: 'GOOD', search: query || undefined, limit: 8 },
+    showSuggest,
+  );
+  const listed = useMemo(() => new Set(value.map(serialKey)), [value]);
+  const options = useMemo(
+    () => (inStock.data?.data ?? []).filter((u) => !listed.has(serialKey(u.serialNumber))),
+    [inStock.data, listed],
+  );
+  // In-stock matches not already in the list.
+  const left = inStock.data ? inStock.data.meta.total - (inStock.data.data.length - options.length) : 0;
+  const typing = query !== draft.trim() || (inStock.isFetching && !inStock.data);
+  const highlighted = active >= 0 && active < options.length ? options[active] : null;
+  const listId = `serial-suggest-${productId}`;
+
   const ok = value.length === 0 || (settled && !validation.isError && problems.length === 0 && !overMax);
   const pending = value.length > 0 && !settled;
 
@@ -160,6 +190,14 @@ export function SerialScanInput({
     if (!draft.trim()) return;
     addMany([draft]);
     setDraft('');
+    setActive(-1);
+    inputRef.current?.focus();
+  }
+
+  function pick(serial: string) {
+    addMany([serial]);
+    setDraft('');
+    setActive(-1);
     inputRef.current?.focus();
   }
 
@@ -171,27 +209,130 @@ export function SerialScanInput({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <ScanLine className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={inputRef}
-            value={draft}
-            disabled={disabled || full}
-            autoFocus={autoFocus}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={full ? 'All serials scanned' : placeholder}
-            className="pl-8 font-mono"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              // Scanners end with Enter (sometimes Tab); never submit the outer form.
-              if (e.key === 'Enter' || (e.key === 'Tab' && draft.trim())) {
+        <Popover open={showSuggest}>
+          <PopoverAnchor asChild>
+            <div ref={boxRef} className="relative flex-1">
+              <ScanLine className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                ref={inputRef}
+                value={draft}
+                disabled={disabled || full}
+                autoFocus={autoFocus}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={full ? 'All serials scanned' : placeholder}
+                className="pl-8 font-mono"
+                {...(suggest && {
+                  role: 'combobox',
+                  'aria-autocomplete': 'list' as const,
+                  'aria-expanded': showSuggest,
+                  'aria-controls': listId,
+                  'aria-activedescendant': highlighted ? `${listId}-${highlighted.id}` : undefined,
+                })}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setActive(-1);
+                  setDismissed(false);
+                }}
+                onKeyDown={(e) => {
+                  if (showSuggest && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length > 0) {
+                    e.preventDefault();
+                    const n = options.length;
+                    setActive((i) => (e.key === 'ArrowDown' ? (i >= n - 1 ? 0 : i + 1) : i <= 0 ? n - 1 : i - 1));
+                    return;
+                  }
+                  // Scanners end with Enter (sometimes Tab); never submit the outer form.
+                  if (e.key === 'Enter' || (e.key === 'Tab' && draft.trim())) {
+                    e.preventDefault();
+                    if (e.key === 'Enter' && showSuggest && highlighted) pick(highlighted.serialNumber);
+                    else submitDraft();
+                  }
+                }}
+              />
+            </div>
+          </PopoverAnchor>
+          {showSuggest && (
+            <PopoverContent
+              align="start"
+              sideOffset={4}
+              className="w-(--radix-popover-trigger-width) min-w-64 p-1"
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              onCloseAutoFocus={(e) => e.preventDefault()}
+              onEscapeKeyDown={(e) => {
+                // Close only the list, not the dialog around it.
                 e.preventDefault();
-                submitDraft();
-              }
-            }}
-          />
-        </div>
+                setDismissed(true);
+              }}
+              onInteractOutside={(e) => {
+                if (boxRef.current?.contains(e.target as Node)) e.preventDefault();
+              }}
+              // Keep the cursor in the box while picking.
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <PackageCheck className="size-3.5" />
+                  {query ? 'In stock, matching' : 'In stock'}
+                </span>
+                {inStock.data && (
+                  <span className="tabular-nums">
+                    {left} {left === 1 ? 'unit' : 'units'}
+                  </span>
+                )}
+              </div>
+              {typing && options.length === 0 ? (
+                <p className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" /> Looking…
+                </p>
+              ) : inStock.isError ? (
+                <p className="px-2 py-3 text-xs text-destructive">
+                  Couldn&apos;t load the stock, type the serial instead
+                </p>
+              ) : options.length === 0 ? (
+                <div className="px-2 py-3 text-xs">
+                  <p className="font-medium text-foreground">
+                    {query ? 'No in-stock serial matches' : 'No more serials in stock'}
+                  </p>
+                  {draft.trim() && (
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-muted-foreground">
+                      Press <CornerDownLeft className="size-3" /> Enter to add it as typed
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <ul id={listId} role="listbox" aria-label="In-stock serials" className="max-h-64 overflow-y-auto">
+                  {options.map((unit, i) => (
+                    <li
+                      key={unit.id}
+                      id={`${listId}-${unit.id}`}
+                      role="option"
+                      aria-selected={i === active}
+                      onMouseEnter={() => setActive(i)}
+                      onClick={() => pick(unit.serialNumber)}
+                      className={cn(
+                        'flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5',
+                        i === active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted',
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-mono text-sm text-foreground">
+                          <HighlightedSerial serial={unit.serialNumber} search={query} />
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          Received {formatDate(unit.receivedAt)}
+                          {unit.purchase?.invoiceNumber ? ` · bill ${unit.purchase.invoiceNumber}` : ''}
+                        </span>
+                      </span>
+                      {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </PopoverContent>
+          )}
+        </Popover>
         <Button
           type="button"
           variant="outline"
