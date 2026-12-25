@@ -16,6 +16,7 @@ import {
   ReceiptText,
   Search,
   ShoppingBag,
+  Tag,
   Trash2,
   Truck,
   Undo2,
@@ -34,6 +35,15 @@ import { RowActionsMenu, StatusMenuBadge } from '@/components/row-actions';
 import { Rise } from '@/components/admin/dashboard/rise';
 import { ChoiceChips, ClearFiltersButton, DateRangeField, SearchField } from '@/components/filters/list-filters';
 import { SettlementFormDialog } from '@/components/admin/settlement-form-dialog';
+import { PaymentCategoryPicker } from '@/components/admin/payment-category-picker';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { RefundFormDialog } from '@/components/admin/refund-form-dialog';
 import { useRefundRowActions } from '@/components/admin/refund-row-actions';
 import {
@@ -41,6 +51,8 @@ import {
   useSupplierCreditDetail,
   useSupplierSettlements,
   useUpdateChequeStatus,
+  usePaymentCategories,
+  useUpdateSettlementCategory,
 } from '@/hooks/use-credits';
 import { usePurchases } from '@/hooks/use-purchases';
 import { usePurchaseReturns } from '@/hooks/use-purchase-returns';
@@ -377,26 +389,40 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [revertPayment, setRevertPayment] = useState<SupplierPayment | null>(null);
   const [deletePayment, setDeletePayment] = useState<SupplierPayment | null>(null);
+  const [category, setCategory] = useState<string>('all');
+  const [categoryPayment, setCategoryPayment] = useState<SupplierPayment | null>(null);
   const updateChequeStatus = useUpdateChequeStatus();
   const deleteSettlement = useDeleteSettlement();
+  const { data: categories = [] } = usePaymentCategories();
 
-  const active = Number(!!search) + Number(mode !== 'all') + Number(status !== 'all') + Number(!!(from || to));
+  const active =
+    Number(!!search) +
+    Number(mode !== 'all') +
+    Number(status !== 'all') +
+    Number(category !== 'all') +
+    Number(!!(from || to));
   const { data, isLoading, isFetching, isError, error, refetch } = useSupplierSettlements(supplierId, {
     page,
     limit: 10,
     search: debounced || undefined,
     mode: mode === 'all' ? undefined : mode,
     chequeStatus: status === 'all' ? undefined : status,
+    categoryId: category === 'all' ? undefined : category,
     dateFrom: from || undefined,
     dateTo: to || undefined,
     sortBy,
     sortOrder,
   });
+  // Chips for the categories this supplier's payments use, with counts.
+  const counts = new Map((data?.categoryCounts ?? []).map((row) => [row.categoryId ?? 'NONE', row.count]));
+  const usedCategories = categories.filter((c) => (counts.get(c.id) ?? 0) > 0);
+  const uncategorized = counts.get('NONE') ?? 0;
 
   function clear() {
     setSearch('');
     setMode('all');
     setStatus('all');
+    setCategory('all');
     setFrom('');
     setTo('');
     setPage(1);
@@ -453,13 +479,27 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
   }
 
   function actions(payment: SupplierPayment, className?: string) {
-    if (!canDeleteSettlement(payment, now)) return <span className="block size-8" />;
     return (
       <RowActionsMenu
         label="Payment actions"
         className={className}
         groups={[
-          [{ label: 'Delete payment', icon: Trash2, destructive: true, onSelect: () => setDeletePayment(payment) }],
+          [
+            {
+              label: payment.category ? 'Change what it was for' : 'Set what it was for',
+              icon: Tag,
+              onSelect: () => setCategoryPayment(payment),
+            },
+          ],
+          [
+            {
+              label: 'Delete payment',
+              icon: Trash2,
+              destructive: true,
+              hidden: !canDeleteSettlement(payment, now),
+              onSelect: () => setDeletePayment(payment),
+            },
+          ],
         ]}
       />
     );
@@ -467,6 +507,12 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
 
   const paymentLine = (payment: SupplierPayment) => (
     <div className="min-w-0">
+      {payment.category && (
+        <span className="mb-0.5 inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+          <Tag className="size-3 shrink-0" />
+          <span className="truncate">{payment.category.name}</span>
+        </span>
+      )}
       <p className="font-medium text-foreground">
         {MODE_LABEL[payment.mode]}
         {payment.reference && (
@@ -508,6 +554,21 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
           label="Search payments"
           className="xl:max-w-64"
         />
+        {(usedCategories.length > 0 || category !== 'all') && (
+          <ChoiceChips
+            label="For"
+            value={category}
+            onChange={(v) => {
+              setCategory(v);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: 'All' },
+              ...usedCategories.map((c) => ({ value: c.id, label: `${c.name} ${counts.get(c.id) ?? 0}` })),
+              ...(uncategorized > 0 ? [{ value: 'NONE', label: `No category ${uncategorized}` }] : []),
+            ]}
+          />
+        )}
         <ChoiceChips
           label="Paid by"
           value={mode}
@@ -673,6 +734,7 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
         </AlertDialogContent>
       </AlertDialog>
 
+      <PaymentCategoryDialog payment={categoryPayment} onClose={() => setCategoryPayment(null)} />
       <AlertDialog open={!!deletePayment} onOpenChange={(open) => !open && setDeletePayment(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -1014,6 +1076,59 @@ function RefundsTab({
         </>
       )}
       {refundActions.dialogs}
+    </>
+  );
+}
+
+/** Sets or changes what a payment was for. Only the label changes; the balance stays the same. */
+function PaymentCategoryDialog({ payment, onClose }: { payment: SupplierPayment | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!payment} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent title="What was it for" className="max-w-sm">
+        {payment && <PaymentCategoryBody key={payment.id} payment={payment} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PaymentCategoryBody({ payment, onClose }: { payment: SupplierPayment; onClose: () => void }) {
+  const [categoryId, setCategoryId] = useState<string | null>(payment.categoryId ?? payment.category?.id ?? null);
+  const update = useUpdateSettlementCategory();
+  const unchanged = categoryId === (payment.categoryId ?? payment.category?.id ?? null);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>What was it for</DialogTitle>
+        <DialogDescription>
+          {formatCurrency(payment.amount)} paid {formatDate(payment.paymentDate)}. Only the label changes; the balance
+          stays the same
+        </DialogDescription>
+      </DialogHeader>
+      <PaymentCategoryPicker value={categoryId} onChange={(id) => setCategoryId(id)} />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          disabled={unchanged}
+          loading={update.isPending}
+          onClick={() =>
+            update.mutate(
+              { paymentId: payment.id, categoryId },
+              {
+                onSuccess: (saved) => {
+                  toast.success(saved.category ? `Marked as ${saved.category.name}` : 'Category cleared');
+                  onClose();
+                },
+                onError: (e) => toast.error(getErrorMessage(e)),
+              },
+            )
+          }
+        >
+          Save
+        </Button>
+      </DialogFooter>
     </>
   );
 }

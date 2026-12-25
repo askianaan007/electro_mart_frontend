@@ -259,7 +259,18 @@ export interface SupplierPayment {
   /** Cheque settlements; null on older rows. */
   bankName?: string | null;
   remarks: string | null;
+  /** What it was for; null when not set. */
+  categoryId?: string | null;
+  category?: { id: string; name: string } | null;
   createdAt: string;
+}
+
+/** A saved purpose for supplier payments (Transport charge...). */
+export interface SupplierPaymentCategory {
+  id: string;
+  name: string;
+  /** List only: payments that use it, any supplier. */
+  count?: number;
 }
 
 export interface CreditSummaryEntry {

@@ -70,6 +70,7 @@ import type {
   Supplier,
   SupplierCreditDetail,
   SupplierPayment,
+  SupplierPaymentCategory,
   Representative,
   RepresentativeDetail,
   RepresentativeSalesStats,
@@ -740,10 +741,24 @@ export const api = {
         dateTo?: string;
         sortBy?: 'paymentDate' | 'chequeDepositDate';
         sortOrder?: 'asc' | 'desc';
+        categoryId?: string;
       },
     ) =>
       apiClient
-        .get<Paginated<SupplierPayment>>(`/credits/${supplierId}/settlements`, { params: buildParams(params) })
+        .get<
+          Paginated<SupplierPayment> & {
+            categoryCounts?: { categoryId: string | null; count: number; amount: string }[];
+          }
+        >(`/credits/${supplierId}/settlements`, { params: buildParams(params) })
+        .then((r) => r.data),
+    paymentCategories: () =>
+      apiClient.get<SupplierPaymentCategory[]>('/credits/payment-categories').then((r) => r.data),
+    createPaymentCategory: (name: string) =>
+      apiClient.post<SupplierPaymentCategory>('/credits/payment-categories', { name }).then((r) => r.data),
+    deletePaymentCategory: (id: string) => apiClient.delete(`/credits/payment-categories/${id}`).then((r) => r.data),
+    updateSettlementCategory: (paymentId: string, categoryId: string | null) =>
+      apiClient
+        .patch<SupplierPayment>(`/credits/settlements/${paymentId}/category`, { categoryId })
         .then((r) => r.data),
     createSettlement: (
       supplierId: string,
@@ -755,6 +770,7 @@ export const api = {
         chequeDepositDate?: string;
         bankName?: string;
         remarks?: string;
+        categoryId?: string;
         confirmDuplicate?: boolean;
       },
     ) => apiClient.post<SupplierPayment>(`/credits/${supplierId}/settlements`, data).then((r) => r.data),
