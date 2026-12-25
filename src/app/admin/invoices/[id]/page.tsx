@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Mail,
   Pencil,
   PiggyBank,
   Store,
@@ -52,6 +53,7 @@ import { PRIMARY_ACTION, SECONDARY_ACTION } from '@/lib/action-classes';
 import { getErrorMessage } from '@/lib/api/error';
 import type { DealerCreditUse, SalesReturn } from '@/lib/api/types';
 import { PrintButton } from '@/components/print-button';
+import { EnvelopeDialog } from '@/components/admin/envelope-dialog';
 
 const RETURN_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -86,6 +88,7 @@ function InvoiceDetailPageContent() {
   const viewOnly = searchParams.get('view') === 'invoice';
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [returnFormOpen, setReturnFormOpen] = useState(false);
+  const [envelopeOpen, setEnvelopeOpen] = useState(false);
   const [editingReturn, setEditingReturn] = useState<SalesReturn | null>(null);
   const [deletingReturn, setDeletingReturn] = useState<SalesReturn | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -196,7 +199,12 @@ function InvoiceDetailPageContent() {
                   {nextDeposit && (
                     <>
                       {' '}
-                      &middot; {depositOverdue(nextDeposit) ? 'deposit was due' : waitingCheques.length > 1 ? 'next deposit' : 'deposit'}{' '}
+                      &middot;{' '}
+                      {depositOverdue(nextDeposit)
+                        ? 'deposit was due'
+                        : waitingCheques.length > 1
+                          ? 'next deposit'
+                          : 'deposit'}{' '}
                       {formatDate(nextDeposit)}
                     </>
                   )}
@@ -229,6 +237,12 @@ function InvoiceDetailPageContent() {
                 </Link>
               )}
               <PrintButton className={SECONDARY_ACTION} />
+              {invoice.dealer && (
+                <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setEnvelopeOpen(true)}>
+                  <Mail />
+                  Envelope
+                </Button>
+              )}
               {!viewOnly && canUseWallet && (
                 <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setWalletOpen(true)}>
                   <PiggyBank />
@@ -260,20 +274,12 @@ function InvoiceDetailPageContent() {
           <CardContent className="grid gap-2 sm:ml-auto sm:max-w-sm">
             <SummaryRow label="Invoice total" value={formatCurrency(invoice.grandTotal)} />
             {hasReturns && (
-              <SummaryRow
-                label="Returned"
-                value={formatCurrency(returnedAmount)}
-                className="text-destructive"
-              />
+              <SummaryRow label="Returned" value={formatCurrency(returnedAmount)} className="text-destructive" />
             )}
             {hasReturns && <SummaryRow label="Total after returns" value={formatCurrency(money.net)} />}
             <SummaryRow label="Paid" value={formatCurrency(money.paid)} className="text-success" />
             {money.credit > 0 && (
-              <SummaryRow
-                label="Paid from wallet"
-                value={formatCurrency(money.credit)}
-                className="text-success"
-              />
+              <SummaryRow label="Paid from wallet" value={formatCurrency(money.credit)} className="text-success" />
             )}
             <div className="border-t border-border pt-2">
               {money.excess > 0 ? (
@@ -390,125 +396,129 @@ function InvoiceDetailPageContent() {
       )}
 
       {!viewOnly && (
-      <Card className="overflow-hidden print:hidden">
-        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-          <div className="space-y-1">
-            <CardTitle>Returns</CardTitle>
-            <CardDescription>Goods sent back by the customer</CardDescription>
-          </div>
-          {salesReturns && salesReturns.length > 0 && (
-            <Badge variant="warning">
-              {salesReturns.length} return{salesReturns.length === 1 ? '' : 's'}
-            </Badge>
-          )}
-        </CardHeader>
-        <CardContent className="p-0 sm:p-0">
-          {returnsLoading ? (
-            <div className="space-y-2 p-4 pt-0 sm:p-5 sm:pt-0">
-              {Array.from({ length: 2 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
+        <Card className="overflow-hidden print:hidden">
+          <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+            <div className="space-y-1">
+              <CardTitle>Returns</CardTitle>
+              <CardDescription>Goods sent back by the customer</CardDescription>
             </div>
-          ) : !salesReturns || salesReturns.length === 0 ? (
-            <EmptyState
-              icon={Undo2}
-              title="No returns yet"
-              description="Returned goods show here"
-            />
-          ) : (
-            <>
-              <div className="hidden lg:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Return No</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {salesReturns.map((salesReturn) => (
-                      <TableRow key={salesReturn.id}>
-                        <TableCell className="font-medium">{salesReturn.returnNumber}</TableCell>
-                        <TableCell className="whitespace-normal break-words">
-                          {formatDate(salesReturn.returnDate)}
-                        </TableCell>
-                        <TableCell className="whitespace-normal break-words">{salesReturn.reason}</TableCell>
-                        <TableCell className="text-right font-medium tabular-nums text-destructive">
-                          {formatCurrency(salesReturn.totalAmount)}
-                        </TableCell>
-                        <TableCell>
-                          {canEditReturn(salesReturn) && (
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label="Edit return"
-                                onClick={() => setEditingReturn(salesReturn)}
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label="Delete return"
-                                className="text-destructive hover:text-destructive"
-                                onClick={() => setDeletingReturn(salesReturn)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </div>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <div className="space-y-3 p-4 pt-0 lg:hidden">
-                {salesReturns.map((salesReturn) => (
-                  <div key={salesReturn.id} className="rounded-lg border border-border bg-card p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 break-words font-medium">{salesReturn.returnNumber}</span>
-                      <span className="shrink-0 font-semibold tabular-nums text-destructive">
-                        {formatCurrency(salesReturn.totalAmount)}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">{formatDate(salesReturn.returnDate)}</div>
-                    <p className="mt-2 break-words text-sm">{salesReturn.reason}</p>
-                    {canEditReturn(salesReturn) && (
-                      <div className="mt-3 flex justify-end gap-1 border-t border-border pt-3">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label="Edit return"
-                          onClick={() => setEditingReturn(salesReturn)}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label="Delete return"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeletingReturn(salesReturn)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+            {salesReturns && salesReturns.length > 0 && (
+              <Badge variant="warning">
+                {salesReturns.length} return{salesReturns.length === 1 ? '' : 's'}
+              </Badge>
+            )}
+          </CardHeader>
+          <CardContent className="p-0 sm:p-0">
+            {returnsLoading ? (
+              <div className="space-y-2 p-4 pt-0 sm:p-5 sm:pt-0">
+                {Array.from({ length: 2 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
                 ))}
               </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+            ) : !salesReturns || salesReturns.length === 0 ? (
+              <EmptyState icon={Undo2} title="No returns yet" description="Returned goods show here" />
+            ) : (
+              <>
+                <div className="hidden lg:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Return No</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Reason</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {salesReturns.map((salesReturn) => (
+                        <TableRow key={salesReturn.id}>
+                          <TableCell className="font-medium">{salesReturn.returnNumber}</TableCell>
+                          <TableCell className="whitespace-normal break-words">
+                            {formatDate(salesReturn.returnDate)}
+                          </TableCell>
+                          <TableCell className="whitespace-normal break-words">{salesReturn.reason}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums text-destructive">
+                            {formatCurrency(salesReturn.totalAmount)}
+                          </TableCell>
+                          <TableCell>
+                            {canEditReturn(salesReturn) && (
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label="Edit return"
+                                  onClick={() => setEditingReturn(salesReturn)}
+                                >
+                                  <Pencil className="size-3.5" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label="Delete return"
+                                  className="text-destructive hover:text-destructive"
+                                  onClick={() => setDeletingReturn(salesReturn)}
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <div className="space-y-3 p-4 pt-0 lg:hidden">
+                  {salesReturns.map((salesReturn) => (
+                    <div key={salesReturn.id} className="rounded-lg border border-border bg-card p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 break-words font-medium">{salesReturn.returnNumber}</span>
+                        <span className="shrink-0 font-semibold tabular-nums text-destructive">
+                          {formatCurrency(salesReturn.totalAmount)}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">{formatDate(salesReturn.returnDate)}</div>
+                      <p className="mt-2 break-words text-sm">{salesReturn.reason}</p>
+                      {canEditReturn(salesReturn) && (
+                        <div className="mt-3 flex justify-end gap-1 border-t border-border pt-3">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Edit return"
+                            onClick={() => setEditingReturn(salesReturn)}
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label="Delete return"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setDeletingReturn(salesReturn)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <RecordPaymentDialog open={paymentOpen} onOpenChange={setPaymentOpen} invoice={invoice} />
+      {invoice.dealer && (
+        <EnvelopeDialog
+          open={envelopeOpen}
+          onOpenChange={setEnvelopeOpen}
+          fileName={`envelope-${invoice.invoiceNumber}`}
+          receiver={envelopeReceiver(invoice.dealer)}
+        />
+      )}
       <UseWalletCreditDialog
         open={walletOpen}
         onOpenChange={setWalletOpen}
@@ -572,4 +582,20 @@ function InvoiceDetailPageContent() {
       </AlertDialog>
     </div>
   );
+}
+
+/** The customer as the envelope shows them: shop name, address lines, district if the address leaves it out, phone. */
+function envelopeReceiver(dealer: {
+  businessName: string;
+  address: string | null;
+  district: string | null;
+  phone: string;
+}) {
+  const lines = (dealer.address ?? '')
+    .split(/\n/)
+    .map((l) => l.trim().replace(/,$/, ''))
+    .filter(Boolean);
+  const district = dealer.district?.trim();
+  if (district && !lines.some((l) => l.toLowerCase().includes(district.toLowerCase()))) lines.push(district);
+  return { name: dealer.businessName, address: lines, phone: dealer.phone };
 }
