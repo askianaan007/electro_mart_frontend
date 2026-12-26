@@ -13,6 +13,11 @@ const CAPACITY_MIDDLE_PAGE = 24; // Middle page with NO Bill To, NO Summary tota
 const CAPACITY_LAST_PAGE = 15; // Last page with NO Bill To, WITH Summary totals
 const CAPACITY_REPLACEMENT_PAGE = 22; // Warranty replacement rows per plain page (two lines each)
 const CAPACITY_SERIAL_PAGE = 38; // Serial-number rows per plain page (no letterhead)
+// Serials on the front page: one to a row, every row as tall as a product row,
+// so they fit when the last page's empty product rows can hold them plus the
+// heading and header row. Otherwise they go on their own page at the back.
+const FRONT_SERIAL_OVERHEAD_ROWS = 4; // gap, title, table header, with room to spare
+const MIN_PRODUCT_ROWS_WITH_SERIALS = 6; // the products table keeps at least this many rows (filled and empty)
 
 const BILL_TO_RED = '#ED1C24';
 const INFO_BLUE = '#DCEEFB';
@@ -152,9 +157,21 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
   const serialRows = serialGroups.flatMap((group, groupIndex) =>
     group.serials.map((serial) => ({ group, groupIndex, serial })),
   );
+  // A serial with a warranty replacement note takes two lines.
+  const frontRowCost =
+    serialRows.length === 0
+      ? 0
+      : FRONT_SERIAL_OVERHEAD_ROWS + serialRows.reduce((n, row) => n + (row.serial.replacesSerial ? 2 : 1), 0);
+  const lastPage = pages[pages.length - 1];
+  // The products table must keep at least 6 rows; if the serials would squeeze it below that, they go to the back.
+  const spareRows = lastPage.fillerRowsCount - Math.max(0, MIN_PRODUCT_ROWS_WITH_SERIALS - lastPage.items.length);
+  const serialsOnFront = serialRows.length > 0 && frontRowCost <= spareRows;
+  if (serialsOnFront) lastPage.fillerRowsCount -= frontRowCost;
   const serialPages: (typeof serialRows)[] = [];
-  for (let i = 0; i < serialRows.length; i += CAPACITY_SERIAL_PAGE) {
-    serialPages.push(serialRows.slice(i, i + CAPACITY_SERIAL_PAGE));
+  if (!serialsOnFront) {
+    for (let i = 0; i < serialRows.length; i += CAPACITY_SERIAL_PAGE) {
+      serialPages.push(serialRows.slice(i, i + CAPACITY_SERIAL_PAGE));
+    }
   }
   // Rows of one product on a page share merged product cells (rowSpan).
   const groupSpan = (rows: typeof serialRows, rowIndex: number) => {
@@ -172,6 +189,84 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
   }
   const issueDateFormatted = formatInvoiceDate(invoice.createdAt);
   const deliveryDateFormatted = formatInvoiceDate(invoice.order?.deliveredAt);
+
+  // Signature and totals, shown on the last page.
+  const summaryBlock = (
+    <div className="flex items-end">
+      {/* Same widths as the items table: everything left of the Discount columns. */}
+      <div className="w-[63%] text-center">
+        <div className="w-[60mm] border-t border-black" />
+        <p className="mt-1 w-[60mm]">For, Customer Signature</p>
+      </div>
+
+      {/* Labels span the Discount (% + Amount) columns, values the Total Amount column,
+                      so the divider sits on the items table's Discount | Total line. */}
+      <table className="w-[37%] table-fixed border-collapse text-[9px]" style={{ background: INFO_BLUE }}>
+        <colgroup>
+          <col style={{ width: `${(21 / 37) * 100}%` }} />
+          <col style={{ width: `${(16 / 37) * 100}%` }} />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL GROSS AMOUNT</td>
+            <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(subtotal)}</td>
+          </tr>
+          <tr>
+            <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DISCOUNT AMOUNT</td>
+            <td className="border border-black px-1.5 py-1 text-right text-red-600">
+              {discountTotal > 0 ? formatCurrency(discountTotal) : 'None'}
+            </td>
+          </tr>
+          <tr>
+            <td className="border border-black px-1.5 py-1 font-semibold leading-tight">TOTAL DELIVERY COST</td>
+            <td className="border border-black px-1.5 py-1 text-right">None</td>
+          </tr>
+          <tr>
+            <td className="border border-black px-1.5 py-1 font-bold leading-tight">TOTAL NET AMOUNT DUE</td>
+            <td className="border border-black px-1.5 py-1 text-right font-bold">{formatCurrency(grandTotal)}</td>
+          </tr>
+          {showSettlement && (
+            <>
+              {returnedAmount > 0 && (
+                <tr>
+                  <td className="border border-black px-1.5 py-1 font-semibold leading-tight">LESS RETURNS</td>
+                  <td className="border border-black px-1.5 py-1 text-right text-red-600">
+                    {formatCurrency(returnedAmount)}
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <td className="border border-black px-1.5 py-1 font-semibold leading-tight">AMOUNT PAID</td>
+                <td className="border border-black px-1.5 py-1 text-right">
+                  {money.paid > 0 ? formatCurrency(money.paid) : 'None'}
+                </td>
+              </tr>
+              {money.credit > 0 && (
+                <tr>
+                  <td className="border border-black px-1.5 py-1 font-semibold leading-tight">PAID FROM WALLET</td>
+                  <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(money.credit)}</td>
+                </tr>
+              )}
+              <tr>
+                <td className="border border-black px-1.5 py-1 font-bold leading-tight">BALANCE DUE</td>
+                <td className="border border-black px-1.5 py-1 text-right font-bold">{formatCurrency(money.due)}</td>
+              </tr>
+              {money.excess > 0 && (
+                <tr>
+                  <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
+                    EXCESS ADDED TO WALLET
+                  </td>
+                  <td className="border border-black px-1.5 py-1 text-right font-semibold">
+                    {formatCurrency(money.excess)}
+                  </td>
+                </tr>
+              )}
+            </>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div className="invoice-print-wrapper flex flex-col gap-8 print:block print:gap-0">
@@ -292,19 +387,16 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
               )}
 
               {/* Items Table */}
-              <div className="mt-2 flex-1">
+              <div className="mt-2 flex flex-1 flex-col">
                 <table className="w-full border-collapse table-fixed text-[9px]">
                   <thead>
                     <tr className="text-white" style={{ background: TABLE_HEAD_NAVY }}>
                       <th rowSpan={2} className="w-[6%] border border-black px-1.5 py-1 align-middle">
                         S.No
                       </th>
-                      <th rowSpan={2} className="w-[14%] border border-black px-1.5 py-1 text-left align-middle">
-                        Product Code
-                      </th>
                       <th
                         rowSpan={2}
-                        className="w-[24%] border border-black px-1.5 py-1 text-left align-middle truncate"
+                        className="w-[38%] border border-black px-1.5 py-1 text-left align-middle truncate"
                       >
                         Item / Description
                       </th>
@@ -335,9 +427,6 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                       return (
                         <tr key={item.id ?? `item-${globalIndex}`} className="break-inside-avoid">
                           <td className="border border-black px-1.5 py-1 text-center">{globalIndex}</td>
-                          <td className="border border-black px-1.5 py-1 text-left truncate">
-                            {item.product.productCode}
-                          </td>
                           <td className="border border-black px-1.5 py-1 truncate" title={item.product.name}>
                             {item.product.name}
                           </td>
@@ -368,109 +457,68 @@ export function InvoicePrintLayout({ invoice }: { invoice: Invoice }) {
                         <td className="border border-black px-1.5 py-1">&nbsp;</td>
                         <td className="border border-black px-1.5 py-1">&nbsp;</td>
                         <td className="border border-black px-1.5 py-1">&nbsp;</td>
-                        <td className="border border-black px-1.5 py-1">&nbsp;</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+
+                {/* Serials on the front: summary and serials sit together at the bottom, the space goes under the products. */}
+                {page.isLastPage && serialsOnFront && <div className="mt-auto pt-3">{summaryBlock}</div>}
+
+                {page.isLastPage && serialsOnFront && (
+                  <div className="pt-5">
+                    <div className="flex items-end justify-between pb-1.5">
+                      <p className="text-[10px] font-bold uppercase">Serial Numbers</p>
+                      <p className="text-[9px] text-gray-600">Keep this invoice for warranty claims</p>
+                    </div>
+                    <table className="w-full border-collapse table-fixed text-[9px]">
+                      <thead>
+                        <tr>
+                          <th className="w-[6%] border border-black px-1.5 py-1">S.No</th>
+                          <th className="w-[40%] border border-black px-1.5 py-1 text-left">Item / Description</th>
+                          <th className="w-[38%] border border-black px-1.5 py-1 text-left">Serial Number</th>
+                          <th className="w-[16%] border border-black px-1.5 py-1">Warranty Until</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {serialRows.map(({ group, serial }, rowIndex) => {
+                          const span = groupSpan(serialRows, rowIndex);
+                          return (
+                            <tr key={serial.id} className="break-inside-avoid">
+                              <td className="border border-black px-1.5 py-1 text-center">{rowIndex + 1}</td>
+                              {span > 0 && (
+                                <td rowSpan={span} className="border border-black px-1.5 py-1 align-top">
+                                  <p className="truncate" title={group.productName}>
+                                    {group.productName}
+                                  </p>
+                                </td>
+                              )}
+                              <td className="border border-black px-1.5 py-1 font-mono break-all">
+                                {serial.serialNumber}
+                                {serial.replacesSerial && (
+                                  <span className="block font-sans">
+                                    Warranty replacement for {serial.replacesSerial}
+                                  </span>
+                                )}
+                              </td>
+                              {/* Left blank on purpose, as on the back page: no warranty date is printed. */}
+                              <td className="border border-black px-1.5 py-1">&nbsp;</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Bottom Footer Details */}
             <div className="mt-3 pb-2 flex flex-shrink-0 flex-col justify-end gap-1">
               {page.isLastPage ? (
-                <div className="flex items-end">
-                  {/* Same widths as the items table: everything left of the Discount columns. */}
-                  <div className="w-[63%] text-center">
-                    <div className="w-[60mm] border-t border-black" />
-                    <p className="mt-1 w-[60mm]">For, Customer Signature</p>
-                  </div>
-
-                  {/* Labels span the Discount (% + Amount) columns, values the Total Amount column,
-                      so the divider sits on the items table's Discount | Total line. */}
-                  <table className="w-[37%] table-fixed border-collapse text-[9px]" style={{ background: INFO_BLUE }}>
-                    <colgroup>
-                      <col style={{ width: `${(21 / 37) * 100}%` }} />
-                      <col style={{ width: `${(16 / 37) * 100}%` }} />
-                    </colgroup>
-                    <tbody>
-                      <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                          TOTAL GROSS AMOUNT
-                        </td>
-                        <td className="border border-black px-1.5 py-1 text-right">{formatCurrency(subtotal)}</td>
-                      </tr>
-                      <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                          TOTAL DISCOUNT AMOUNT
-                        </td>
-                        <td className="border border-black px-1.5 py-1 text-right text-red-600">
-                          {discountTotal > 0 ? formatCurrency(discountTotal) : 'None'}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                          TOTAL DELIVERY COST
-                        </td>
-                        <td className="border border-black px-1.5 py-1 text-right">None</td>
-                      </tr>
-                      <tr>
-                        <td className="border border-black px-1.5 py-1 font-bold leading-tight">
-                          TOTAL NET AMOUNT DUE
-                        </td>
-                        <td className="border border-black px-1.5 py-1 text-right font-bold">
-                          {formatCurrency(grandTotal)}
-                        </td>
-                      </tr>
-                      {showSettlement && (
-                        <>
-                          {returnedAmount > 0 && (
-                            <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                                LESS RETURNS
-                              </td>
-                              <td className="border border-black px-1.5 py-1 text-right text-red-600">
-                                {formatCurrency(returnedAmount)}
-                              </td>
-                            </tr>
-                          )}
-                          <tr>
-                            <td className="border border-black px-1.5 py-1 font-semibold leading-tight">AMOUNT PAID</td>
-                            <td className="border border-black px-1.5 py-1 text-right">
-                              {money.paid > 0 ? formatCurrency(money.paid) : 'None'}
-                            </td>
-                          </tr>
-                          {money.credit > 0 && (
-                            <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                                PAID FROM WALLET
-                              </td>
-                              <td className="border border-black px-1.5 py-1 text-right">
-                                {formatCurrency(money.credit)}
-                              </td>
-                            </tr>
-                          )}
-                          <tr>
-                            <td className="border border-black px-1.5 py-1 font-bold leading-tight">BALANCE DUE</td>
-                            <td className="border border-black px-1.5 py-1 text-right font-bold">
-                              {formatCurrency(money.due)}
-                            </td>
-                          </tr>
-                          {money.excess > 0 && (
-                            <tr>
-                              <td className="border border-black px-1.5 py-1 font-semibold leading-tight">
-                                EXCESS ADDED TO WALLET
-                              </td>
-                              <td className="border border-black px-1.5 py-1 text-right font-semibold">
-                                {formatCurrency(money.excess)}
-                              </td>
-                            </tr>
-                          )}
-                        </>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                serialsOnFront ? null : (
+                  summaryBlock
+                )
               ) : (
                 <div className="flex items-center justify-between border-t border-gray-200 pt-1 text-[9px] italic text-gray-500">
                   <span>Continued on next page...</span>
