@@ -683,7 +683,9 @@ export const api = {
         reason?: string;
       },
     ) => apiClient.patch(`/product-units/${id}`, data).then((r) => r.data),
-    remove: (id: string) => apiClient.delete<{ message: string }>(`/product-units/${id}`).then((r) => r.data),
+    /** Deletes the serial record only; stock counts and orders are unchanged. */
+    remove: (id: string, reason?: string) =>
+      apiClient.delete<{ message: string }>(`/product-units/${id}`, { data: { reason } }).then((r) => r.data),
     setCondition: (id: string, data: { condition: ProductUnitCondition; reason: string }) =>
       apiClient.post(`/product-units/${id}/condition`, data).then((r) => r.data),
     warrantySwap: (

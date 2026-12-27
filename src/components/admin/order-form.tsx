@@ -251,8 +251,12 @@ export function OrderForm({ order }: { order?: Order }) {
   // Edits: serials already on the order, and the call that adds new ones after saving.
   const orderUnits = useOrderUnits(order?.id);
   const assignUnits = useAssignOrderUnits(order?.id ?? '');
-  const assignedFor = (productId: string) =>
+  // Serials already on the order that this edit takes off; saved with the order.
+  const [dropped, setDropped] = useState<string[]>([]);
+  const savedFor = (productId: string) =>
     orderUnits.data?.find((l) => l.productId === productId)?.assigned.map((u) => u.serialNumber) ?? [];
+  /** Serials already on the line that stay after this edit. */
+  const assignedFor = (productId: string) => savedFor(productId).filter((s) => !dropped.includes(s));
   const pending = createOrder.isPending || updateOrder.isPending || assignUnits.isPending;
 
   const defaults = defaultValuesFor(order);
@@ -304,7 +308,9 @@ export function OrderForm({ order }: { order?: Order }) {
   const walletAvailable = wallet?.available ?? 0;
   const walletCredit = useWallet ? Math.min(walletAvailable, grandTotal) : 0;
   const toPay = grandTotal - walletCredit;
-  const assignedSerials = (orderUnits.data ?? []).flatMap((l) => l.assigned.map((u) => u.serialNumber));
+  const assignedSerials = (orderUnits.data ?? [])
+    .flatMap((l) => l.assigned.map((u) => u.serialNumber))
+    .filter((s) => !dropped.includes(s));
   // Everything this order holds: serials picked here plus, on edits, the ones already assigned.
   const allSerials = [...watchedItems.flatMap((item) => item.serials ?? []), ...assignedSerials];
 
@@ -501,19 +507,30 @@ export function OrderForm({ order }: { order?: Order }) {
       };
 
       if (isEdit) {
-        // The order update ignores serials; new ones are added to the saved order right after.
+        // The order update ignores serials; the saved order then gets exactly the
+        // serials kept plus the new ones, so taken-off serials go back in stock.
         const serialLines = values.items
-          .filter((item) => item.serials.length > 0)
+          .filter((item) => item.serials.length > 0 || savedFor(item.productId).some((s) => dropped.includes(s)))
           .map((item) => ({ productId: item.productId, serials: [...assignedFor(item.productId), ...item.serials] }));
         const added = values.items.reduce((n, item) => n + item.serials.length, 0);
+        const removed = values.items.reduce(
+          (n, item) => n + savedFor(item.productId).filter((s) => dropped.includes(s)).length,
+          0,
+        );
+        const serialSummary = [
+          added > 0 && `${added} ${added === 1 ? 'serial' : 'serials'} added`,
+          removed > 0 && `${removed} taken off and back in stock`,
+        ]
+          .filter(Boolean)
+          .join(', ');
         updateOrder.mutate(payload, {
           onSuccess: async (updated) => {
             if (serialLines.length > 0) {
               try {
                 await assignUnits.mutateAsync({ lines: serialLines, idempotencyKey: newIdempotencyKey() });
-                toast.success(`Order updated, ${added} ${added === 1 ? 'serial' : 'serials'} added`);
+                toast.success(`Order updated, ${serialSummary}`);
               } catch (error) {
-                toast.error(`Order updated, but the serials weren't added: ${getErrorMessage(error)}`);
+                toast.error(`Order updated, but the serials weren't saved: ${getErrorMessage(error)}`);
               }
             } else {
               toast.success('Order updated');
@@ -803,6 +820,56 @@ export function OrderForm({ order }: { order?: Order }) {
                                   ? `${line.serials.length} of ${qty} serials added`
                                   : 'Serials can be scanned now or when packing'}
                             </p>
+                          )}
+
+                          {isEdit && product?.trackSerials && savedFor(product.id).length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                {savedFor(product.id).map((serial) => {
+                                  const off = dropped.includes(serial);
+                                  return (
+                                    <span
+                                      key={serial}
+                                      className={cn(
+                                        'inline-flex items-center gap-1 rounded-md border py-0.5 pl-2 pr-0.5 font-mono text-xs',
+                                        off
+                                          ? 'border-dashed border-border bg-muted/40 text-muted-foreground'
+                                          : 'border-border bg-muted/40 text-foreground',
+                                      )}
+                                    >
+                                      <span className={cn(off && 'line-through')}>{serial}</span>
+                                      {off ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => setDropped((d) => d.filter((s) => s !== serial))}
+                                          className="rounded px-1.5 py-0.5 font-sans text-[11px] font-medium text-primary hover:bg-primary/10"
+                                        >
+                                          Undo
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          aria-label={`Take serial ${serial} off this order`}
+                                          onClick={() => setDropped((d) => [...d, serial])}
+                                          className="flex size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                                        >
+                                          <X className="size-3" />
+                                        </button>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                              {savedFor(product.id).some((s) => dropped.includes(s)) && (
+                                <p className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1.5 text-xs text-foreground">
+                                  When you save,{' '}
+                                  {savedFor(product.id)
+                                    .filter((s) => dropped.includes(s))
+                                    .join(', ')}{' '}
+                                  comes off this order and is back in stock, ready to sell again.
+                                </p>
+                              )}
+                            </div>
                           )}
 
                           {line && line.serials.length > 0 && (
