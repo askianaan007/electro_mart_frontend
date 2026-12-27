@@ -933,6 +933,43 @@ export interface SalesReturn {
   }[];
 }
 
+export type ActivityTargetKind =
+  | 'ORDER'
+  | 'INVOICE'
+  | 'CUSTOMER'
+  | 'PRODUCT'
+  | 'PURCHASE'
+  | 'PAYMENT'
+  | 'SUPPLIER'
+  | 'SUPPLIER_PAYMENT'
+  | 'EXPENSE'
+  | 'INVESTMENT'
+  | 'INVESTOR'
+  | 'SALES_RETURN'
+  | 'PURCHASE_RETURN'
+  | 'REPLACEMENT'
+  | 'SERIAL'
+  | 'CATEGORY'
+  | 'BRAND'
+  | 'REPRESENTATIVE'
+  | 'CHEQUE'
+  | 'CHEQUE_IMPORT'
+  | 'REFUND'
+  | 'CASH_ADJUSTMENT'
+  | 'COMMISSION_SETTLEMENT'
+  | 'COMMISSION_RULE'
+  | 'BANNER'
+  | 'ADMIN';
+
+/** What an activity entry points at, looked up by the server. */
+export interface ActivityTarget {
+  kind: ActivityTargetKind;
+  label: string;
+  sublabel: string | null;
+  amount: string | null;
+  href: string | null;
+}
+
 export interface ActivityLog {
   id: string;
   adminId: string;
@@ -941,6 +978,25 @@ export interface ActivityLog {
   targetId: string | null;
   details: string | null;
   createdAt: string;
+  /** The record targetId names; null when it was deleted since. */
+  target?: ActivityTarget | null;
+  /** Records named by id inside details, keyed by that id (lowercase). */
+  mentions?: Record<string, ActivityTarget>;
+}
+
+export interface ActivityLogDetail extends ActivityLog {
+  /** Entries about the same record, newest first (at most 30). */
+  history: ActivityLog[];
+  historyTotal: number;
+}
+
+export interface ActivityLogSummary {
+  today: number;
+  week: number;
+  total: number;
+  /** Deletions, removals, reversals and undos in the last 7 days. */
+  removals: number;
+  activeAdmins: number;
 }
 
 export interface SalesAnalysisRow {
