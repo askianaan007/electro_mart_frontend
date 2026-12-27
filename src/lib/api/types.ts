@@ -984,10 +984,22 @@ export interface ActivityLog {
   mentions?: Record<string, ActivityTarget>;
 }
 
+/** A serial an activity entry changed, from the serial's own history. */
+export interface ActivitySerialChange {
+  unitId: string;
+  serialNumber: string;
+  productName: string;
+  /** ProductUnitEventType, e.g. ASSIGNED_TO_ORDER. */
+  change: string;
+  newlyRegistered: boolean;
+}
+
 export interface ActivityLogDetail extends ActivityLog {
   /** Entries about the same record, newest first (at most 30). */
   history: ActivityLog[];
   historyTotal: number;
+  /** Serials this entry moved; empty when it moved none. */
+  serials?: ActivitySerialChange[];
 }
 
 export interface ActivityLogSummary {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, Check, Clock, Copy, History, Mail, SearchX, UserRound } from 'lucide-react';
+import { ArrowUpRight, Barcode, Check, Clock, Copy, History, Mail, SearchX, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { QueryErrorState } from '@/components/query-error-state';
 import { useActivityLogEntry } from '@/hooks/use-activity-log';
 import { actionLabel, actionTone, moduleOf, TARGET_KIND_LABEL, TONE_STYLE } from '@/lib/activity-actions';
-import type { ActivityLog, ActivityTarget } from '@/lib/api/types';
+import type { ActivityLog, ActivitySerialChange, ActivityTarget } from '@/lib/api/types';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const UUID = /"?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"?/gi;
@@ -188,6 +188,84 @@ export function EntryDetails({ log }: { log: ActivityLog }) {
   );
 }
 
+const SERIAL_CHANGE: Record<string, { label: string; dot: string }> = {
+  ASSIGNED_TO_ORDER: { label: 'Added to the order', dot: 'bg-success' },
+  UNASSIGNED_FROM_ORDER: { label: 'Taken off the order', dot: 'bg-destructive' },
+  MARKED_SOLD: { label: 'Marked sold', dot: 'bg-success' },
+  RETURNED_BY_DEALER: { label: 'Returned by the customer', dot: 'bg-warning' },
+  DEALER_RETURN_REVERSED: { label: 'Customer return undone', dot: 'bg-destructive' },
+  RETURNED_TO_SUPPLIER: { label: 'Sent back to the supplier', dot: 'bg-warning' },
+  SUPPLIER_RETURN_REVERSED: { label: 'Supplier return undone', dot: 'bg-destructive' },
+  SUPPLIER_RETURN_RELINKED: { label: 'Supplier return moved', dot: 'bg-primary' },
+  MARKED_DEFECTIVE: { label: 'Marked defective', dot: 'bg-destructive' },
+  MARKED_GOOD: { label: 'Marked good', dot: 'bg-success' },
+  WARRANTY_SWAP_OUT: { label: 'Taken back under warranty', dot: 'bg-warning' },
+  WARRANTY_SWAP_IN: { label: 'Given as the replacement', dot: 'bg-success' },
+  WRITTEN_OFF: { label: 'Written off', dot: 'bg-destructive' },
+  WRITE_OFF_REVERSED: { label: 'Write off undone', dot: 'bg-primary' },
+  WARRANTY_UPDATED: { label: 'Warranty changed', dot: 'bg-primary' },
+  SERIAL_CORRECTED: { label: 'Serial number corrected', dot: 'bg-primary' },
+  RELEASED_BY_DATA_CLEAR: { label: 'Released when data was cleared', dot: 'bg-muted-foreground' },
+};
+
+const changeStyle = (change: string) =>
+  SERIAL_CHANGE[change] ?? {
+    label: change
+      .replaceAll('_', ' ')
+      .toLowerCase()
+      .replace(/^./, (c) => c.toUpperCase()),
+    dot: 'bg-primary',
+  };
+
+/** The serials an entry moved, grouped by what happened to them. */
+function SerialChanges({ serials }: { serials: ActivitySerialChange[] }) {
+  const groups = new Map<string, ActivitySerialChange[]>();
+  for (const s of serials) groups.set(s.change, [...(groups.get(s.change) ?? []), s]);
+  return (
+    <section className="space-y-2">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+        <Barcode className="size-4 text-muted-foreground" />
+        Serial numbers
+        <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+          {serials.length}
+        </span>
+      </h3>
+      <div className="divide-y divide-border rounded-xl border border-border">
+        {[...groups].map(([change, list]) => {
+          const style = changeStyle(change);
+          return (
+            <div key={change} className="space-y-2 p-3">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', style.dot)} />
+                {style.label}
+              </p>
+              <ul className="space-y-1.5">
+                {list.map((s) => (
+                  <li key={s.unitId}>
+                    <Link
+                      href={`/admin/units/${s.unitId}`}
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <span className="font-mono text-sm font-semibold tracking-wide">{s.serialNumber}</span>
+                      {s.newlyRegistered && (
+                        <span className="rounded-full bg-success/10 px-1.5 text-[11px] font-medium text-success">
+                          Newly registered
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{s.productName}</span>
+                      <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function CopyId({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -328,6 +406,8 @@ export function ActivityEntryDialog({
                 <EntryDetails log={entry} />
               </div>
             </section>
+
+            {detail.data?.serials && detail.data.serials.length > 0 && <SerialChanges serials={detail.data.serials} />}
 
             {entry.targetId && (
               <section className="space-y-2">
