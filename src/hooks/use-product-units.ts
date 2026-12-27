@@ -154,7 +154,7 @@ export function useUpdateUnit(id: string) {
 export function useRemoveUnit() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.productUnits.remove(id),
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => api.productUnits.remove(id, reason),
     onSuccess: () => invalidateUnitRelated(queryClient),
   });
 }

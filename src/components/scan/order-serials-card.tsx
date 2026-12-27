@@ -219,8 +219,8 @@ function OrderLineSerialsBody({ orderId, line, close }: { orderId: string; line:
 
       {removed.length > 0 && (
         <p className="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-foreground">
-          Saving takes {removed.map((u) => u.serialNumber).join(', ')} off this order and puts{' '}
-          {removed.length === 1 ? 'it' : 'them'} back in stock.
+          When you save, {removed.map((u) => u.serialNumber).join(', ')} {removed.length === 1 ? 'comes' : 'come'} off
+          this order and {removed.length === 1 ? 'is' : 'are'} back in stock, ready to sell again.
         </p>
       )}
 

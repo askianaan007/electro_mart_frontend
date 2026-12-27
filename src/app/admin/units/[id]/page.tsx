@@ -35,6 +35,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/page-header';
 import { PageSkeleton } from '@/components/loading-state';
 import { QueryErrorState } from '@/components/query-error-state';
@@ -140,6 +142,19 @@ function Section({
   );
 }
 
+/** History that ties a serial to other records, so it can't be deleted. */
+const DELETE_BLOCKERS = [
+  'RETURNED_BY_DEALER',
+  'DEALER_RETURN_REVERSED',
+  'RETURNED_TO_SUPPLIER',
+  'SUPPLIER_RETURN_REVERSED',
+  'SUPPLIER_RETURN_RELINKED',
+  'WARRANTY_SWAP_IN',
+  'WARRANTY_SWAP_OUT',
+  'WRITTEN_OFF',
+  'WRITE_OFF_REVERSED',
+];
+
 function money(value: string | null | undefined) {
   return value == null ? 'N/A' : formatCurrency(value);
 }
@@ -150,6 +165,7 @@ export default function UnitDetailPage() {
   const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useProductUnit(id);
   const [action, setAction] = useState<ActionKey | null>(null);
   const removeUnit = useRemoveUnit();
+  const [deleteReason, setDeleteReason] = useState('');
 
   if (isError) {
     return (
@@ -166,6 +182,13 @@ export default function UnitDetailPage() {
   const { unit, statusSummary, warranty, currentSale } = data;
   const product = unit.product;
   const neverOnOrder = !data.timeline.some((e) => e.type === 'ASSIGNED_TO_ORDER');
+  // Same rule as the server: only the serial record goes, stock and orders keep their numbers.
+  const canDelete =
+    ['IN_STOCK', 'ALLOCATED', 'SOLD'].includes(unit.status) &&
+    !data.timeline.some((e) => DELETE_BLOCKERS.includes(e.type)) &&
+    !unit.replacedBy &&
+    !unit.replacesUnitId &&
+    !unit.replacementId;
   const inStock = unit.status === 'IN_STOCK';
   const onOrder = (unit.status === 'SOLD' || unit.status === 'ALLOCATED') && !!unit.orderId;
   const awaitingReplacement = unit.status === 'RETURNED_TO_SUPPLIER' && !unit.replacedBy;
@@ -181,16 +204,20 @@ export default function UnitDetailPage() {
   }
 
   function confirmDelete() {
-    removeUnit.mutate(unit.id, {
-      onSuccess: () => {
-        toast.success('Serial removed');
-        router.push('/admin/units');
+    removeUnit.mutate(
+      { id: unit.id, reason: deleteReason.trim() || undefined },
+      {
+        onSuccess: () => {
+          toast.success(`Serial ${unit.serialNumber} deleted, stock unchanged`);
+          if (onOrder && unit.orderId) router.push(`/admin/orders/${unit.orderId}`);
+          else router.push('/admin/units');
+        },
+        onError: (err) => {
+          toast.error(getErrorMessage(err));
+          setAction(null);
+        },
       },
-      onError: (err) => {
-        toast.error(getErrorMessage(err));
-        setAction(null);
-      },
-    });
+    );
   }
 
   return (
@@ -265,11 +292,20 @@ export default function UnitDetailPage() {
                       </DropdownMenuItem>
                     </>
                   )}
-                  {inStock && neverOnOrder && (
-                    <DropdownMenuItem variant="destructive" onClick={() => setAction('delete')}>
-                      <Trash2 className="size-4" />
-                      Remove serial
-                    </DropdownMenuItem>
+                  {canDelete && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => {
+                          setDeleteReason('');
+                          setAction('delete');
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                        Delete serial
+                      </DropdownMenuItem>
+                    </>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -641,12 +677,25 @@ export default function UnitDetailPage() {
       <AlertDialog open={action === 'delete'} onOpenChange={close}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove serial {unit.serialNumber}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete serial {unit.serialNumber}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Only for a serial added by mistake. The unit stays in stock without a serial. The removal stays in the
-              activity log.
+              Only the serial record goes. Stock stays at {product.currentStock ?? 'the same count'}
+              {onOrder && currentSale?.order
+                ? `, and order ${currentSale.order.orderNumber} keeps its quantity and invoice, with one fewer serial to add again later`
+                : ', the unit is just counted without a serial'}
+              . A full copy stays in the activity log.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="delete-serial-reason">Why delete it</Label>
+            <Input
+              id="delete-serial-reason"
+              value={deleteReason}
+              maxLength={300}
+              placeholder="Wrong serial typed"
+              onChange={(e) => setDeleteReason(e.target.value)}
+            />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -654,7 +703,7 @@ export default function UnitDetailPage() {
               disabled={removeUnit.isPending}
               className={buttonVariants({ variant: 'destructive' })}
             >
-              Remove serial
+              Delete serial
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

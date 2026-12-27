@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Fragment, Suspense, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -64,6 +64,8 @@ import { DealerFormDialog } from '@/components/admin/dealer-form-dialog';
 import { ChequeDepositNote, ChequeDetail, PAYMENT_MODE_LABELS } from '@/components/admin/cheque-deposit-note';
 import { useDealer, useDeleteDealer, useResetDealerPassword } from '@/hooks/use-dealers';
 import { useOrders } from '@/hooks/use-orders';
+import { ExpandToggle, OrderLinesPanel } from '@/components/admin/order-lines-panel';
+import { SerialsMissingPill } from '@/components/serials-missing';
 import { useInvoices } from '@/hooks/use-invoices';
 import { usePayments } from '@/hooks/use-payments';
 import { useDealerWallet } from '@/hooks/use-dealer-wallet';
@@ -213,6 +215,10 @@ function DealerDetailPageContent() {
     tab === name ? { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined } : {};
 
   const [editOpen, setEditOpen] = useState(false);
+  // Rows opened with the arrow to show their products and serials.
+  const [openRows, setOpenRows] = useState<string[]>([]);
+  const toggleRow = (id: string) =>
+    setOpenRows((rows) => (rows.includes(id) ? rows.filter((r) => r !== id) : [...rows, id]));
   const [credentials, setCredentials] = useState<{
     username: string;
     temporaryPassword: string;
@@ -558,6 +564,9 @@ function DealerDetailPageContent() {
                   <Table className="min-w-[600px]">
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-10">
+                          <span className="sr-only">Products</span>
+                        </TableHead>
                         <TableHead>Order No</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead className="text-right">Total</TableHead>
@@ -566,27 +575,43 @@ function DealerDetailPageContent() {
                     </TableHeader>
                     <TableBody>
                       {orders.data.map((order) => (
-                        <TableRow
-                          key={order.id}
-                          className="cursor-pointer"
-                          onClick={(e) => openRow(e, `/admin/orders/${order.id}`)}
-                        >
-                          <TableCell>
-                            <Link
-                              href={`/admin/orders/${order.id}`}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {order.orderNumber}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">{formatDate(order.createdAt)}</TableCell>
-                          <TableCell className="text-right font-medium tabular-nums">
-                            {formatCurrency(order.totalAmount)}
-                          </TableCell>
-                          <TableCell>
-                            <OrderStatusBadge status={order.status} />
-                          </TableCell>
-                        </TableRow>
+                        <Fragment key={order.id}>
+                          <TableRow
+                            className={cn('cursor-pointer', openRows.includes(order.id) && 'border-b-0 bg-muted/30')}
+                            onClick={(e) => openRow(e, `/admin/orders/${order.id}`)}
+                          >
+                            <TableCell className="w-10 pr-0">
+                              <ExpandToggle
+                                open={openRows.includes(order.id)}
+                                onToggle={() => toggleRow(order.id)}
+                                label={order.orderNumber}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Link
+                                href={`/admin/orders/${order.id}`}
+                                className="font-medium text-primary hover:underline"
+                              >
+                                {order.orderNumber}
+                              </Link>
+                              <SerialsMissingPill count={order.serialsMissing} className="flex w-fit" />
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">{formatDate(order.createdAt)}</TableCell>
+                            <TableCell className="text-right font-medium tabular-nums">
+                              {formatCurrency(order.totalAmount)}
+                            </TableCell>
+                            <TableCell>
+                              <OrderStatusBadge status={order.status} />
+                            </TableCell>
+                          </TableRow>
+                          {openRows.includes(order.id) && (
+                            <TableRow className="bg-muted/30 hover:bg-muted/30">
+                              <TableCell colSpan={5} className="pb-4 pl-12 pr-5 pt-0">
+                                <OrderLinesPanel orderId={order.id} status={order.status} />
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </Fragment>
                       ))}
                     </TableBody>
                   </Table>
@@ -598,19 +623,34 @@ function DealerDetailPageContent() {
                       onClick={(e) => openRow(e, `/admin/orders/${order.id}`)}
                       className={MOBILE_CARD}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Link
-                          href={`/admin/orders/${order.id}`}
-                          className="min-w-0 break-words text-sm font-medium text-primary hover:underline"
-                        >
-                          {order.orderNumber}
-                        </Link>
-                        <span className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</span>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link
+                            href={`/admin/orders/${order.id}`}
+                            className="break-words text-sm font-medium text-primary hover:underline"
+                          >
+                            {order.orderNumber}
+                          </Link>
+                          <SerialsMissingPill count={order.serialsMissing} className="flex w-fit" />
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</span>
+                          <ExpandToggle
+                            open={openRows.includes(order.id)}
+                            onToggle={() => toggleRow(order.id)}
+                            label={order.orderNumber}
+                          />
+                        </div>
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
                         <OrderStatusBadge status={order.status} />
                         <span className="font-semibold tabular-nums">{formatCurrency(order.totalAmount)}</span>
                       </div>
+                      {openRows.includes(order.id) && (
+                        <div className="border-t border-border pt-2.5">
+                          <OrderLinesPanel orderId={order.id} status={order.status} />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -675,6 +715,9 @@ function DealerDetailPageContent() {
                   <Table className="min-w-[720px]">
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-10">
+                          <span className="sr-only">Products</span>
+                        </TableHead>
                         <TableHead>Invoice No</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead className="text-right">Total</TableHead>
@@ -686,37 +729,55 @@ function DealerDetailPageContent() {
                     <TableBody>
                       {invoices.data.map((invoice) => {
                         const money = invoiceMoney(invoice);
+                        const rowKey = `inv-${invoice.id}`;
+                        const expanded = openRows.includes(rowKey);
                         return (
-                          <TableRow
-                            key={invoice.id}
-                            className="cursor-pointer"
-                            onClick={(e) => openRow(e, `/admin/invoices/${invoice.id}`)}
-                          >
-                            <TableCell>
-                              <Link
-                                href={`/admin/invoices/${invoice.id}`}
-                                className="font-medium text-primary hover:underline"
-                              >
-                                {invoice.invoiceNumber}
-                              </Link>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">{formatDate(invoice.createdAt)}</TableCell>
-                            <TableCell className="text-right font-medium tabular-nums">
-                              {formatCurrency(money.net)}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums text-muted-foreground">
-                              {formatCurrency(money.paid + money.credit)}
-                            </TableCell>
-                            <TableCell className={cn('text-right font-semibold tabular-nums', leftToPayTone(money))}>
-                              {formatCurrency(money.due)}
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex flex-col items-start gap-1">
-                                <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
-                                <ChequeDepositNote invoice={invoice} />
-                              </div>
-                            </TableCell>
-                          </TableRow>
+                          <Fragment key={invoice.id}>
+                            <TableRow
+                              className={cn('cursor-pointer', expanded && 'border-b-0 bg-muted/30')}
+                              onClick={(e) => openRow(e, `/admin/invoices/${invoice.id}`)}
+                            >
+                              <TableCell className="w-10 pr-0">
+                                <ExpandToggle
+                                  open={expanded}
+                                  onToggle={() => toggleRow(rowKey)}
+                                  label={invoice.invoiceNumber}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Link
+                                  href={`/admin/invoices/${invoice.id}`}
+                                  className="font-medium text-primary hover:underline"
+                                >
+                                  {invoice.invoiceNumber}
+                                </Link>
+                                <SerialsMissingPill count={invoice.serialsMissing} className="flex w-fit" />
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">{formatDate(invoice.createdAt)}</TableCell>
+                              <TableCell className="text-right font-medium tabular-nums">
+                                {formatCurrency(money.net)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                                {formatCurrency(money.paid + money.credit)}
+                              </TableCell>
+                              <TableCell className={cn('text-right font-semibold tabular-nums', leftToPayTone(money))}>
+                                {formatCurrency(money.due)}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-col items-start gap-1">
+                                  <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
+                                  <ChequeDepositNote invoice={invoice} />
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                            {expanded && (
+                              <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                <TableCell colSpan={7} className="pb-4 pl-12 pr-5 pt-0">
+                                  <OrderLinesPanel orderId={invoice.orderId} />
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </Fragment>
                         );
                       })}
                     </TableBody>
@@ -731,14 +792,24 @@ function DealerDetailPageContent() {
                         onClick={(e) => openRow(e, `/admin/invoices/${invoice.id}`)}
                         className={MOBILE_CARD}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Link
-                            href={`/admin/invoices/${invoice.id}`}
-                            className="min-w-0 break-words text-sm font-medium text-primary hover:underline"
-                          >
-                            {invoice.invoiceNumber}
-                          </Link>
-                          <span className="text-xs text-muted-foreground">{formatDate(invoice.createdAt)}</span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/admin/invoices/${invoice.id}`}
+                              className="break-words text-sm font-medium text-primary hover:underline"
+                            >
+                              {invoice.invoiceNumber}
+                            </Link>
+                            <SerialsMissingPill count={invoice.serialsMissing} className="flex w-fit" />
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="text-xs text-muted-foreground">{formatDate(invoice.createdAt)}</span>
+                            <ExpandToggle
+                              open={openRows.includes(`inv-${invoice.id}`)}
+                              onToggle={() => toggleRow(`inv-${invoice.id}`)}
+                              label={invoice.invoiceNumber}
+                            />
+                          </div>
                         </div>
                         <div className="flex flex-col items-start gap-1">
                           <PaymentStatusBadge status={displayPaymentStatus(invoice)} />
@@ -762,6 +833,11 @@ function DealerDetailPageContent() {
                             {formatCurrency(money.due)}
                           </span>
                         </div>
+                        {openRows.includes(`inv-${invoice.id}`) && (
+                          <div className="border-t border-border pt-2.5">
+                            <OrderLinesPanel orderId={invoice.orderId} />
+                          </div>
+                        )}
                       </div>
                     );
                   })}
