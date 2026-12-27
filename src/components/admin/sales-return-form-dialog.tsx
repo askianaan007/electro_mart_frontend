@@ -16,13 +16,15 @@ import {
   useOrderUnits,
   useProductUnits,
   useSerialSuggestions,
+  useWarrantyExchange,
   useWarrantySwapFor,
 } from '@/hooks/use-product-units';
+import { useAllProducts } from '@/hooks/use-products';
 import { HighlightedSerial } from '@/components/scan/highlighted-serial';
 import { getErrorMessage } from '@/lib/api/error';
 import { newIdempotencyKey, serialKey } from '@/lib/serial';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
-import type { Order, OrderUnitLine, ProductUnitCondition, SalesReturn } from '@/lib/api/types';
+import type { Order, OrderUnitLine, Product, ProductUnitCondition, SalesReturn } from '@/lib/api/types';
 
 type Mode = 'CREDIT' | 'WARRANTY';
 type Pick = { condition: ProductUnitCondition; note: string };
@@ -256,7 +258,7 @@ function ReturnBody({
                 onSelect={() => setChosen('WARRANTY')}
                 icon={Repeat2}
                 title="Warranty replacement"
-                text="Defective unit back, new unit out, no money"
+                text="Defective unit back, the same or another product out"
               />
             </div>
           )}
@@ -713,6 +715,11 @@ function WarrantyForm({
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [showErrors, setShowErrors] = useState(false);
   const swap = useWarrantySwapFor();
+  const exchange = useWarrantyExchange(order.id);
+  // Another product, when the same one isn't in stock: the invoice changes by the price difference.
+  const [kind, setKind] = useState<'SAME' | 'OTHER'>('SAME');
+  const [other, setOther] = useState<Product | null>(null);
+  const [price, setPrice] = useState('');
   // Tracked lines with units sold before serials were kept.
   const missing = units.filter((line) => line.product.trackSerials && line.assigned.length < line.required);
   // A serial just added picks its unit once the refreshed list has it.
@@ -746,6 +753,42 @@ function WarrantyForm({
     if (!unit) return toast.error('Pick the defective unit');
     if (!fault.trim()) return toast.error('Say what is wrong with it');
     if (serials.length !== 1) return toast.error('Scan or pick the replacement unit');
+    if (kind === 'OTHER') {
+      const charge = Number(price);
+      if (!other) return toast.error('Pick the product to give instead');
+      if (!Number.isFinite(charge) || charge < 0) return toast.error('Enter what the customer pays for it');
+      exchange.mutate(
+        {
+          unitId: unit.id,
+          replacementProductId: other.id,
+          replacementSerial: serials[0],
+          price: Math.round(charge * 100) / 100,
+          reason: reason.trim(),
+          faultNote: fault.trim(),
+          idempotencyKey,
+        },
+        {
+          onSuccess: (result) => {
+            const change = Number(result.invoiceChange);
+            toast.success(
+              `${unit.serialNumber} exchanged for ${other.name} ${serials[0]}${
+                change > 0
+                  ? `, invoice up by ${formatCurrency(change)}`
+                  : change < 0
+                    ? `, invoice down by ${formatCurrency(-change)}`
+                    : ', invoice unchanged'
+              }`,
+            );
+            close();
+          },
+          onError: (error) => {
+            toast.error(getErrorMessage(error));
+            setIdempotencyKey(newIdempotencyKey());
+          },
+        },
+      );
+      return;
+    }
     swap.mutate(
       {
         id: unit.id,
@@ -864,51 +907,112 @@ function WarrantyForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="swap-new">Replacement unit given to the customer</Label>
-            {serials.length === 1 ? (
-              <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
-                <Check className="size-4 shrink-0 text-success" />
-                <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-foreground">
-                  {serials[0]}
-                </span>
-                <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setSerials([])}>
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <SerialFinder
-                id="swap-new"
-                text={findNew}
-                onTextChange={setFindNew}
-                minChars={2}
-                loading={!fresh}
-                placeholder={`Type or scan a ${unit.productName} serial`}
-                emptyText={`No ${unit.productName} serial matches`}
-                options={newOptions}
-                onPick={(serial) => setSerials([serial])}
-              />
-            )}
-            {serials.length === 0 && !findNew && (inStock.data?.data.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-xs text-muted-foreground">In stock:</span>
-                {inStock
-                  .data!.data.filter((u) => u.id !== unit.id)
-                  .map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => setSerials([u.serialNumber])}
-                      className="rounded-full border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground hover:border-primary hover:text-primary"
-                    >
-                      {u.serialNumber}
-                    </button>
-                  ))}
-              </div>
-            )}
-            {inStock.data && inStock.data.data.length === 0 && (
-              <p className="text-xs text-destructive">No good {unit.productName} in stock to give</p>
-            )}
+            <p className="text-sm font-medium text-foreground">What the customer gets</p>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Replacement">
+              {(
+                [
+                  ['SAME', `Another ${unit.productName}`],
+                  ['OTHER', 'A different product'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === value}
+                  onClick={() => {
+                    setKind(value);
+                    setSerials([]);
+                    setFindNew('');
+                  }}
+                  className={cn(
+                    'truncate rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
+                    kind === value
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
+          {kind === 'OTHER' ? (
+            <OtherProductExchange
+              order={order}
+              unit={unit}
+              product={other}
+              onProduct={(next) => {
+                setOther(next);
+                setSerials([]);
+                setFindNew('');
+                const line = next ? order.items.find((i) => i.productId === next.id) : undefined;
+                setPrice(next ? String(Number(line?.unitPrice ?? next.wholesalePrice)) : '');
+              }}
+              serials={serials}
+              onSerials={setSerials}
+              findNew={findNew}
+              onFindNew={setFindNew}
+              price={price}
+              onPrice={setPrice}
+            />
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="swap-new">Replacement unit given to the customer</Label>
+              {serials.length === 1 ? (
+                <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
+                  <Check className="size-4 shrink-0 text-success" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-foreground">
+                    {serials[0]}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => setSerials([])}>
+                    Change
+                  </Button>
+                </div>
+              ) : (
+                <SerialFinder
+                  id="swap-new"
+                  text={findNew}
+                  onTextChange={setFindNew}
+                  minChars={2}
+                  loading={!fresh}
+                  placeholder={`Type or scan a ${unit.productName} serial`}
+                  emptyText={`No ${unit.productName} serial matches`}
+                  options={newOptions}
+                  onPick={(serial) => setSerials([serial])}
+                />
+              )}
+              {serials.length === 0 && !findNew && (inStock.data?.data.length ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-xs text-muted-foreground">In stock:</span>
+                  {inStock
+                    .data!.data.filter((u) => u.id !== unit.id)
+                    .map((u) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => setSerials([u.serialNumber])}
+                        className="rounded-full border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground hover:border-primary hover:text-primary"
+                      >
+                        {u.serialNumber}
+                      </button>
+                    ))}
+                </div>
+              )}
+              {inStock.data && inStock.data.data.length === 0 && (
+                <p className="text-xs text-destructive">
+                  No good {unit.productName} in stock to give.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setKind('OTHER')}
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Give a different product
+                  </button>
+                </p>
+              )}
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="swap-reason">Reason</Label>
             <Input
@@ -922,7 +1026,7 @@ function WarrantyForm({
         </div>
       )}
 
-      {unit && serials.length === 1 && (
+      {unit && serials.length === 1 && kind === 'SAME' && (
         <div className="grid gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm sm:grid-cols-2">
           <div>
             <p className="text-xs text-muted-foreground">Comes back as defective</p>
@@ -945,8 +1049,13 @@ function WarrantyForm({
         <Button type="button" variant="outline" onClick={close}>
           Cancel
         </Button>
-        <Button type="button" onClick={submit} loading={swap.isPending} disabled={candidates.length === 0}>
-          Replace unit
+        <Button
+          type="button"
+          onClick={submit}
+          loading={swap.isPending || exchange.isPending}
+          disabled={candidates.length === 0}
+        >
+          {kind === 'OTHER' ? 'Exchange unit' : 'Replace unit'}
         </Button>
       </DialogFooter>
     </>
@@ -1054,6 +1163,276 @@ function AddMissingSerial({
         Recorded as sold on {order.orderNumber}
         {order.deliveredAt ? `, delivered ${formatDate(order.deliveredAt)}` : ''}, with warranty from that date.
       </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Warranty replacement with a different product
+
+/**
+ * Pick another product from stock, its serial and what the customer pays
+ * for it. Shows the price gap to the old unit and how the invoice changes:
+ * the price can go down to match the old unit, so nothing more is owed.
+ */
+function OtherProductExchange({
+  order,
+  unit,
+  product,
+  onProduct,
+  serials,
+  onSerials,
+  findNew,
+  onFindNew,
+  price,
+  onPrice,
+}: {
+  order: Order;
+  unit: { id: string; productId: string; productName: string; serialNumber: string };
+  product: Product | null;
+  onProduct: (product: Product | null) => void;
+  serials: string[];
+  onSerials: (serials: string[]) => void;
+  findNew: string;
+  onFindNew: (text: string) => void;
+  price: string;
+  onPrice: (price: string) => void;
+}) {
+  const [findProduct, setFindProduct] = useState('');
+  const products = useAllProducts({ status: 'ACTIVE' });
+  const needle = findProduct.trim().toLowerCase();
+  const choices = (products.data?.data ?? [])
+    .filter((p) => p.trackSerials && p.currentStock > 0 && p.id !== unit.productId)
+    .filter(
+      (p) =>
+        !needle ||
+        p.name.toLowerCase().includes(needle) ||
+        p.productCode.toLowerCase().includes(needle) ||
+        (p.brand ?? '').toLowerCase().includes(needle),
+    )
+    .slice(0, 6);
+
+  const suggestions = useSerialSuggestions(product ? findNew : '');
+  const fresh = !suggestions.isFetching && suggestions.data?.query === compact(findNew);
+  const serialOptions: FinderOption[] = (fresh ? (suggestions.data?.units ?? []) : [])
+    .filter((u) => u.product.id === product?.id)
+    .map((u) => ({
+      key: u.serialNumber,
+      serialNumber: u.serialNumber,
+      sub: u.order ? `On ${u.order.orderNumber}` : u.product.name,
+      disabledReason: u.status !== 'IN_STOCK' ? 'Not in stock' : u.condition !== 'GOOD' ? 'Defective' : undefined,
+    }));
+  const inStock = useProductUnits(
+    { productId: product?.id, status: 'IN_STOCK', condition: 'GOOD', limit: 6 },
+    !!product,
+  );
+
+  const oldNet = Number(order.items.find((i) => i.productId === unit.productId)?.netUnitPrice ?? 0);
+  const line = product ? order.items.find((i) => i.productId === product.id) : undefined;
+  const listPrice = product ? Number(line?.unitPrice ?? product.wholesalePrice) : 0;
+  const charge = price === '' ? NaN : Number(price);
+  const valid = Number.isFinite(charge) && charge >= 0 && charge <= listPrice;
+  const change = valid ? Math.round((charge - oldNet) * 100) / 100 : 0;
+  const matchOld = Math.min(oldNet, listPrice);
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="exchange-product">Product given instead</Label>
+        {product ? (
+          <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
+            <Check className="size-4 shrink-0 text-success" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-foreground">{product.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {product.productCode} · {formatCurrency(listPrice)} · {product.currentStock} in stock
+              </span>
+            </span>
+            <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => onProduct(null)}>
+              Change
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <Input
+              id="exchange-product"
+              value={findProduct}
+              onChange={(e) => setFindProduct(e.target.value)}
+              placeholder="Product name, code or brand"
+              autoComplete="off"
+            />
+            {products.isLoading ? (
+              <Skeleton className="h-24 rounded-lg" />
+            ) : choices.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {needle ? 'No product in stock matches' : 'No other serial-kept product is in stock'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+                {choices.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onProduct(p);
+                        setFindProduct('');
+                      }}
+                      className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{p.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {p.productCode} · {p.currentStock} in stock
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium tabular-nums">
+                        {formatCurrency(p.wholesalePrice)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      {product && (
+        <div className="space-y-1.5">
+          <Label htmlFor="exchange-serial">{product.name} serial given to the customer</Label>
+          {serials.length === 1 ? (
+            <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
+              <Check className="size-4 shrink-0 text-success" />
+              <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-foreground">
+                {serials[0]}
+              </span>
+              <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => onSerials([])}>
+                Change
+              </Button>
+            </div>
+          ) : (
+            <SerialFinder
+              id="exchange-serial"
+              text={findNew}
+              onTextChange={onFindNew}
+              minChars={2}
+              loading={!fresh}
+              placeholder={`Type or scan a ${product.name} serial`}
+              emptyText={`No ${product.name} serial matches`}
+              options={serialOptions}
+              onPick={(serial) => onSerials([serial])}
+            />
+          )}
+          {serials.length === 0 && !findNew && (inStock.data?.data.length ?? 0) > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-xs text-muted-foreground">In stock:</span>
+              {inStock.data!.data.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => onSerials([u.serialNumber])}
+                  className="rounded-full border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground hover:border-primary hover:text-primary"
+                >
+                  {u.serialNumber}
+                </button>
+              ))}
+            </div>
+          )}
+          {inStock.data && inStock.data.data.length === 0 && (
+            <p className="text-xs text-destructive">No serial of {product.name} is in stock and good</p>
+          )}
+        </div>
+      )}
+
+      {product && (
+        <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
+          <p className="text-sm font-semibold text-foreground">Price difference</p>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{unit.productName} cost them</dt>
+            <dd className="text-right tabular-nums">{formatCurrency(oldNet)}</dd>
+            <dt className="text-muted-foreground">{product.name} price</dt>
+            <dd className="text-right tabular-nums">{formatCurrency(listPrice)}</dd>
+            <dt className="font-medium text-foreground">Difference</dt>
+            <dd
+              className={cn(
+                'text-right font-semibold tabular-nums',
+                listPrice - oldNet > 0 ? 'text-warning-foreground dark:text-warning' : 'text-success',
+              )}
+            >
+              {listPrice - oldNet > 0 ? '+' : ''}
+              {formatCurrency(listPrice - oldNet)}
+            </dd>
+          </dl>
+          <div className="space-y-1.5">
+            <Label htmlFor="exchange-price">Customer pays for the {product.name}</Label>
+            <Input
+              id="exchange-price"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={listPrice}
+              step="0.01"
+              value={price}
+              onChange={(e) => onPrice(e.target.value)}
+              aria-invalid={!valid}
+              className="tabular-nums"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => onPrice(String(listPrice))}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-xs font-medium',
+                  charge === listPrice ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:bg-muted',
+                )}
+              >
+                Full price {formatCurrency(listPrice)}
+              </button>
+              <button
+                type="button"
+                onClick={() => onPrice(String(matchOld))}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-xs font-medium',
+                  charge === matchOld ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:bg-muted',
+                )}
+              >
+                Same as the old unit {formatCurrency(matchOld)}
+              </button>
+            </div>
+            {!valid && (
+              <p className="text-xs text-destructive">Enter an amount from 0 up to {formatCurrency(listPrice)}</p>
+            )}
+            {valid && listPrice - charge > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Discount on the {product.name}: {formatCurrency(listPrice - charge)}
+              </p>
+            )}
+          </div>
+          {valid && (
+            <p
+              className={cn(
+                'rounded-lg px-3 py-2 text-sm font-medium',
+                change > 0
+                  ? 'bg-warning/10 text-foreground'
+                  : change < 0
+                    ? 'bg-primary/5 text-foreground'
+                    : 'bg-success/10 text-foreground',
+              )}
+            >
+              {change > 0
+                ? `Invoice ${order.invoice?.invoiceNumber ?? ''} goes up by ${formatCurrency(change)}: the customer owes that much more.`
+                : change < 0
+                  ? `Invoice ${order.invoice?.invoiceNumber ?? ''} goes down by ${formatCurrency(-change)}. If it was already paid, the extra shows as wallet credit.`
+                  : `No price difference: invoice ${order.invoice?.invoiceNumber ?? ''} stays the same.`}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {unit.serialNumber} comes back as a defective {unit.productName} (its stock goes up by 1) and the{' '}
+            {product.name} leaves stock. On the invoice, one {unit.productName} becomes one {product.name}. The new unit
+            keeps the old warranty end date.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
