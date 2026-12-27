@@ -81,7 +81,7 @@ const MODULE_BY_KEY = new Map(ACTIVITY_MODULES.map((m) => [m.key, m]));
 /** First match wins, so the narrower words come first. */
 const MODULE_RULES: [RegExp, ActivityModuleKey][] = [
   [/ACTIVITY_LOG|_COUNTER|EMPTY_DEALER_DATA/, 'system'],
-  [/SERIAL|WARRANTY_SWAP|SUPPLIER_REPLACEMENT/, 'serials'],
+  [/SERIAL|WARRANTY_SWAP|WARRANTY_EXCHANGE|SUPPLIER_REPLACEMENT/, 'serials'],
   [/SUPPLIER_SETTLEMENT/, 'suppliers'],
   [
     /PRODUCT_SCOPE|REPRESENTATIVE|COMMISSION|SETTLEMENT_PAYMENT|_SETTLEMENT$|SETTLEMENT_CHEQUE|COLLECTION|CASH_ADJUSTMENT/,
@@ -133,6 +133,7 @@ const LABELS: Record<string, string> = {
   DELETED_SERIAL_UNITS: 'Deleted serials',
   SET_SERIAL_CONDITION: 'Changed a serial condition',
   WARRANTY_SWAP: 'Swapped a unit under warranty',
+  WARRANTY_EXCHANGE: 'Exchanged a unit for another product',
   REGISTERED_SUPPLIER_REPLACEMENT: 'Registered a supplier replacement',
   // Purchases
   RECORDED_PURCHASE: 'Recorded a purchase',

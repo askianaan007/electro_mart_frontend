@@ -185,6 +185,16 @@ export function useWarrantySwapFor() {
   });
 }
 
+/** Warranty replacement with another product: touches stock, the order, its invoice and the balance. */
+export function useWarrantyExchange(orderId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Parameters<typeof api.salesReturns.warrantyExchange>[1]) =>
+      api.salesReturns.warrantyExchange(orderId, data),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
 export function useSupplierReplacement(id: string) {
   const queryClient = useQueryClient();
   return useMutation({

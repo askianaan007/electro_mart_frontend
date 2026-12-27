@@ -714,6 +714,26 @@ export const api = {
     get: (id: string) => apiClient.get<SalesReturn>(`/sales-returns/${id}`).then((r) => r.data),
     byOrder: (orderId: string) =>
       apiClient.get<SalesReturn[]>(`/sales-returns/by-order/${orderId}`).then((r) => r.data),
+    /** Warranty replacement with another product; the invoice changes by price minus the old unit. */
+    warrantyExchange: (
+      orderId: string,
+      data: {
+        unitId: string;
+        replacementProductId: string;
+        replacementSerial: string;
+        price: number;
+        reason: string;
+        faultNote?: string;
+        idempotencyKey: string;
+      },
+    ) =>
+      apiClient
+        .post<{
+          oldUnitId: string;
+          newUnitId: string;
+          invoiceChange: string;
+        }>(`/sales-returns/warranty-exchange/${orderId}`, data)
+        .then((r) => r.data),
     create: (data: { orderId: string; reason: string; returnDate: string; items: SalesReturnItemInput[] }) =>
       apiClient.post<SalesReturn>('/sales-returns', data).then((r) => r.data),
     update: (
