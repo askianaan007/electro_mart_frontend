@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import type {
   ActivityLog,
+  ActivityLogDetail,
+  ActivityLogSummary,
   ChequeFlowAlerts,
   ChequeFlowEntry,
   ChequeFlowFilters,
@@ -457,6 +459,9 @@ export const api = {
     list: (params: PaginationParams & { action?: string; adminId?: string; dateFrom?: string; dateTo?: string }) =>
       apiClient.get<Paginated<ActivityLog>>('/activity-logs', { params: buildParams(params) }).then((r) => r.data),
     admins: () => apiClient.get<{ id: string; name: string }[]>('/activity-logs/admins').then((r) => r.data),
+    get: (id: string) => apiClient.get<ActivityLogDetail>(`/activity-logs/${id}`).then((r) => r.data),
+    summary: () => apiClient.get<ActivityLogSummary>('/activity-logs/summary').then((r) => r.data),
+    actions: () => apiClient.get<{ action: string; count: number }[]>('/activity-logs/actions').then((r) => r.data),
     clearAll: (password: string) =>
       apiClient
         .delete<{ message: string; count: number }>('/activity-logs', { data: { password } })
