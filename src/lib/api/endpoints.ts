@@ -680,6 +680,8 @@ export const api = {
         notes?: string | null;
         warrantyStartsAt?: string | null;
         warrantyExpiresAt?: string | null;
+        /** The day the customer sold the unit: the warranty runs from it for the product's period. */
+        customerSoldAt?: string;
         reason?: string;
       },
     ) => apiClient.patch(`/product-units/${id}`, data).then((r) => r.data),

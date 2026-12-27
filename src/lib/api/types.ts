@@ -381,7 +381,11 @@ export interface WarrantyReplacement {
     serialNumber: string;
     status: ProductUnitStatus | null;
     warrantyExpiresAt: string | null;
+    /** The replacement's product; differs from `product` after an exchange for another product. */
+    product?: { id: string; name: string } | null;
   } | null;
+  /** Exchange for another product: how much the invoice changed. Null for a plain swap. */
+  invoiceChange?: string | null;
   order: {
     id: string;
     orderNumber: string;

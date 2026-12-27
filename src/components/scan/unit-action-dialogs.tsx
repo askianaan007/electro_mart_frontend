@@ -191,65 +191,165 @@ export function WarrantyDialog({ unit, open, onOpenChange }: DialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Edit warranty"
-      description="Manual dates are kept from now on; later delivery-date changes won't overwrite them."
+      description="Start it from the day the customer sold the unit, or set the dates by hand. Dates set here are kept; later delivery-date changes won't overwrite them."
     >
       <WarrantyBody unit={unit} close={() => onOpenChange(false)} />
     </Frame>
   );
 }
 
+/** Local yyyy-mm-dd plus whole months, the same way the server counts them. */
+function addMonthsLocal(day: string, months: number) {
+  const [y, m, d] = day.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, last));
+  return first;
+}
+
+const showDay = (date: Date | string) =>
+  new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 function WarrantyBody({ unit, close }: BodyProps) {
+  const months = unit.product.warrantyMonths;
+  const [mode, setMode] = useState<'SOLD' | 'MANUAL'>(months ? 'SOLD' : 'MANUAL');
+  const [soldOn, setSoldOn] = useState('');
   const [startsAt, setStartsAt] = useState(dateInput(unit.warrantyStartsAt));
   const [expiresAt, setExpiresAt] = useState(dateInput(unit.warrantyExpiresAt));
   const [reason, setReason] = useState('');
   const update = useUpdateUnit(unit.id);
-  const invalid = !!startsAt && !!expiresAt && expiresAt < startsAt;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
+  const electroMartSale = unit.soldAt
+    ? new Date(unit.soldAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+    : '';
+  const invalid =
+    mode === 'MANUAL'
+      ? !!startsAt && !!expiresAt && expiresAt < startsAt
+      : !soldOn || soldOn > today || (!!electroMartSale && soldOn < electroMartSale);
+  const ends = mode === 'SOLD' && soldOn && months ? addMonthsLocal(soldOn, months) : null;
+  const leftDays = ends ? Math.round((ends.getTime() - Date.parse(today)) / 86_400_000) : null;
+
+  const submit = () =>
+    update.mutate(
+      mode === 'SOLD'
+        ? { customerSoldAt: new Date(soldOn).toISOString(), ...(reason.trim() ? { reason: reason.trim() } : {}) }
+        : {
+            warrantyStartsAt: startsAt ? new Date(startsAt).toISOString() : null,
+            warrantyExpiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+            reason: reason.trim(),
+          },
+      {
+        onSuccess: () => {
+          toast.success(ends ? `Warranty running until ${showDay(ends)}` : 'Warranty updated');
+          close();
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+      },
+    );
+
   return (
     <>
       <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="warranty-start">Starts</Label>
-            <Input id="warranty-start" type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="warranty-end">Expires</Label>
-            <Input id="warranty-end" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-          </div>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="How to set it">
+          {(
+            [
+              ['SOLD', "From the customer's sale date"],
+              ['MANUAL', 'Set dates by hand'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              disabled={value === 'SOLD' && !months}
+              onClick={() => setMode(value)}
+              className={`truncate rounded-md px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                mode === value ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        {invalid && <p className="text-xs text-destructive">Expiry is before the start date</p>}
+
+        {mode === 'SOLD' ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="warranty-sold">Day the customer sold it</Label>
+              <Input
+                id="warranty-sold"
+                type="date"
+                value={soldOn}
+                min={electroMartSale || undefined}
+                max={today}
+                onChange={(e) => setSoldOn(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                From the customer&apos;s bill or the return note. {unit.product.name} has a {months}-month warranty.
+                {electroMartSale && ` Electro Mart sold it on ${showDay(electroMartSale)}.`}
+              </p>
+            </div>
+            {soldOn && invalid && (
+              <p className="text-xs text-destructive">
+                {soldOn > today ? 'The sale date cannot be in the future' : 'That is before Electro Mart sold it'}
+              </p>
+            )}
+            {ends && !invalid && (
+              <div className="grid grid-cols-3 gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm">
+                <div>
+                  <p className="text-xs text-muted-foreground">Starts</p>
+                  <p className="font-medium">{showDay(soldOn)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Ends</p>
+                  <p className="font-medium">{showDay(ends)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Left</p>
+                  <p
+                    className={`font-medium ${leftDays !== null && leftDays < 0 ? 'text-destructive' : 'text-success'}`}
+                  >
+                    {leftDays !== null && leftDays < 0 ? 'Ended' : `${leftDays} days`}
+                  </p>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="warranty-start">Starts</Label>
+                <Input id="warranty-start" type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="warranty-end">Expires</Label>
+                <Input id="warranty-end" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+              </div>
+            </div>
+            {invalid && <p className="text-xs text-destructive">Expiry is before the start date</p>}
+          </>
+        )}
         <div className="space-y-1.5">
-          <Label htmlFor="warranty-reason">Reason</Label>
+          <Label htmlFor="warranty-reason">{mode === 'SOLD' ? 'Note (optional)' : 'Reason'}</Label>
           <Input
             id="warranty-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Extended warranty agreed with customer"
+            placeholder={
+              mode === 'SOLD' ? 'e.g. Bill no. 245 from the customer' : 'e.g. Extended warranty agreed with customer'
+            }
             maxLength={500}
           />
         </div>
       </div>
       <Footer
         close={close}
-        submitLabel="Save warranty"
+        submitLabel={mode === 'SOLD' ? 'Start warranty' : 'Save warranty'}
         pending={update.isPending}
-        disabled={!reason.trim() || invalid}
-        onSubmit={() =>
-          update.mutate(
-            {
-              warrantyStartsAt: startsAt ? new Date(startsAt).toISOString() : null,
-              warrantyExpiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
-              reason: reason.trim(),
-            },
-            {
-              onSuccess: () => {
-                toast.success('Warranty updated');
-                close();
-              },
-              onError: (error) => toast.error(getErrorMessage(error)),
-            },
-          )
-        }
+        disabled={invalid || (mode === 'MANUAL' && !reason.trim())}
+        onSubmit={submit}
       />
     </>
   );

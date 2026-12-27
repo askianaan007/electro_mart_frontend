@@ -1,24 +1,17 @@
 import { formatCurrency } from '@/lib/utils';
 import type { OutstandingInvoice } from '@/lib/api/types';
+import { ageLabel, amount, deliveryAge, pdfDate, pdfFileDate, pdfPhone } from '@/lib/pdf-report-kit';
+import { businessToday } from '@/lib/utils';
 import {
-  ageColour,
-  ageLabel,
-  amount,
-  BLUE_TEXT,
-  deliveryAge,
-  FIRST_PAGE_TOP,
-  less,
-  loadPdf,
-  NEXT_PAGE_TOP,
-  pdfDate,
-  pdfFileDate,
-  pdfPhone,
-  pdfTools,
-  TILE,
-  YELLOW,
-  type SummaryLine,
-  type Tile,
-} from '@/lib/pdf-report-kit';
+  BRAND,
+  drawBrandFooter,
+  drawBrandHeader,
+  drawSectionHeading,
+  loadBrandLogo,
+  TONES,
+  type Rgb,
+  type Tone,
+} from '@/lib/pdf-brand';
 
 // Summed in cents so long lists don't pick up rounding noise.
 const sum = (rows: OutstandingInvoice[], key: 'amount' | 'paid' | 'due') =>
@@ -80,154 +73,220 @@ export function filterDues(invoices: OutstandingInvoice[], minAmount: number) {
   };
 }
 
+/**
+ * Outstanding payments, portrait A4 in the Electro Mart look (see
+ * pdf-brand.ts): the header with the logo on the first page, coloured total
+ * tiles, then two separate parts, Not paid yet (red) and Partly paid
+ * (orange), each listing customers with their invoices in tinted tables.
+ * Ages over 60 days are red, 31 to 60 orange. One navy line, date and page
+ * number at the foot of every page.
+ */
 export async function downloadDealerDuesPdf(
   invoices: OutstandingInvoice[],
   minAmount: number,
   scope: DuesScope = ALL_CUSTOMERS,
 ) {
-  const { doc, autoTable, logo } = await loadPdf();
-  const kit = pdfTools(doc, logo);
+  const [{ default: JsPdf }, { default: autoTable }, logo] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+    loadBrandLogo(),
+  ]);
+  const doc = new JsPdf({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const M = 15;
+  const width = pageWidth - M * 2;
+
   const { dealerCount, all, pending, partial } = filterDues(scopeDues(invoices, scope), minAmount);
-  const over60 = all.filter((r) => {
-    const days = deliveryAge(r.deliveredAt);
-    return days !== null && days > 60;
-  });
+  const over60 = all.filter((r) => (deliveryAge(r.deliveredAt) ?? 0) > 60);
+  const today = pdfDate(businessToday());
+  const top = 16;
+  const bottom = pageHeight - 16;
 
-  // Only lines and tiles that have something in them for this filter.
-  const lines: SummaryLine[] = [];
-  if (pending.length) {
-    lines.push({
-      label: 'Pending invoices, nothing collected yet',
-      entries: pending.length,
-      value: amount(sum(pending, 'amount')),
-    });
-  }
-  if (partial.length) {
-    lines.push(
-      { label: 'Partly paid invoices', entries: partial.length, value: amount(sum(partial, 'amount')) },
-      { label: 'Less: Already paid on partly paid invoices', value: less(sum(partial, 'paid')), colour: BLUE_TEXT },
-    );
-  }
-  lines.push({ label: 'TOTAL TO COLLECT', entries: all.length, value: amount(totalDue(all)), total: true });
-  let y = kit.accountSummary(FIRST_PAGE_TOP, 'Account summary', lines);
-
-  const tiles: Tile[] = [
-    { label: 'Customers', value: String(dealerCount), caption: 'Owing money', colour: TILE.sky },
-    { label: 'Invoices', value: String(all.length), caption: 'Not fully paid', colour: TILE.indigo },
+  let y = drawBrandHeader(doc, logo, 'OUTSTANDING PAYMENTS', M) + 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(...BRAND.grey);
+  const filters = [
+    `As of ${today}`,
+    scopeLabel(scope),
+    `${dealerCount} ${dealerCount === 1 ? 'customer' : 'customers'}`,
+    `${all.length} ${all.length === 1 ? 'invoice' : 'invoices'}`,
   ];
-  // A split by type only helps when both types are present.
-  if (pending.length && partial.length) {
-    tiles.push(
-      { label: 'Pending', value: amount(totalDue(pending)), caption: `${pending.length} invoices`, colour: TILE.navy },
-      {
-        label: 'Partly paid',
-        value: amount(totalDue(partial)),
-        caption: `${partial.length} invoices`,
-        colour: TILE.orange,
-      },
-    );
-  }
-  if (over60.length) {
-    tiles.push({
+  if (minAmount > 0) filters.push(`Owing at least ${formatCurrency(minAmount)}`);
+  doc.text(filters.join('   |   '), M, y);
+  y += 5;
+
+  const invoiceCount = (n: number) => `${n} ${n === 1 ? 'invoice' : 'invoices'}`;
+  // Total tiles: tinted box, coloured edge on the left, label above the figure.
+  const tiles: { label: string; value: string; sub: string; tone: Tone }[] = [
+    { label: 'To collect', value: amount(totalDue(all)), sub: invoiceCount(all.length), tone: 'navy' },
+    { label: 'Not paid yet', value: amount(totalDue(pending)), sub: invoiceCount(pending.length), tone: 'red' },
+    { label: 'Partly paid', value: amount(totalDue(partial)), sub: invoiceCount(partial.length), tone: 'orange' },
+    {
       label: 'Over 60 days',
-      value: amount(totalDue(over60)),
-      caption: `${over60.length} invoices`,
-      colour: TILE.crimson,
-    });
-  }
-  tiles.push({
-    label: 'Total to collect',
-    value: amount(totalDue(all)),
-    caption: 'Owed to you today',
-    colour: TILE.green,
+      value: over60.length ? amount(totalDue(over60)) : 'None',
+      sub: invoiceCount(over60.length),
+      tone: 'red',
+    },
+  ];
+  const gap = 3;
+  const tileW = (width - gap * (tiles.length - 1)) / tiles.length;
+  tiles.forEach((tile, i) => {
+    const x = M + (tileW + gap) * i;
+    const tone = TONES[tile.tone];
+    doc.setFillColor(...tone.head);
+    doc.rect(x, y, tileW, 17, 'F');
+    doc.setFillColor(...tone.bar);
+    doc.rect(x, y, 1.2, 17, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...tone.text);
+    doc.text(tile.label.toUpperCase(), x + 4, y + 5);
+    doc.setFontSize(13);
+    doc.setTextColor(...BRAND.ink);
+    doc.text(tile.value, x + 4, y + 11.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...BRAND.grey);
+    doc.text(tile.sub, x + 4, y + 15.3);
   });
-  y = kit.dashboard(y + 4, 'Outstanding dashboard', tiles);
+  y += 25;
 
-  y += 6;
+  const ageTone = (days: number | null): Rgb =>
+    days === null ? BRAND.grey : days > 60 ? TONES.red.text : days > 30 ? TONES.orange.text : TONES.green.text;
 
-  // Both sections use the same columns so they line up, as in the E-MAX statement.
-  function section(title: string, rows: OutstandingInvoice[]) {
-    // Keep a heading together with the first rows of its table.
-    if (y > kit.pageHeight - 50) {
+  /** One part (not paid yet, or partly paid): a heading with its total, then a small table per customer. */
+  const section = (title: string, rows: OutstandingInvoice[], toneName: Tone, withPaid: boolean) => {
+    const tone = TONES[toneName];
+    if (y + 30 > bottom) {
       doc.addPage();
-      y = NEXT_PAGE_TOP + 2;
+      y = top + 4;
     }
-    y = kit.sectionBar(y, title);
+    drawSectionHeading(doc, `${title} (${rows.length})`, M, y, toneName);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...tone.text);
+    doc.text(amount(totalDue(rows)), pageWidth - M, y, { align: 'right' });
+    y += 3;
     if (rows.length === 0) {
-      kit.text('No invoices.', kit.pageWidth / 2, y + 7, 9, { align: 'center' });
-      y += 16;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(...BRAND.grey);
+      doc.text(withPaid ? 'No invoice is partly paid.' : 'Every invoice has had a payment.', M, y + 5);
+      y += 12;
       return;
     }
+    const head = withPaid
+      ? ['Invoice', 'Delivered', 'Age', 'Amount', 'Paid', 'To collect']
+      : ['Invoice', 'Delivered', 'Age', 'Amount', 'To collect'];
+    const widths = withPaid ? [38, 30, 24, 30, 28, width - 150] : [44, 34, 28, 36, width - 142];
+    const last = head.length - 1;
+    const columnStyles = Object.fromEntries(
+      widths.map((w, i) => [i, { cellWidth: w, halign: i >= 3 ? ('right' as const) : ('left' as const) }]),
+    );
 
-    const columns = ['Invoice Number', 'Delivered Date', 'Age', 'Invoice Amount', 'Paid', 'To Collect'];
-    const last = columns.length - 1;
-
-    const body = groupByDealer(rows).flatMap((list) => {
+    groupByDealer(rows).forEach((list) => {
       const { businessName, phone } = list[0].dealer;
-      return [
-        [
-          { content: `${businessName}     Phone: ${pdfPhone(phone)}`, colSpan: last, styles: kit.groupStyle },
-          { content: amount(totalDue(list)), styles: { ...kit.groupStyle, halign: 'right' as const } },
+      const shownPhone = pdfPhone(phone);
+      const needed = 14 + list.length * 6.5;
+      if (y + needed > bottom && needed < bottom - top - 10) {
+        doc.addPage();
+        y = top;
+      }
+      const days = list.map((r) => deliveryAge(r.deliveredAt));
+      autoTable(doc, {
+        startY: y + 2,
+        head: [
+          [
+            {
+              content: shownPhone !== 'Not available' ? `${businessName}   ·   ${shownPhone}` : businessName,
+              colSpan: last,
+              styles: { halign: 'left', fontSize: 10, textColor: BRAND.navy, fillColor: TONES.navy.head },
+            },
+            {
+              content: amount(totalDue(list)),
+              styles: { halign: 'right', fontSize: 10, textColor: BRAND.navy, fillColor: TONES.navy.head },
+            },
+          ],
+          head.map((text, i) => ({
+            content: text,
+            styles: {
+              halign: i >= 3 ? ('right' as const) : ('left' as const),
+              fillColor: tone.head,
+              textColor: tone.text,
+              fontSize: 8.5,
+            },
+          })),
         ],
-        ...list.map((r) => {
-          const days = deliveryAge(r.deliveredAt);
-          return [
+        body: list.map((r, i) => {
+          const cells: (string | { content: string; styles: Record<string, unknown> })[] = [
             r.invoiceNumber,
             r.deliveredAt ? pdfDate(r.deliveredAt) : 'Not delivered',
-            { content: ageLabel(days), styles: { textColor: ageColour(days), fontStyle: 'bold' as const } },
+            {
+              content: ageLabel(days[i]),
+              styles: { textColor: ageTone(days[i]), fontStyle: (days[i] ?? 0) > 60 ? 'bold' : 'normal' },
+            },
             amount(r.amount),
-            { content: r.paid ? amount(r.paid) : 'None', styles: { textColor: BLUE_TEXT } },
-            { content: amount(r.due), styles: { fontStyle: 'bold' as const } },
           ];
+          if (withPaid) cells.push({ content: amount(r.paid), styles: { textColor: TONES.green.text } });
+          cells.push({ content: amount(r.due), styles: { fontStyle: 'bold', textColor: BRAND.ink } });
+          return cells;
         }),
-      ];
+        theme: 'grid',
+        margin: { left: M, right: M, top, bottom: pageHeight - bottom },
+        showHead: 'everyPage',
+        rowPageBreak: 'avoid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 9.5,
+          textColor: BRAND.ink,
+          lineColor: BRAND.grid,
+          lineWidth: 0.15,
+          cellPadding: { top: 1.6, bottom: 1.6, left: 2, right: 2 },
+          overflow: 'linebreak',
+        },
+        headStyles: { fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: BRAND.zebra },
+        columnStyles,
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2;
     });
+    y += 5;
+  };
 
-    autoTable(doc, {
-      ...kit.tableStyle(y),
-      head: [columns],
-      body,
-      foot: [
-        [
-          { content: `TOTAL ${title.toUpperCase()}`, colSpan: 3, styles: { halign: 'right' as const } },
-          amount(sum(rows, 'amount')),
-          amount(sum(rows, 'paid')),
-          { content: amount(totalDue(rows)), styles: { fillColor: YELLOW } },
-        ],
-      ],
-      columnStyles: {
-        0: { cellWidth: 55 },
-        1: { cellWidth: 45, halign: 'center' },
-        2: { cellWidth: 40, halign: 'center' },
-      },
-      didParseCell: (data) => {
-        // Number columns line up right; labels spanning columns keep their own alignment.
-        if (data.cell.colSpan === 1 && data.column.index >= 3) data.cell.styles.halign = 'right';
-      },
-    });
-    y = kit.lastTableY() + 8;
+  if (all.length === 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(12);
+    doc.setTextColor(...BRAND.grey);
+    doc.text('No customer owes money for this filter.', M, y + 4);
+  } else {
+    section('Not paid yet', pending, 'red', false);
+    section('Partly paid', partial, 'orange', true);
+
+    // Grand total on a navy bar, then the note on what Paid includes.
+    if (y + 20 > bottom) {
+      doc.addPage();
+      y = top;
+    }
+    doc.setFillColor(...BRAND.navy);
+    doc.rect(M, y, width, 9, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.setTextColor(...BRAND.white);
+    doc.text('Total to collect', M + 3, y + 6.2);
+    doc.text(amount(totalDue(all)), pageWidth - M - 3, y + 6.2, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...BRAND.grey);
+    doc.text('Amounts in LKR. Paid includes cheques not yet cleared and wallet credit.', M, y + 14);
   }
 
-  // A section with no invoices is left out; when both are empty, one line says so.
-  if (pending.length) section('Pending Invoices', pending);
-  if (partial.length) section('Partly Paid Invoices', partial);
-  if (!all.length) section('Outstanding Invoices', []);
-
-  kit.closingLine(y, 'TOTAL TO COLLECT', amount(totalDue(all)));
-  kit.finish(
-    'Outstanding Payments',
-    [
-      ...(scope.kind === 'rep'
-        ? ([['Representative', scope.name]] as [string, string][])
-        : scope.kind === 'electroMart'
-          ? ([['Customers of', 'Electro Mart (no representative)']] as [string, string][])
-          : []),
-      ['Customers', String(dealerCount)],
-      ...(minAmount > 0 ? ([['Owing at least', formatCurrency(minAmount)]] as [string, string][]) : []),
-    ],
-    'Amounts in LKR. Paid includes cheques not yet cleared and wallet credit.',
-  );
-
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    drawBrandFooter(doc, M, `Electro Mart Trading · Outstanding payments, ${today}`, `Page ${page} of ${pages}`);
+  }
   const slug =
     scope.kind === 'all'
       ? ''
