@@ -96,7 +96,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     items: [
       { label: 'Suppliers', href: '/admin/suppliers', icon: Factory },
       { label: 'Purchases', href: '/admin/purchases', icon: Truck },
-      { label: 'Credits', href: '/admin/credits', icon: HandCoins },
+      { label: 'Supplier credit', href: '/admin/credits', icon: HandCoins },
       { label: 'Credit Balance', href: '/admin/credit-balance', icon: Scale },
     ],
   },
