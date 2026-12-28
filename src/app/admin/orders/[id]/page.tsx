@@ -11,6 +11,8 @@ import {
   CalendarDays,
   CheckCircle2,
   FastForward,
+  FileDown,
+  ShieldCheck,
   PackageCheck,
   Pencil,
   Receipt,
@@ -60,7 +62,7 @@ import {
 import { useDeleteSalesReturn, useSalesReturnsForOrder } from '@/hooks/use-sales-returns';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { getErrorMessage } from '@/lib/api/error';
-import type { SalesReturn, WarrantyReplacement } from '@/lib/api/types';
+import type { Order, SalesReturn, WarrantyReplacement } from '@/lib/api/types';
 
 const NEXT_STATUS: Record<string, 'PACKED' | 'DELIVERED' | 'COMPLETED' | undefined> = {
   APPROVED: 'PACKED',
@@ -766,7 +768,7 @@ export default function OrderDetailPage() {
               )}
             </div>
           </div>
-          <WarrantyReplacementsCard replacements={order.warrantyReplacements ?? []} />
+          <WarrantyReplacementsCard order={order} replacements={order.warrantyReplacements ?? []} />
         </div>
       </div>
 
@@ -945,8 +947,22 @@ function ReturnSerials({ salesReturn }: { salesReturn: SalesReturn }) {
 }
 
 /** Defective units taken back under warranty, each with the unit given in its place. */
-function WarrantyReplacementsCard({ replacements }: { replacements: WarrantyReplacement[] }) {
+function WarrantyReplacementsCard({ order, replacements }: { order: Order; replacements: WarrantyReplacement[] }) {
+  const [making, setMaking] = useState<string | null>(null);
   if (replacements.length === 0) return null;
+  // Numbered oldest first, so a note keeps its number when more are added.
+  const numberOf = (id: string) => [...replacements].reverse().findIndex((r) => r.id === id) + 1;
+  const download = async (r: WarrantyReplacement) => {
+    setMaking(r.id);
+    try {
+      const { downloadReturnNotePdf, returnNoteFor } = await import('@/lib/return-note-pdf');
+      await downloadReturnNotePdf(returnNoteFor(order, r, numberOf(r.id)));
+    } catch {
+      toast.error('Could not make the return note');
+    } finally {
+      setMaking(null);
+    }
+  };
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <SectionHeader
@@ -955,7 +971,7 @@ function WarrantyReplacementsCard({ replacements }: { replacements: WarrantyRepl
             <Repeat2 aria-hidden="true" className="size-4 text-primary" /> Warranty replacements ({replacements.length})
           </span>
         }
-        description="Defective units taken back and the new units given. Shown on the invoice too."
+        description="Defective units taken back and the new units given. Shown on the invoice too. Give the customer a return note for each."
         className="pb-4"
       />
       <ul className="divide-y divide-border border-t border-border">
@@ -992,9 +1008,25 @@ function WarrantyReplacementsCard({ replacements }: { replacements: WarrantyRepl
                 </p>
               )}
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {r.product.name} · {formatDate(r.date)}
+                {r.replacement?.product && r.replacement.product.id !== r.product.id
+                  ? `${r.replacement.product.name} (was ${r.product.name})`
+                  : r.product.name}{' '}
+                · {formatDate(r.date)}
                 {r.reason && ` · ${r.reason}`}
               </p>
+            </div>
+            <div className="flex flex-wrap gap-2 sm:col-span-3">
+              <Button type="button" variant="outline" size="sm" loading={making === r.id} onClick={() => download(r)}>
+                <FileDown aria-hidden="true" className="size-4" /> Return note PDF
+              </Button>
+              {r.replacement?.id && (
+                <Link
+                  href={`/admin/units/${r.replacement.id}?action=warranty`}
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  <ShieldCheck aria-hidden="true" className="size-4" /> Start warranty
+                </Link>
+              )}
             </div>
           </li>
         ))}

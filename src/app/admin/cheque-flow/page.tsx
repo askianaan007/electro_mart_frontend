@@ -96,7 +96,7 @@ const ALL = '__all__';
 const SOURCE_OPTIONS: Record<ChequeFlowSource, string> = {
   MANUAL: 'Added here',
   PAYMENT: 'Payments',
-  SETTLEMENT: 'Credits',
+  SETTLEMENT: 'Supplier credit',
   REFUND: 'Refunds',
 };
 const STATUS_DOT: Record<ChequeFlowStatus, string> = {

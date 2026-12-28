@@ -63,6 +63,9 @@ export function StockOutSerialsField({
         max={quantity || undefined}
         accepted={accepted}
         onStateChange={onStateChange}
+        // Faulty goods go back to suppliers: suggest the defective units first.
+        suggest
+        suggestCondition={context === 'PURCHASE_RETURN' ? 'DEFECTIVE' : 'GOOD'}
       />
     </div>
   );

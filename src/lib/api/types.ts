@@ -242,7 +242,47 @@ export interface PurchaseReturn {
   isCancellation: boolean;
   items: PurchaseReturnItem[];
   /** Serial units sent back on this return. */
-  units?: { id: string; productId: string; serialNumber: string; condition: ProductUnitCondition }[];
+  units?: {
+    id: string;
+    productId: string;
+    serialNumber: string;
+    condition: ProductUnitCondition;
+    /** The latest fault noted on the unit, if any. */
+    events?: { faultNote: string | null }[];
+  }[];
+  /** CREDIT: value off what is owed; REPLACEMENT: the supplier sends goods instead. */
+  /** PENDING: the supplier has not answered yet. Older rows are CREDIT. */
+  settlement?: 'PENDING' | 'CREDIT' | 'REPLACEMENT';
+  replacements?: PurchaseReturnReplacement[];
+}
+
+/** The price a returned unit is credited at: what Electro Mart paid, never a selling price. */
+export interface PurchasePrice {
+  productId: string;
+  unitCost: string;
+  /** SUPPLIER_BILL: latest bill from this supplier; OTHER_BILL: from another supplier; PRODUCT_COST: no bill found. */
+  source: 'SUPPLIER_BILL' | 'OTHER_BILL' | 'PRODUCT_COST';
+  invoiceNumber: string | null;
+  purchaseDate: string | null;
+}
+
+/** Goods a supplier sent for a return; may be other products at other prices. */
+export interface PurchaseReturnReplacement {
+  id: string;
+  replacementNumber: string;
+  totalAmount: string;
+  receivedDate: string;
+  reference: string | null;
+  notes: string | null;
+  items: {
+    id: string;
+    productId: string;
+    product: { id: string; name: string };
+    quantity: number;
+    unitCost: string;
+    lineTotal: string;
+  }[];
+  units: { id: string; productId: string; serialNumber: string }[];
 }
 
 export interface SupplierPayment {
@@ -381,7 +421,11 @@ export interface WarrantyReplacement {
     serialNumber: string;
     status: ProductUnitStatus | null;
     warrantyExpiresAt: string | null;
+    /** The replacement's product; differs from `product` after an exchange for another product. */
+    product?: { id: string; name: string } | null;
   } | null;
+  /** Exchange for another product: how much the invoice changed. Null for a plain swap. */
+  invoiceChange?: string | null;
   order: {
     id: string;
     orderNumber: string;
@@ -1497,7 +1541,7 @@ export interface ProductUnit {
 export interface ProductUnitListRow extends ProductUnit {
   product: { id: string; name: string; brand: string | null; model: string | null; productCode: string };
   order: { id: string; orderNumber: string; dealer: { businessName: string } } | null;
-  purchase: { id: string; invoiceNumber: string } | null;
+  purchase: { id: string; invoiceNumber: string; supplier?: { id: string; name: string } } | null;
 }
 
 export type UnitTone = 'success' | 'info' | 'warning' | 'purple' | 'muted';

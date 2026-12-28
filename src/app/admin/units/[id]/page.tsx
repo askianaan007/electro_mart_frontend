@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeftRight,
   Ban,
@@ -163,7 +163,11 @@ export default function UnitDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useProductUnit(id);
-  const [action, setAction] = useState<ActionKey | null>(null);
+  // ?action=warranty opens Edit warranty straight away (from the order's warranty replacements).
+  const searchParams = useSearchParams();
+  const [action, setAction] = useState<ActionKey | null>(() =>
+    searchParams.get('action') === 'warranty' ? 'warranty' : null,
+  );
   const removeUnit = useRemoveUnit();
   const [deleteReason, setDeleteReason] = useState('');
 
@@ -192,7 +196,11 @@ export default function UnitDetailPage() {
   const inStock = unit.status === 'IN_STOCK';
   const onOrder = (unit.status === 'SOLD' || unit.status === 'ALLOCATED') && !!unit.orderId;
   const awaitingReplacement = unit.status === 'RETURNED_TO_SUPPLIER' && !unit.replacedBy;
-  const close = (open: boolean) => !open && setAction(null);
+  const close = (open: boolean) => {
+    if (open) return;
+    setAction(null);
+    if (searchParams.get('action')) router.replace(`/admin/units/${id}`);
+  };
 
   function copyLink() {
     try {

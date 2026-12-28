@@ -52,7 +52,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { StandalonePurchaseReturnFormDialog } from '@/components/admin/standalone-purchase-return-form-dialog';
 import { PurchaseReturnsTab, type PurchaseListFilters } from '@/components/admin/purchase-returns-tab';
 import { useDeletePurchase, usePurchases } from '@/hooks/use-purchases';
 import { useAllSuppliers } from '@/hooks/use-suppliers';
@@ -141,7 +140,6 @@ function Purchases() {
   const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
   const [deletingPurchase, setDeletingPurchase] = useState<Purchase | null>(null);
-  const [returnFormOpen, setReturnFormOpen] = useState(false);
   const deletePurchase = useDeletePurchase();
   const { data: suppliers } = useAllSuppliers();
 
@@ -289,9 +287,11 @@ function Purchases() {
         description="Stock bought from suppliers, and goods sent back to them"
         actions={
           <>
-            <Button variant="outline" className={SECONDARY_ACTION} onClick={() => setReturnFormOpen(true)}>
-              <Undo2 />
-              Return to supplier
+            <Button asChild variant="outline" className={SECONDARY_ACTION}>
+              <Link href="/admin/supplier-returns/new">
+                <Undo2 />
+                Return to supplier
+              </Link>
             </Button>
             <Button asChild className={PRIMARY_ACTION}>
               <Link href="/admin/purchases/new">
@@ -545,7 +545,6 @@ function Purchases() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <StandalonePurchaseReturnFormDialog open={returnFormOpen} onOpenChange={setReturnFormOpen} />
     </div>
   );
 }

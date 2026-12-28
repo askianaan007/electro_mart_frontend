@@ -2,7 +2,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Link2, PackageX, Pencil, Search, Trash2, Undo2 } from 'lucide-react';
+import {
+  CalendarDays,
+  ChevronDown,
+  FileDown,
+  HandCoins,
+  Hourglass,
+  Link2,
+  PackageX,
+  Pencil,
+  Repeat2,
+  Search,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -25,7 +38,17 @@ import {
 } from '@/components/ui/alert-dialog';
 import { PurchaseReturnFormDialog } from '@/components/admin/purchase-return-form-dialog';
 import { StandalonePurchaseReturnFormDialog } from '@/components/admin/standalone-purchase-return-form-dialog';
-import { useDeletePurchaseReturn, usePurchaseReturns } from '@/hooks/use-purchase-returns';
+import { ReceiveReplacementDialog } from '@/components/admin/receive-replacement-dialog';
+import { ReturnDateDialog } from '@/components/admin/return-date-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useDeletePurchaseReturn, usePurchaseReturns, useSetReturnSettlement } from '@/hooks/use-purchase-returns';
 import { usePurchase } from '@/hooks/use-purchases';
 import { getErrorMessage } from '@/lib/api/error';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
@@ -58,6 +81,37 @@ export function PurchaseReturnsTab({
 }) {
   const [editingReturn, setEditingReturn] = useState<PurchaseReturn | null>(null);
   const [deletingReturn, setDeletingReturn] = useState<PurchaseReturn | null>(null);
+  const [receiving, setReceiving] = useState<PurchaseReturn | null>(null);
+  const [making, setMaking] = useState<string | null>(null);
+  const [dating, setDating] = useState<PurchaseReturn | null>(null);
+  const setSettlement = useSetReturnSettlement();
+
+  function answer(r: PurchaseReturn, settlement: 'PENDING' | 'CREDIT') {
+    setSettlement.mutate(
+      { id: r.id, settlement },
+      {
+        onSuccess: () =>
+          toast.success(
+            settlement === 'CREDIT'
+              ? `${r.returnNumber}: ${r.supplier?.name ?? 'the supplier'} gave credit of ${formatCurrency(r.totalAmount)}`
+              : `${r.returnNumber} is waiting for the supplier again`,
+          ),
+        onError: (error) => toast.error(getErrorMessage(error)),
+      },
+    );
+  }
+
+  async function downloadNote(r: PurchaseReturn) {
+    setMaking(r.id);
+    try {
+      const { downloadReturnNotePdf, returnNoteForSupplierReturn } = await import('@/lib/return-note-pdf');
+      await downloadReturnNotePdf(returnNoteForSupplierReturn(r));
+    } catch {
+      toast.error('Could not make the return note');
+    } finally {
+      setMaking(null);
+    }
+  }
   const deletePurchaseReturn = useDeletePurchaseReturn();
   // The list only carries a shallow purchase; the edit dialog needs its lines.
   const { data: editingPurchase } = usePurchase(editingReturn?.purchase?.id);
@@ -82,7 +136,12 @@ export function PurchaseReturnsTab({
   // "Now" for the edit window, from the fetch time so render stays pure.
   const now = dataUpdatedAt;
   const canEdit = (r: PurchaseReturn) =>
-    !r.isCancellation && now - new Date(r.createdAt).getTime() <= RETURN_EDIT_WINDOW_MS;
+    !r.isCancellation &&
+    !(r.replacements?.length ?? 0) &&
+    now - new Date(r.createdAt).getTime() <= RETURN_EDIT_WINDOW_MS;
+  // Deleting stays open until the supplier's answer is recorded.
+  const canDelete = (r: PurchaseReturn) =>
+    !r.isCancellation && !(r.replacements?.length ?? 0) && r.settlement === 'PENDING';
 
   function confirmDelete() {
     if (!deletingReturn) return;
@@ -96,30 +155,134 @@ export function PurchaseReturnsTab({
   }
 
   function actions(r: PurchaseReturn, wide?: boolean) {
-    if (!canEdit(r)) return null;
     return (
-      <div className={cn('flex gap-1', wide ? 'border-t border-border pt-2' : 'justify-end')}>
+      <div className={cn('flex flex-wrap gap-1', wide ? 'border-t border-border pt-2' : 'justify-end')}>
         <Button
           size={wide ? 'sm' : 'icon'}
           variant="ghost"
           className={cn(!wide && 'size-8', wide && 'flex-1')}
-          aria-label="Edit return"
-          onClick={() => setEditingReturn(r)}
+          aria-label="Return note PDF"
+          title="Return note PDF, to send with the goods"
+          loading={making === r.id}
+          onClick={() => downloadNote(r)}
         >
-          <Pencil className="size-3.5" />
-          {wide && 'Edit'}
+          <FileDown className="size-3.5" />
+          {wide && 'Return note'}
         </Button>
         <Button
           size={wide ? 'sm' : 'icon'}
           variant="ghost"
-          className={cn('text-destructive hover:text-destructive', !wide && 'size-8', wide && 'flex-1')}
-          aria-label="Delete return"
-          onClick={() => setDeletingReturn(r)}
+          className={cn(!wide && 'size-8', wide && 'flex-1')}
+          aria-label="Change return date"
+          title="Change the return date"
+          onClick={() => setDating(r)}
         >
-          <Trash2 className="size-3.5" />
-          {wide && 'Delete'}
+          <CalendarDays className="size-3.5" />
+          {wide && 'Date'}
         </Button>
+        {!r.isCancellation && answerMenu(r, wide)}
+        {editButtons(r, wide)}
       </div>
+    );
+  }
+
+  /** The supplier's answer: credit or goods, or back to waiting. */
+  function answerMenu(r: PurchaseReturn, wide?: boolean) {
+    const replaced = (r.replacements?.length ?? 0) > 0;
+    const state = replaced ? 'REPLACEMENT' : (r.settlement ?? 'CREDIT');
+    if (state === 'REPLACEMENT')
+      return (
+        <Button
+          size={wide ? 'sm' : 'icon'}
+          variant="ghost"
+          className={cn('text-success hover:text-success', !wide && 'size-8', wide && 'flex-1')}
+          aria-label="Record more replacement goods"
+          title="Record more goods the supplier sent"
+          onClick={() => setReceiving(r)}
+        >
+          <Repeat2 className="size-3.5" />
+          {wide && 'More goods'}
+        </Button>
+      );
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="sm"
+            variant={state === 'PENDING' ? 'outline' : 'ghost'}
+            className={cn('h-8 gap-1 px-2 text-xs', wide && 'flex-1')}
+            loading={setSettlement.isPending && setSettlement.variables?.id === r.id}
+          >
+            {state === 'PENDING' ? 'Supplier answered' : 'Change'}
+            <ChevronDown className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+            What did {r.supplier?.name ?? 'the supplier'} decide?
+          </DropdownMenuLabel>
+          {state === 'PENDING' && (
+            <DropdownMenuItem onSelect={() => answer(r, 'CREDIT')}>
+              <HandCoins />
+              <span>
+                <span className="block">Gave credit</span>
+                <span className="block text-xs text-muted-foreground">
+                  {formatCurrency(r.totalAmount)} stays off what you owe
+                </span>
+              </span>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setReceiving(r)} disabled={state === 'CREDIT'}>
+            <Repeat2 />
+            <span>
+              <span className="block">Sent replacement goods</span>
+              <span className="block text-xs text-muted-foreground">Any product or price</span>
+            </span>
+          </DropdownMenuItem>
+          {state === 'CREDIT' && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => answer(r, 'PENDING')}>
+                <Hourglass />
+                Set back to waiting
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  function editButtons(r: PurchaseReturn, wide?: boolean) {
+    if (!canEdit(r) && !canDelete(r)) return null;
+    return (
+      <>
+        {canEdit(r) && (
+          <Button
+            size={wide ? 'sm' : 'icon'}
+            variant="ghost"
+            className={cn(!wide && 'size-8', wide && 'flex-1')}
+            aria-label="Edit return"
+            onClick={() => setEditingReturn(r)}
+          >
+            <Pencil className="size-3.5" />
+            {wide && 'Edit'}
+          </Button>
+        )}
+        {canDelete(r) && (
+          <Button
+            size={wide ? 'sm' : 'icon'}
+            variant="ghost"
+            className={cn('text-destructive hover:text-destructive', !wide && 'size-8', wide && 'flex-1')}
+            aria-label="Delete return"
+            title="Delete while waiting for the supplier: the goods and serials go back into stock"
+            onClick={() => setDeletingReturn(r)}
+          >
+            <Trash2 className="size-3.5" />
+            {wide && 'Delete'}
+          </Button>
+        )}
+      </>
     );
   }
 
@@ -205,7 +368,7 @@ export function PurchaseReturnsTab({
                     <TableHead>Supplier and reason</TableHead>
                     <TableHead className="w-48">Goods</TableHead>
                     <TableHead className="w-40 text-right">Credit</TableHead>
-                    <TableHead className="w-24" />
+                    <TableHead className="w-56" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -246,7 +409,7 @@ export function PurchaseReturnsTab({
                       {formatCurrency(r.totalAmount)}
                     </p>
                   </div>
-                  {actions(r) && <div className="mt-2">{actions(r, true)}</div>}
+                  <div className="mt-2">{actions(r, true)}</div>
                 </li>
               ))}
             </ul>
@@ -271,13 +434,24 @@ export function PurchaseReturnsTab({
         />
       )}
 
+      <ReceiveReplacementDialog ret={receiving} onOpenChange={(open) => !open && setReceiving(null)} />
+      <ReturnDateDialog ret={dating} onOpenChange={(open) => !open && setDating(null)} />
+
       <AlertDialog open={!!deletingReturn} onOpenChange={(open) => !open && setDeletingReturn(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete return {deletingReturn?.returnNumber}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The goods go back into stock and the {deletingReturn ? formatCurrency(deletingReturn.totalAmount) : ''}{' '}
-              credit from {deletingReturn?.supplier?.name ?? 'the supplier'} is removed. This cannot be undone
+              {deletingReturn && (
+                <>
+                  {deletingReturn.items.reduce((n, i) => n + Number(i.quantity), 0)} unit(s) go back into stock
+                  {deletingReturn.units?.length
+                    ? `, ${deletingReturn.units.length} serial(s) back to In stock with their condition`
+                    : ''}
+                  , and {formatCurrency(deletingReturn.totalAmount)} is added back to what you owe{' '}
+                  {deletingReturn.supplier?.name ?? 'the supplier'}. This cannot be undone.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -311,14 +485,34 @@ function SupplierAndReason({ r }: { r: PurchaseReturn }) {
             Bill {r.purchase.invoiceNumber}
           </Link>
         ) : (
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-            Damaged stock
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            No bill
           </span>
         )}
+        <SettlementBadge r={r} />
       </div>
       <p className="break-words text-sm text-muted-foreground">{r.reason}</p>
     </div>
   );
+}
+
+/** Credit, waiting for the supplier's replacement goods, or what they sent so far. */
+function SettlementBadge({ r }: { r: PurchaseReturn }) {
+  if (r.isCancellation) return null;
+  const received = (r.replacements ?? []).reduce((sum, x) => sum + Number(x.totalAmount), 0);
+  if (received > 0)
+    return (
+      <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
+        Replaced {formatCurrency(received)}
+      </span>
+    );
+  if (r.settlement === 'PENDING' || r.settlement === 'REPLACEMENT')
+    return (
+      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning-foreground dark:text-warning">
+        {r.settlement === 'PENDING' ? 'Waiting for supplier' : 'Waiting for goods'}
+      </span>
+    );
+  return <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Credited</span>;
 }
 
 function Goods({ r }: { r: PurchaseReturn }) {

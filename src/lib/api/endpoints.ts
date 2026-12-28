@@ -64,6 +64,7 @@ import type {
   Product,
   ProductImage,
   Purchase,
+  PurchasePrice,
   PurchaseReturn,
   Role,
   SalesAnalysisRow,
@@ -311,6 +312,20 @@ export const api = {
       returnDate: string;
       items: { productId: string; quantity: number; unitCost?: number; serials?: string[] }[];
     }) => apiClient.post<PurchaseReturn>('/purchase-returns', data).then((r) => r.data),
+    setSettlement: (id: string, settlement: 'PENDING' | 'CREDIT') =>
+      apiClient.patch<PurchaseReturn>(`/purchase-returns/${id}/settlement`, { settlement }).then((r) => r.data),
+    setDate: (id: string, returnDate: string) =>
+      apiClient.patch<PurchaseReturn>(`/purchase-returns/${id}/date`, { returnDate }).then((r) => r.data),
+    receiveReplacement: (
+      id: string,
+      data: {
+        receivedDate: string;
+        reference?: string;
+        notes?: string;
+        items: { productId: string; quantity: number; unitCost: number; serials?: string[] }[];
+        idempotencyKey: string;
+      },
+    ) => apiClient.post<PurchaseReturn>(`/purchase-returns/${id}/replacements`, data).then((r) => r.data),
     update: (
       id: string,
       data: {
@@ -323,6 +338,13 @@ export const api = {
     link: (id: string, purchaseId: string) =>
       apiClient.patch<PurchaseReturn>(`/purchase-returns/${id}/link`, { purchaseId }).then((r) => r.data),
     unlink: (id: string) => apiClient.patch<PurchaseReturn>(`/purchase-returns/${id}/unlink`).then((r) => r.data),
+    /** What Electro Mart paid per unit (latest bill from the supplier, else any bill, else the product cost). */
+    purchasePrices: (productIds: string[], supplierId?: string) =>
+      apiClient
+        .get<PurchasePrice[]>('/purchase-returns/purchase-prices', {
+          params: { productIds: productIds.join(','), ...(supplierId ? { supplierId } : {}) },
+        })
+        .then((r) => r.data),
   },
 
   orders: {
@@ -680,6 +702,8 @@ export const api = {
         notes?: string | null;
         warrantyStartsAt?: string | null;
         warrantyExpiresAt?: string | null;
+        /** The day the customer sold the unit: the warranty runs from it for the product's period. */
+        customerSoldAt?: string;
         reason?: string;
       },
     ) => apiClient.patch(`/product-units/${id}`, data).then((r) => r.data),
@@ -775,6 +799,8 @@ export const api = {
         .get<
           Paginated<SupplierPayment> & {
             categoryCounts?: { categoryId: string | null; count: number; amount: string }[];
+            /** All pages of the filtered list: paid total (bounced cheques left out) and the bounced ones. */
+            filteredTotals?: { count: number; amount: string; bouncedCount: number; bouncedAmount: string };
           }
         >(`/credits/${supplierId}/settlements`, { params: buildParams(params) })
         .then((r) => r.data),
