@@ -248,7 +248,8 @@ export interface PurchaseReturn {
     serialNumber: string;
     condition: ProductUnitCondition;
     /** The latest fault noted on the unit, if any. */
-    events?: { faultNote: string | null }[];
+    /** The newest event with a fault: a warranty fault note, or a Mark defective / Mark good. */
+    events?: { faultNote: string | null; reason?: string | null; type?: string }[];
   }[];
   /** CREDIT: value off what is owed; REPLACEMENT: the supplier sends goods instead. */
   /** PENDING: the supplier has not answered yet. Older rows are CREDIT. */
