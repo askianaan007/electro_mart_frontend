@@ -118,6 +118,12 @@ export function returnNoteFor(order: Order, replacement: WarrantyReplacement, in
 }
 
 /** The reason boxes a free-text return reason ticks; anything else goes on the Other line. */
+/** "display issue" -> "Display issue"; text already in capitals stays as typed. */
+function capitalise(text: string | null | undefined) {
+  const t = text?.trim() ?? '';
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+
 function reasonsFrom(text: string): { reasons: ReasonKey[]; other: string | null } {
   const t = text.toLowerCase();
   const reasons: ReasonKey[] = [];
@@ -142,13 +148,15 @@ export function returnNoteForSupplierReturn(ret: PurchaseReturn): ReturnNoteData
   const returned: ReturnNoteData['returned'] = [];
   for (const item of ret.items) {
     const name = item.product?.name ?? 'Product';
-    const own = units.filter((u) => u.productId === item.productId);
+    const own = units
+      .filter((u) => u.productId === item.productId)
+      .sort((a, b) => a.serialNumber.localeCompare(b.serialNumber));
     for (const unit of own) {
       returned.push({
         description: name,
         serial: unit.serialNumber,
         // The fault noted on the unit (e.g. at the warranty claim), else its condition.
-        extra: unit.events?.[0]?.faultNote?.trim() || (unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'),
+        extra: capitalise(unit.events?.[0]?.faultNote) || (unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'),
         qty: 1,
       });
     }
@@ -464,7 +472,7 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
   longTable(
     [12, 68, 46, 42, 12],
     ['No.', 'Item / Description', 'New Serial No.', note.replacementExtraHead, 'Qty'],
-    padRows(note.replacements.length, supplier ? 3 : 5).map((i) => {
+    padRows(note.replacements.length, supplier ? (note.returned.length > 8 ? 1 : 3) : 5).map((i) => {
       const r = note.replacements[i];
       return [String(i + 1), r?.description ?? '', r?.serial ?? '', '', r ? String(r.qty) : ''];
     }),
@@ -487,8 +495,9 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
   box('Refund', x, y, act('REFUND'), 'green');
 
   // 4. Acknowledgement: heading, table head and three signing rows
-  y += 6.5;
-  need(2.5 + 5.3 + 3 * 6.2 + 1);
+  y += 6;
+  // Ends at most 2.5 mm above the footer line (285 mm).
+  need(2.5 + 5.3 + 3 * 6.2);
   heading('4. Acknowledgement', y);
   table(
     y + 2.5,
