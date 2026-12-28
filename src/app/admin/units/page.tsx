@@ -319,12 +319,12 @@ function SerialUnits() {
                   <Table className="table-fixed">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="w-[22%]">Serial</TableHead>
-                        <TableHead className="w-[26%]">Product</TableHead>
-                        <TableHead className="w-[14%]">Status</TableHead>
-                        <TableHead className="w-[18%]">Customer</TableHead>
+                        <TableHead className="w-[19%]">Serial</TableHead>
+                        <TableHead className="w-[23%]">Product</TableHead>
+                        <TableHead className="w-[19%]">Status</TableHead>
+                        <TableHead className="w-[21%]">Customer</TableHead>
                         <TableHead className="w-[14%]">Warranty</TableHead>
-                        <TableHead className="w-[6%]" />
+                        <TableHead className="w-[4%]" />
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -350,7 +350,7 @@ function SerialUnits() {
                           <TableCell>
                             <ProductCell product={unit.product} />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-normal">
                             <UnitStatusBadge status={unit.status} condition={unit.condition} />
                           </TableCell>
                           <TableCell>
@@ -371,7 +371,7 @@ function SerialUnits() {
                                 </span>
                               </Link>
                             ) : (
-                              <span className="text-xs text-muted-foreground">Not sold</span>
+                              <span className="text-sm text-muted-foreground">Not sold</span>
                             )}
                           </TableCell>
                           <TableCell>

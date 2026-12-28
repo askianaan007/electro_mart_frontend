@@ -20,7 +20,7 @@ export function UnitStatusBadge({
   className?: string;
 }) {
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1">
       <Badge variant={VARIANT[status]} className={className}>
         {UNIT_STATUS_LABEL[status] ?? status}
       </Badge>

@@ -242,7 +242,14 @@ export interface PurchaseReturn {
   isCancellation: boolean;
   items: PurchaseReturnItem[];
   /** Serial units sent back on this return. */
-  units?: { id: string; productId: string; serialNumber: string; condition: ProductUnitCondition }[];
+  units?: {
+    id: string;
+    productId: string;
+    serialNumber: string;
+    condition: ProductUnitCondition;
+    /** The latest fault noted on the unit, if any. */
+    events?: { faultNote: string | null }[];
+  }[];
   /** CREDIT: value off what is owed; REPLACEMENT: the supplier sends goods instead. */
   /** PENDING: the supplier has not answered yet. Older rows are CREDIT. */
   settlement?: 'PENDING' | 'CREDIT' | 'REPLACEMENT';

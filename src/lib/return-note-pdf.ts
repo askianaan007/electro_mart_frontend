@@ -122,7 +122,7 @@ function reasonsFrom(text: string): { reasons: ReasonKey[]; other: string | null
   const t = text.toLowerCase();
   const reasons: ReasonKey[] = [];
   if (/transit|damag|broken|crack/.test(t)) reasons.push('TRANSIT');
-  if (/defect|fault/.test(t)) reasons.push('DEFECT');
+  if (/defect|fault|warranty/.test(t)) reasons.push('DEFECT');
   if (/not working|dead|no power|no display/.test(t)) reasons.push('NOT_WORKING');
   if (/wrong/.test(t)) reasons.push('WRONG');
   if (/excess|extra|over ?stock/.test(t)) reasons.push('EXCESS');
@@ -147,7 +147,8 @@ export function returnNoteForSupplierReturn(ret: PurchaseReturn): ReturnNoteData
       returned.push({
         description: name,
         serial: unit.serialNumber,
-        extra: unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good',
+        // The fault noted on the unit (e.g. at the warranty claim), else its condition.
+        extra: unit.events?.[0]?.faultNote?.trim() || (unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'),
         qty: 1,
       });
     }
