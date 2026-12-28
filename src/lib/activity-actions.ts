@@ -81,6 +81,7 @@ const MODULE_BY_KEY = new Map(ACTIVITY_MODULES.map((m) => [m.key, m]));
 /** First match wins, so the narrower words come first. */
 const MODULE_RULES: [RegExp, ActivityModuleKey][] = [
   [/ACTIVITY_LOG|_COUNTER|EMPTY_DEALER_DATA/, 'system'],
+  [/SUPPLIER_RETURN|PURCHASE_RETURN_DATE|RECEIVED_SUPPLIER_REPLACEMENT/, 'returns'],
   [/SERIAL|WARRANTY_SWAP|WARRANTY_EXCHANGE|SUPPLIER_REPLACEMENT/, 'serials'],
   [/SUPPLIER_SETTLEMENT/, 'suppliers'],
   [
@@ -150,6 +151,9 @@ const LABELS: Record<string, string> = {
   DELETED_PURCHASE_RETURN: 'Deleted a purchase return',
   LINKED_PURCHASE_RETURN: 'Linked a purchase return',
   UNLINKED_PURCHASE_RETURN: 'Unlinked a purchase return',
+  UPDATED_PURCHASE_RETURN_DATE: 'Changed a return date',
+  SET_SUPPLIER_RETURN_SETTLEMENT: "Recorded a supplier's answer to a return",
+  RECEIVED_SUPPLIER_REPLACEMENT: 'Received supplier replacement goods',
   RECORDED_REPLACEMENT_RECEIPT: 'Received a replacement',
   UPDATED_REFUND: 'Edited a refund',
   UPDATED_REFUND_CHEQUE_STATUS: 'Changed a refund cheque',

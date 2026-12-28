@@ -1,5 +1,5 @@
 import type { jsPDF } from 'jspdf';
-import type { Dealer, Order, WarrantyReplacement } from '@/lib/api/types';
+import type { Dealer, Order, PurchaseReturn, WarrantyReplacement } from '@/lib/api/types';
 import {
   BRAND,
   COMPANY,
@@ -26,19 +26,43 @@ const PAGE_W = 210;
 const M = 15;
 const W = PAGE_W - M * 2;
 
+export interface NoteParty {
+  name: string;
+  address: string;
+  phone: string;
+}
+
+export type ReasonKey = 'TRANSIT' | 'DEFECT' | 'NOT_WORKING' | 'WRONG' | 'EXCESS';
+export type ActionKey = 'REPLACEMENT' | 'REPAIR' | 'CREDIT_NOTE' | 'REFUND';
+
 export interface ReturnNoteData {
+  /** CUSTOMER: a customer returning to Electro Mart; SUPPLIER: Electro Mart returning to a supplier. */
+  kind: 'CUSTOMER' | 'SUPPLIER';
   noteNo: string;
+  /** Supplier return: the return's own number, shown beside its value. */
+  returnNumber?: string;
   date: string;
-  customer: { name: string; address: string; phone: string };
+  returnedBy: NoteParty;
+  returnedTo: NoteParty;
+  /** Optional: a supplier return need not name a bill. */
   invoiceNumber: string;
   invoiceDate: string;
-  returned: { description: string; serial: string; qty: number }[];
+  /** Supplier return: what the goods are worth, credited by the supplier. */
+  returnValue: number | null;
+  /** Heading of the fourth column of Items Returned and its value per row ('' = by hand). */
+  returnedExtraHead: string;
+  returned: { description: string; serial: string; extra: string; qty: number }[];
+  reasons: ReasonKey[];
   faultNote: string | null;
   otherReason: string | null;
   replacementDate: string;
+  replacementExtraHead: string;
   replacements: { description: string; serial: string; qty: number }[];
-  /** Invoice change of an exchange for another product; null or 0 = none. */
+  /** Customer exchange: the invoice change. null = left for the hand (no box ticked). */
   priceDifference: number | null;
+  actions: ActionKey[];
+  acknowledgement: { returnedBy: string; receivedBy: string; returnedDate: string; receivedDate: string };
+  footerNote: string;
 }
 
 /** dd.mm.yyyy in Sri Lanka time, as on the paper form. */
@@ -50,35 +74,133 @@ export function noteDate(value: string | Date) {
 const money = (value: number) =>
   Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const ELECTRO_MART: NoteParty = { name: 'Electro Mart Trading', address: COMPANY.address, phone: '076 860 4800' };
+
 /** Builds the note for one warranty replacement on an order. */
 export function returnNoteFor(order: Order, replacement: WarrantyReplacement, index: number): ReturnNoteData {
   const dealer: Dealer = order.dealer;
   const newProduct = replacement.replacement?.product?.name ?? replacement.product.name;
   const reason = replacement.reason?.trim() ?? '';
+  const date = noteDate(replacement.date);
   return {
+    kind: 'CUSTOMER',
     noteNo: `${order.orderNumber.replace(/^ORD-/, '')}-${index}`,
-    date: noteDate(replacement.date),
-    customer: {
-      name: dealer.businessName,
-      address: dealer.address ?? '',
-      phone: dealer.phone ?? '',
-    },
+    date,
+    returnedBy: { name: dealer.businessName, address: dealer.address ?? '', phone: dealer.phone ?? '' },
+    returnedTo: ELECTRO_MART,
     invoiceNumber: order.invoice?.invoiceNumber ?? '',
     invoiceDate: order.invoice ? noteDate(order.invoice.createdAt) : '',
-    returned: [{ description: replacement.product.name, serial: replacement.defective.serialNumber, qty: 1 }],
+    returnValue: null,
+    // The customer's own sale date is written by hand from their bill.
+    returnedExtraHead: 'Sold by Customer On',
+    returned: [
+      { description: replacement.product.name, serial: replacement.defective.serialNumber, extra: '', qty: 1 },
+    ],
+    reasons: ['DEFECT'],
     faultNote: replacement.faultNote?.trim() || null,
     otherReason: reason && !/^warranty claim$/i.test(reason) ? reason : null,
-    replacementDate: noteDate(replacement.date),
+    replacementDate: date,
+    // Written by hand; the warranty is then started on the website from the customer's sale date.
+    replacementExtraHead: 'Warranty Remaining',
     replacements: replacement.replacement
-      ? [
-          {
-            description: newProduct,
-            serial: replacement.replacement.serialNumber,
-            qty: 1,
-          },
-        ]
+      ? [{ description: newProduct, serial: replacement.replacement.serialNumber, qty: 1 }]
       : [],
-    priceDifference: replacement.invoiceChange != null ? Number(replacement.invoiceChange) : null,
+    priceDifference: replacement.invoiceChange != null ? Number(replacement.invoiceChange) : 0,
+    actions: ['REPLACEMENT'],
+    acknowledgement: {
+      returnedBy: dealer.businessName,
+      receivedBy: ELECTRO_MART.name,
+      returnedDate: date,
+      receivedDate: date,
+    },
+    footerNote: 'Sold by Customer On and Warranty Remaining are filled in by hand. Keep this note with the invoice.',
+  };
+}
+
+/** The reason boxes a free-text return reason ticks; anything else goes on the Other line. */
+function reasonsFrom(text: string): { reasons: ReasonKey[]; other: string | null } {
+  const t = text.toLowerCase();
+  const reasons: ReasonKey[] = [];
+  if (/transit|damag|broken|crack/.test(t)) reasons.push('TRANSIT');
+  if (/defect|fault/.test(t)) reasons.push('DEFECT');
+  if (/not working|dead|no power|no display/.test(t)) reasons.push('NOT_WORKING');
+  if (/wrong/.test(t)) reasons.push('WRONG');
+  if (/excess|extra|over ?stock/.test(t)) reasons.push('EXCESS');
+  return { reasons, other: reasons.length === 0 && text.trim() ? text.trim() : null };
+}
+
+/**
+ * Builds the note sent with goods going back to a supplier: Electro Mart
+ * returning, every serial on its own row with its condition, the bill only
+ * when the return is tied to one, the credit value, and the replacement
+ * part left blank for the supplier.
+ */
+export function returnNoteForSupplierReturn(ret: PurchaseReturn): ReturnNoteData {
+  const date = noteDate(ret.returnDate);
+  const supplier = ret.supplier;
+  const units = ret.units ?? [];
+  const returned: ReturnNoteData['returned'] = [];
+  for (const item of ret.items) {
+    const name = item.product?.name ?? 'Product';
+    const own = units.filter((u) => u.productId === item.productId);
+    for (const unit of own) {
+      returned.push({
+        description: name,
+        serial: unit.serialNumber,
+        extra: unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good',
+        qty: 1,
+      });
+    }
+    const rest = Number(item.quantity) - own.length;
+    if (rest > 0) returned.push({ description: name, serial: own.length ? 'Other units' : '', extra: '', qty: rest });
+  }
+  const { reasons, other } = reasonsFrom(ret.reason);
+  const received = ret.replacements ?? [];
+  return {
+    kind: 'SUPPLIER',
+    noteNo: ret.returnNumber.replace(/^PRTN-/, ''),
+    returnNumber: ret.returnNumber,
+    date,
+    returnedBy: ELECTRO_MART,
+    returnedTo: { name: supplier?.name ?? '', address: supplier?.address ?? '', phone: supplier?.phone ?? '' },
+    invoiceNumber: ret.purchase?.invoiceNumber ?? '',
+    invoiceDate: ret.purchase?.purchaseDate ? noteDate(ret.purchase.purchaseDate) : '',
+    returnValue: Number(ret.totalAmount),
+    returnedExtraHead: 'Condition',
+    returned,
+    reasons: reasons.length ? reasons : [],
+    faultNote: null,
+    otherReason: other,
+    // Filled from what the supplier sent so far; blank rows stay for the hand.
+    replacementDate: received.length ? noteDate(received[received.length - 1].receivedDate) : '',
+    replacementExtraHead: 'Remarks',
+    replacements: received.flatMap((rep) => {
+      const rows: { description: string; serial: string; qty: number }[] = [];
+      for (const item of rep.items) {
+        const serials = rep.units.filter((u) => u.productId === item.productId).map((u) => u.serialNumber);
+        serials.forEach((serial) => rows.push({ description: item.product.name, serial, qty: 1 }));
+        if (item.quantity - serials.length > 0)
+          rows.push({ description: item.product.name, serial: '', qty: item.quantity - serials.length });
+      }
+      return rows;
+    }),
+    priceDifference: received.length
+      ? Math.round((received.reduce((s, r) => s + Number(r.totalAmount), 0) - Number(ret.totalAmount)) * 100) / 100
+      : null,
+    // Left blank while the supplier has not decided, for them to tick.
+    actions:
+      ret.settlement === 'REPLACEMENT' || received.length
+        ? ['REPLACEMENT']
+        : ret.settlement === 'CREDIT'
+          ? ['CREDIT_NOTE']
+          : [],
+    acknowledgement: {
+      returnedBy: ELECTRO_MART.name,
+      receivedBy: supplier?.name ?? '',
+      returnedDate: date,
+      receivedDate: '',
+    },
+    footerNote: 'Please send this note back signed with the replacement or credit note.',
   };
 }
 
@@ -86,7 +208,8 @@ export async function downloadReturnNotePdf(note: ReturnNoteData) {
   const [{ default: JsPdf }, logo] = await Promise.all([import('jspdf'), loadBrandLogo()]);
   const doc = new JsPdf({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   drawReturnNote(doc, note, logo);
-  doc.save(`Electro Mart Return Note ${note.noteNo} ${note.date}.pdf`);
+  const who = note.kind === 'SUPPLIER' ? note.returnedTo.name : note.returnedBy.name;
+  doc.save(`Electro Mart Return Note ${note.noteNo} ${who} ${note.date}.pdf`.replace(/[\\/:*?"<>|]+/g, ' '));
 }
 
 export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | null) {
@@ -212,17 +335,47 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
     return y + total;
   };
 
+  const supplier = note.kind === 'SUPPLIER';
+  const prefix = supplier ? 'RN/SUP/' : 'RN/CUS/';
+  // Footer line sits at 285 mm.
+  const BOTTOM = 283;
+  // A long return carries on over more pages: the header only on the first.
+  const need = (height: number) => {
+    if (y + height <= BOTTOM) return;
+    doc.addPage();
+    font('bold', 8.5, GREY);
+    doc.text(`Return note ${prefix}${note.noteNo}, continued`, M, 14);
+    y = 22;
+  };
+  /** A table whose rows run over pages, the head repeated on each. */
+  const longTable = (widths: number[], head: string[], rows: string[][], opts: Parameters<typeof table>[4] = {}) => {
+    let rest = rows;
+    while (rest.length) {
+      need(5.3 * 3);
+      const fit = Math.max(1, Math.floor((BOTTOM - y - 5.3) / 5.3));
+      y = table(y, widths, head, rest.slice(0, fit), opts);
+      rest = rest.slice(fit);
+      if (rest.length) {
+        doc.addPage();
+        font('bold', 8.5, GREY);
+        doc.text(`Return note ${prefix}${note.noteNo}, continued`, M, 14);
+        y = 22;
+      }
+    }
+  };
+  const padRows = (count: number, min: number) => Array.from({ length: Math.max(count, min) }, (_, i) => i);
+
   // One Electro Mart header with the logo and the title bar
   let y = drawBrandHeader(doc, logo, 'RETURN & REPLACEMENT ISSUE NOTE', M);
 
   y = 53;
-  field('Return Note No: RN/CUS/', note.noteNo, M, y, M + 97);
+  field(`Return Note No: ${prefix}`, note.noteNo, M, y, M + 97);
   field('Date:', note.date, M + 136, y, M + W);
   y += 7;
   font('normal', 9.5);
   doc.text('Return Type:', M, y);
-  let x = box('Customer Returning to Electro Mart', M + doc.getTextWidth('Return Type:') + 2.5, y, true);
-  box('Electro Mart Returning to Supplier', x, y, false);
+  let x = box('Customer Returning to Electro Mart', M + doc.getTextWidth('Return Type:') + 2.5, y, !supplier);
+  box('Electro Mart Returning to Supplier', x, y, supplier);
 
   // 1. Parties
   y += 8;
@@ -232,39 +385,52 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
     [45, 67.5, 67.5],
     ['', 'Returned By', 'Returned To'],
     [
-      ['Customer Details', note.customer.name, 'Electro Mart Trading'],
-      ['Address', note.customer.address, COMPANY.address],
-      ['Contact No.', note.customer.phone, '076 860 4800'],
+      [supplier ? 'Name' : 'Customer Details', note.returnedBy.name, note.returnedTo.name],
+      ['Address', note.returnedBy.address, note.returnedTo.address],
+      ['Contact No.', note.returnedBy.phone, note.returnedTo.phone],
     ],
     { labelCol: true },
   );
   y += 6;
-  field('Invoice Ref.:', note.invoiceNumber, M, y, M + 90);
+  field(supplier ? 'Invoice Ref. (if any):' : 'Invoice Ref.:', note.invoiceNumber, M, y, M + 90);
   field('Invoice Date:', note.invoiceDate, M + 136, y, M + W);
+  if (note.returnValue !== null) {
+    y += 7;
+    field('Return Value (LKR):', money(note.returnValue), M, y, M + 90);
+    font('normal', 8.5, GREY);
+    doc.text(
+      `${note.returnNumber ? `${note.returnNumber} · ` : ''}${note.returned.reduce((n, r) => n + r.qty, 0)} units in total`,
+      M + W,
+      y,
+      { align: 'right' },
+    );
+  }
 
   // 2. Items Returned
   y += 8;
+  need(30);
   heading('2. Items Returned', y, 'red');
-  y = table(
-    y + 2.5,
+  y += 2.5;
+  longTable(
     [12, 68, 46, 42, 12],
-    ['No.', 'Item / Description', 'Serial No.', 'Sold by Customer On', 'Qty'],
-    // The customer's own sale date is written by hand from their bill.
-    [1, 2, 3, 4, 5].map((n, i) => {
+    ['No.', 'Item / Description', 'Serial No.', note.returnedExtraHead, 'Qty'],
+    padRows(note.returned.length, 5).map((i) => {
       const r = note.returned[i];
-      return [String(n), r?.description ?? '', r?.serial ?? '', '', r ? String(r.qty) : ''];
+      return [String(i + 1), r?.description ?? '', r?.serial ?? '', r?.extra ?? '', r ? String(r.qty) : ''];
     }),
-    { tone: 'red', centerCols: [4], boldCols: [2] },
+    { tone: 'red', centerCols: [3, 4], boldCols: [2] },
   );
   y += 6.5;
+  need(30);
   heading('Reason for Return', y, 'red');
   y += 5.5;
+  const has = (k: ReasonKey) => note.reasons.includes(k);
   x = M;
-  x = box('Damaged in Transit', x, y, false, 'red');
-  x = box('Product Defect', x, y, true, 'red');
-  x = box('Not Working', x, y, false, 'red');
-  x = box('Wrong Item', x, y, false, 'red');
-  x = box('Excess Stock', x, y, false, 'red');
+  x = box('Damaged in Transit', x, y, has('TRANSIT'), 'red');
+  x = box('Product Defect', x, y, has('DEFECT'), 'red');
+  x = box('Not Working', x, y, has('NOT_WORKING'), 'red');
+  x = box('Wrong Item', x, y, has('WRONG'), 'red');
+  x = box('Excess Stock', x, y, has('EXCESS'), 'red');
   x = box('Other:', x, y, !!note.otherReason, 'red');
   doc.setDrawColor(...GRID);
   doc.setLineWidth(0.2);
@@ -287,56 +453,63 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
   x = box('Accessories', x, y, false);
   box('Warranty Card', x, y, false);
 
-  // 3. Replacement Issued
-  y += 7;
+  // 3. Replacement Issued (for a supplier return, left for the supplier to fill in)
+  y += 6;
+  need(50);
   heading('3. Replacement Issued', y, 'green');
   y += 5.5;
   field('Replacement Issue Date:', note.replacementDate, M, y, M + 70, false);
-  y = table(
-    y + 2.5,
+  y += 2.5;
+  longTable(
     [12, 68, 46, 42, 12],
-    ['No.', 'Item / Description', 'New Serial No.', 'Warranty Remaining', 'Qty'],
-    // Warranty remaining is written by hand; it is then started on the website from the customer's sale date.
-    [1, 2, 3, 4, 5].map((n, i) => {
+    ['No.', 'Item / Description', 'New Serial No.', note.replacementExtraHead, 'Qty'],
+    padRows(note.replacements.length, supplier ? 3 : 5).map((i) => {
       const r = note.replacements[i];
-      return [String(n), r?.description ?? '', r?.serial ?? '', '', r ? String(r.qty) : ''];
+      return [String(i + 1), r?.description ?? '', r?.serial ?? '', '', r ? String(r.qty) : ''];
     }),
     { tone: 'green', centerCols: [4], boldCols: [2] },
   );
   y += 6.5;
-  const diff = note.priceDifference ?? 0;
+  need(20);
+  const diff = note.priceDifference;
   field('Price Difference (if any):', diff ? money(diff) : '', M, y, M + 79, false);
-  x = box('Paid by Customer', M + 93, y, diff > 0, 'green');
-  x = box('Refunded', x + 3, y, diff < 0, 'green');
+  x = box(supplier ? 'Paid by Electro Mart' : 'Paid by Customer', M + 93, y, diff !== null && diff > 0, 'green');
+  x = box('Refunded', x + 3, y, diff !== null && diff < 0, 'green');
   box('None', x + 3, y, diff === 0, 'green');
   y += 6.5;
   heading('Action Required', y, 'green');
   y += 5.5;
-  x = box('Replacement', M, y, true, 'green');
-  x = box('Repair', x, y, false, 'green');
-  x = box('Credit Note', x, y, false, 'green');
-  box('Refund', x, y, false, 'green');
+  const act = (k: ActionKey) => note.actions.includes(k);
+  x = box('Replacement', M, y, act('REPLACEMENT'), 'green');
+  x = box('Repair', x, y, act('REPAIR'), 'green');
+  x = box('Credit Note', x, y, act('CREDIT_NOTE'), 'green');
+  box('Refund', x, y, act('REFUND'), 'green');
 
-  // 4. Acknowledgement
-  y += 7;
+  // 4. Acknowledgement: heading, table head and three signing rows
+  y += 6.5;
+  need(2.5 + 5.3 + 3 * 6.2 + 1);
   heading('4. Acknowledgement', y);
   table(
     y + 2.5,
     [45, 67.5, 67.5],
     ['', 'Returned By', 'Received By'],
     [
-      ['Name', note.customer.name, 'Electro Mart Trading'],
+      ['Name', note.acknowledgement.returnedBy, note.acknowledgement.receivedBy],
       ['Signature', '', ''],
-      ['Date', note.date, note.date],
+      ['Date', note.acknowledgement.returnedDate, note.acknowledgement.receivedDate],
     ],
-    { labelCol: true, rowH: 7 },
+    { labelCol: true, rowH: 6.2 },
   );
 
-  // Bottom: one simple line and a short note
-  drawBrandFooter(
-    doc,
-    M,
-    'Sold by Customer On and Warranty Remaining are filled in by hand. Keep this note with the invoice.',
-    `RN/CUS/${note.noteNo}`,
-  );
+  // Bottom of every page: one simple line, a short note and the page
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    drawBrandFooter(
+      doc,
+      M,
+      note.footerNote,
+      pages > 1 ? `${prefix}${note.noteNo} · page ${page} of ${pages}` : `${prefix}${note.noteNo}`,
+    );
+  }
 }

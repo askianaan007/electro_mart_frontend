@@ -45,6 +45,7 @@ export function SerialScanInput({
   reject,
   placeholder = 'Scan or type a serial, then Enter',
   suggest,
+  suggestCondition,
 }: {
   productId: string;
   context: SerialContext;
@@ -68,6 +69,12 @@ export function SerialScanInput({
    * adds what was typed, so scanners work as before.
    */
   suggest?: boolean;
+  /**
+   * Which in-stock units to suggest first: GOOD (default) or DEFECTIVE, e.g.
+   * when sending faulty goods back to a supplier. With DEFECTIVE the list
+   * can switch to every in-stock unit.
+   */
+  suggestCondition?: 'GOOD' | 'DEFECTIVE';
 }) {
   const [draft, setDraft] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -80,6 +87,8 @@ export function SerialScanInput({
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(-1);
+  const [allConditions, setAllConditions] = useState(false);
+  const condition = suggestCondition === 'DEFECTIVE' && allConditions ? undefined : (suggestCondition ?? 'GOOD');
 
   const debounced = useDebouncedValue(value, 250);
   const validation = useValidateSerials(
@@ -112,7 +121,15 @@ export function SerialScanInput({
   const query = useDebouncedValue(draft.trim(), 200);
   const showSuggest = !!suggest && !!productId && focused && !dismissed && !disabled && !full;
   const inStock = useProductUnits(
-    { productId, status: 'IN_STOCK', condition: 'GOOD', search: query || undefined, limit: 8 },
+    {
+      productId,
+      status: 'IN_STOCK',
+      condition,
+      // A return against a bill can only send back that bill's units.
+      purchaseId: context === 'PURCHASE_RETURN' ? purchaseId : undefined,
+      search: query || undefined,
+      limit: 8,
+    },
     showSuggest,
   );
   const listed = useMemo(() => new Set(value.map(serialKey)), [value]);
@@ -274,13 +291,33 @@ export function SerialScanInput({
               <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5 text-[11px] font-medium text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
                   <PackageCheck className="size-3.5" />
-                  {query ? 'In stock, matching' : 'In stock'}
+                  {condition === 'DEFECTIVE'
+                    ? query
+                      ? 'Defective in stock, matching'
+                      : 'Defective in stock'
+                    : query
+                      ? 'In stock, matching'
+                      : 'In stock'}
                 </span>
-                {inStock.data && (
-                  <span className="tabular-nums">
-                    {left} {left === 1 ? 'unit' : 'units'}
-                  </span>
-                )}
+                <span className="flex items-center gap-2">
+                  {inStock.data && (
+                    <span className="tabular-nums">
+                      {left} {left === 1 ? 'unit' : 'units'}
+                    </span>
+                  )}
+                  {suggestCondition === 'DEFECTIVE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllConditions((v) => !v);
+                        setActive(-1);
+                      }}
+                      className="rounded px-1 font-medium text-primary hover:underline"
+                    >
+                      {allConditions ? 'Defective only' : 'Show all'}
+                    </button>
+                  )}
+                </span>
               </div>
               {typing && options.length === 0 ? (
                 <p className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
@@ -293,7 +330,13 @@ export function SerialScanInput({
               ) : options.length === 0 ? (
                 <div className="px-2 py-3 text-xs">
                   <p className="font-medium text-foreground">
-                    {query ? 'No in-stock serial matches' : 'No more serials in stock'}
+                    {condition === 'DEFECTIVE'
+                      ? query
+                        ? 'No defective serial matches'
+                        : 'No defective unit in stock'
+                      : query
+                        ? 'No in-stock serial matches'
+                        : 'No more serials in stock'}
                   </p>
                   {draft.trim() && (
                     <p className="mt-0.5 inline-flex items-center gap-1 text-muted-foreground">
@@ -321,8 +364,10 @@ export function SerialScanInput({
                           <HighlightedSerial serial={unit.serialNumber} search={query} />
                         </span>
                         <span className="block truncate text-[11px] text-muted-foreground">
+                          {unit.condition === 'DEFECTIVE' && !condition ? 'Defective · ' : ''}
                           Received {formatDate(unit.receivedAt)}
                           {unit.purchase?.invoiceNumber ? ` · bill ${unit.purchase.invoiceNumber}` : ''}
+                          {unit.purchase?.supplier ? ` · ${unit.purchase.supplier.name}` : ''}
                         </span>
                       </span>
                       {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" />}

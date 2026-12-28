@@ -30,6 +30,44 @@ export function usePurchaseReturns(params: PurchaseReturnParams) {
   });
 }
 
+/** Purchase price per product for crediting a return. */
+export function usePurchasePrices(productIds: string[], supplierId: string | undefined) {
+  const ids = [...new Set(productIds)].sort();
+  return useQuery({
+    queryKey: [...purchaseReturnKeys.all, 'purchase-prices', supplierId ?? '', ids] as const,
+    queryFn: () => api.purchaseReturns.purchasePrices(ids, supplierId),
+    enabled: ids.length > 0,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Replacement goods received for a return (any product and price). */
+export function useReceiveReplacement(returnId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Parameters<typeof api.purchaseReturns.receiveReplacement>[1]) =>
+      api.purchaseReturns.receiveReplacement(returnId, data),
+    onSuccess: () => invalidatePurchaseReturnRelated(queryClient),
+  });
+}
+
+export function useSetReturnSettlement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, settlement }: { id: string; settlement: 'PENDING' | 'CREDIT' }) =>
+      api.purchaseReturns.setSettlement(id, settlement),
+    onSuccess: () => invalidatePurchaseReturnRelated(queryClient),
+  });
+}
+
+export function useSetReturnDate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, returnDate }: { id: string; returnDate: string }) => api.purchaseReturns.setDate(id, returnDate),
+    onSuccess: () => invalidatePurchaseReturnRelated(queryClient),
+  });
+}
+
 export function usePurchaseReturnsForPurchase(purchaseId: string | undefined) {
   return useQuery({
     queryKey: purchaseReturnKeys.byPurchase(purchaseId ?? ''),
