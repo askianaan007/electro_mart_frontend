@@ -777,6 +777,8 @@ export const api = {
         .get<
           Paginated<SupplierPayment> & {
             categoryCounts?: { categoryId: string | null; count: number; amount: string }[];
+            /** All pages of the filtered list: paid total (bounced cheques left out) and the bounced ones. */
+            filteredTotals?: { count: number; amount: string; bouncedCount: number; bouncedAmount: string };
           }
         >(`/credits/${supplierId}/settlements`, { params: buildParams(params) })
         .then((r) => r.data),

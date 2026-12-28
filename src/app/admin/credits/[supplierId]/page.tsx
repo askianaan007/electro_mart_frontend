@@ -650,6 +650,20 @@ function PaymentsTab({ supplierId, supplierName, now }: { supplierId: string; su
         )
       ) : (
         <>
+          {data.filteredTotals && (
+            <FilteredTotal
+              totals={data.filteredTotals}
+              label={
+                category === 'all'
+                  ? 'All payments'
+                  : category === 'NONE'
+                    ? 'No category'
+                    : (categories.find((c) => c.id === category)?.name ?? 'This category')
+              }
+              filtered={active - Number(category !== 'all') > 0}
+              busy={isFetching}
+            />
+          )}
           <div className={cn('hidden md:block', isFetching && 'opacity-60 transition-opacity')}>
             <Table className="table-fixed">
               <TableHeader>
@@ -1130,5 +1144,49 @@ function PaymentCategoryBody({ payment, onClose }: { payment: SupplierPayment; o
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/**
+ * Total of the payments the filters show, over every page: the "For"
+ * category picked (or all), with the other filters applied. Bounced cheques
+ * paid nothing, so they are left out and named apart.
+ */
+function FilteredTotal({
+  totals,
+  label,
+  filtered,
+  busy,
+}: {
+  totals: { count: number; amount: string; bouncedCount: number; bouncedAmount: string };
+  label: string;
+  filtered: boolean;
+  busy: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        'mx-3 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 md:mx-5',
+        busy && 'opacity-60 transition-opacity',
+      )}
+      aria-live="polite"
+    >
+      <div className="min-w-0">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+          <Tag aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{label}</span>
+          {filtered && <span className="text-xs font-normal text-muted-foreground">· with the filters</span>}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {totals.count} {totals.count === 1 ? 'payment' : 'payments'}, all pages
+          {totals.bouncedCount > 0 &&
+            ` · not counted: ${totals.bouncedCount} bounced ${totals.bouncedCount === 1 ? 'cheque' : 'cheques'} of ${formatCurrency(totals.bouncedAmount)}`}
+        </p>
+      </div>
+      <p className="text-right">
+        <span className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Total paid</span>
+        <span className="text-lg font-semibold tabular-nums text-foreground">{formatCurrency(totals.amount)}</span>
+      </p>
+    </div>
   );
 }
