@@ -51,13 +51,14 @@ export interface ReturnNoteData {
   returnValue: number | null;
   /** Heading of the fourth column of Items Returned and its value per row ('' = by hand). */
   returnedExtraHead: string;
-  returned: { description: string; serial: string; extra: string; qty: number }[];
+  /** One row per unit; price is its unit price (null = unknown, left blank). */
+  returned: { description: string; serial: string; extra: string; price: number | null }[];
   reasons: ReasonKey[];
   faultNote: string | null;
   otherReason: string | null;
   replacementDate: string;
   replacementExtraHead: string;
-  replacements: { description: string; serial: string; qty: number }[];
+  replacements: { description: string; serial: string; price: number | null }[];
   /** Customer exchange: the invoice change. null = left for the hand (no box ticked). */
   priceDifference: number | null;
   actions: ActionKey[];
@@ -71,6 +72,10 @@ export function noteDate(value: string | Date) {
   return `${d}.${m}.${y}`;
 }
 
+/** A unit price for a table cell; blank when unknown or for an empty row. */
+const priceText = (value: number | null | undefined) =>
+  value === null || value === undefined || !Number.isFinite(value) ? '' : money(value);
+
 const money = (value: number) =>
   Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -82,6 +87,15 @@ export function returnNoteFor(order: Order, replacement: WarrantyReplacement, in
   const newProduct = replacement.replacement?.product?.name ?? replacement.product.name;
   const reason = replacement.reason?.trim() ?? '';
   const date = noteDate(replacement.date);
+  // Unit prices from the order lines (net of discount). After an exchange for
+  // another product the old line may be gone: then the new price less the invoice change.
+  const netOf = (productId: string | undefined) => {
+    const line = productId ? order.items.find((i) => i.productId === productId) : undefined;
+    return line ? Number(line.netUnitPrice) : null;
+  };
+  const change = replacement.invoiceChange != null ? Number(replacement.invoiceChange) : 0;
+  const newPrice = netOf(replacement.replacement?.product?.id ?? replacement.product.id);
+  const oldPrice = netOf(replacement.product.id) ?? (newPrice !== null ? newPrice - change : null);
   return {
     kind: 'CUSTOMER',
     noteNo: `${order.orderNumber.replace(/^ORD-/, '')}-${index}`,
@@ -94,7 +108,7 @@ export function returnNoteFor(order: Order, replacement: WarrantyReplacement, in
     // The customer's own sale date is written by hand from their bill.
     returnedExtraHead: 'Sold by Customer On',
     returned: [
-      { description: replacement.product.name, serial: replacement.defective.serialNumber, extra: '', qty: 1 },
+      { description: replacement.product.name, serial: replacement.defective.serialNumber, extra: '', price: oldPrice },
     ],
     reasons: ['DEFECT'],
     faultNote: replacement.faultNote?.trim() || null,
@@ -103,7 +117,7 @@ export function returnNoteFor(order: Order, replacement: WarrantyReplacement, in
     // Written by hand; the warranty is then started on the website from the customer's sale date.
     replacementExtraHead: 'Warranty Remaining',
     replacements: replacement.replacement
-      ? [{ description: newProduct, serial: replacement.replacement.serialNumber, qty: 1 }]
+      ? [{ description: newProduct, serial: replacement.replacement.serialNumber, price: newPrice }]
       : [],
     priceDifference: replacement.invoiceChange != null ? Number(replacement.invoiceChange) : 0,
     actions: ['REPLACEMENT'],
@@ -122,6 +136,16 @@ export function returnNoteFor(order: Order, replacement: WarrantyReplacement, in
 function capitalise(text: string | null | undefined) {
   const t = text?.trim() ?? '';
   return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+
+/**
+ * The unit's fault: the note of a warranty claim, or the reason written when
+ * it was marked defective. Marked good since then means no fault to show.
+ */
+function unitFault(event: { faultNote: string | null; reason?: string | null; type?: string } | undefined) {
+  if (!event) return null;
+  if (event.faultNote?.trim()) return event.faultNote;
+  return event.type === 'MARKED_DEFECTIVE' ? (event.reason ?? null) : null;
 }
 
 function reasonsFrom(text: string): { reasons: ReasonKey[]; other: string | null } {
@@ -155,13 +179,16 @@ export function returnNoteForSupplierReturn(ret: PurchaseReturn): ReturnNoteData
       returned.push({
         description: name,
         serial: unit.serialNumber,
-        // The fault noted on the unit (e.g. at the warranty claim), else its condition.
-        extra: capitalise(unit.events?.[0]?.faultNote) || (unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'),
-        qty: 1,
+        // The fault noted on the unit (at a warranty claim, or the note written
+        // when it was marked defective), else its condition.
+        extra: capitalise(unitFault(unit.events?.[0])) || (unit.condition === 'DEFECTIVE' ? 'Defective' : 'Good'),
+        price: Number(item.unitCost),
       });
     }
     const rest = Number(item.quantity) - own.length;
-    if (rest > 0) returned.push({ description: name, serial: own.length ? 'Other units' : '', extra: '', qty: rest });
+    // One row per unit, as serials are returned one by one; units with no serial kept say so.
+    for (let k = 0; k < rest; k++)
+      returned.push({ description: name, serial: 'Not recorded', extra: '', price: Number(item.unitCost) });
   }
   const { reasons, other } = reasonsFrom(ret.reason);
   const received = ret.replacements ?? [];
@@ -184,12 +211,13 @@ export function returnNoteForSupplierReturn(ret: PurchaseReturn): ReturnNoteData
     replacementDate: received.length ? noteDate(received[received.length - 1].receivedDate) : '',
     replacementExtraHead: 'Remarks',
     replacements: received.flatMap((rep) => {
-      const rows: { description: string; serial: string; qty: number }[] = [];
+      const rows: ReturnNoteData['replacements'] = [];
       for (const item of rep.items) {
         const serials = rep.units.filter((u) => u.productId === item.productId).map((u) => u.serialNumber);
-        serials.forEach((serial) => rows.push({ description: item.product.name, serial, qty: 1 }));
-        if (item.quantity - serials.length > 0)
-          rows.push({ description: item.product.name, serial: '', qty: item.quantity - serials.length });
+        const price = Number(item.unitCost);
+        serials.forEach((serial) => rows.push({ description: item.product.name, serial, price }));
+        for (let k = 0; k < item.quantity - serials.length; k++)
+          rows.push({ description: item.product.name, serial: 'Not recorded', price });
       }
       return rows;
     }),
@@ -407,12 +435,9 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
     y += 7;
     field('Return Value (LKR):', money(note.returnValue), M, y, M + 90);
     font('normal', 8.5, GREY);
-    doc.text(
-      `${note.returnNumber ? `${note.returnNumber} · ` : ''}${note.returned.reduce((n, r) => n + r.qty, 0)} units in total`,
-      M + W,
-      y,
-      { align: 'right' },
-    );
+    doc.text(`${note.returnNumber ? `${note.returnNumber} · ` : ''}${note.returned.length} units in total`, M + W, y, {
+      align: 'right',
+    });
   }
 
   // 2. Items Returned
@@ -421,11 +446,11 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
   heading('2. Items Returned', y, 'red');
   y += 2.5;
   longTable(
-    [12, 68, 46, 42, 12],
-    ['No.', 'Item / Description', 'Serial No.', note.returnedExtraHead, 'Qty'],
+    [12, 62, 44, 38, 24],
+    ['No.', 'Item / Description', 'Serial No.', note.returnedExtraHead, 'Unit Price'],
     padRows(note.returned.length, 5).map((i) => {
       const r = note.returned[i];
-      return [String(i + 1), r?.description ?? '', r?.serial ?? '', r?.extra ?? '', r ? String(r.qty) : ''];
+      return [String(i + 1), r?.description ?? '', r?.serial ?? '', r?.extra ?? '', priceText(r?.price)];
     }),
     { tone: 'red', centerCols: [3, 4], boldCols: [2] },
   );
@@ -470,11 +495,11 @@ export function drawReturnNote(doc: jsPDF, note: ReturnNoteData, logo: string | 
   field('Replacement Issue Date:', note.replacementDate, M, y, M + 70, false);
   y += 2.5;
   longTable(
-    [12, 68, 46, 42, 12],
-    ['No.', 'Item / Description', 'New Serial No.', note.replacementExtraHead, 'Qty'],
+    [12, 62, 44, 38, 24],
+    ['No.', 'Item / Description', 'New Serial No.', note.replacementExtraHead, 'Unit Price'],
     padRows(note.replacements.length, supplier ? (note.returned.length > 8 ? 1 : 3) : 5).map((i) => {
       const r = note.replacements[i];
-      return [String(i + 1), r?.description ?? '', r?.serial ?? '', '', r ? String(r.qty) : ''];
+      return [String(i + 1), r?.description ?? '', r?.serial ?? '', '', priceText(r?.price)];
     }),
     { tone: 'green', centerCols: [4], boldCols: [2] },
   );
