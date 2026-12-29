@@ -848,6 +848,61 @@ export type ReconciliationStatus = 'BALANCED' | 'BALANCED_WITH_KNOWN_TIMING_DIFF
  * every total (see `memorandum`); see balance_sheet.md in the backend repo for the full
  * accounting specification.
  */
+/** One activity entry saved between two balance checks. */
+export interface BalanceHistoryAction {
+  id: string;
+  action: string;
+  details: string | null;
+  targetId: string | null;
+  createdAt: string;
+  adminName: string | null;
+}
+
+/** A balance check where the unexplained difference moved. */
+export interface BalanceHistoryEvent {
+  id: string;
+  checkedAt: string;
+  windowFrom: string | null;
+  windowTo: string;
+  from: string;
+  to: string;
+  change: string;
+  /** Balance sheet lines that moved, by key, signed. */
+  lineChanges: Record<string, string>;
+  trigger: string | null;
+  activityCount: number;
+  actions: BalanceHistoryAction[];
+}
+
+/** A stock adjustment typed by hand before tracking started. */
+export interface BalanceHandAdjustment {
+  at: string;
+  productId: string;
+  productName: string;
+  units: number;
+  costPrice: string;
+  value: string;
+  reason: string | null;
+  activityId: string | null;
+  adminName: string | null;
+  details: string | null;
+}
+
+export type BalanceHistoryStep =
+  | ({ kind: 'item'; from: string; to: string } & BalanceHandAdjustment)
+  | { kind: 'group'; at: string; count: number; firstAt: string; lastAt: string; items: BalanceHandAdjustment[] };
+
+export interface BalanceHistoryResponse {
+  trackingSince: string | null;
+  lastCheckedAt: string | null;
+  unexplained: string | null;
+  baselineUnexplained: string | null;
+  events: BalanceHistoryEvent[];
+  beforeTracking: { cutoff: string; total: string; untraced: string | null; steps: BalanceHistoryStep[] };
+  /** Products whose units don't add up; units > 0 = more than the records explain. */
+  productGaps: { productId: string; productName: string; costPrice: string; units: number; value: string }[];
+}
+
 export interface BalanceSheetResponse {
   asOf: string;
   assets: {

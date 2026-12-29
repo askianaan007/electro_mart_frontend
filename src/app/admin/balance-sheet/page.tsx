@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { QueryErrorState } from '@/components/query-error-state';
 import { Rise } from '@/components/admin/dashboard/rise';
+import { BalanceHistory } from '@/components/admin/balance-sheet/balance-history';
 import { useBalanceSheetSummary } from '@/hooks/use-balance-sheet';
 import { downloadBalanceSheetPdf } from '@/lib/balance-sheet-pdf';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
@@ -304,6 +305,10 @@ export default function BalanceSheetPage() {
       </Rise>
 
       <Rise step={5}>
+        <BalanceHistory summaryUpdatedAt={dataUpdatedAt} />
+      </Rise>
+
+      <Rise step={6}>
         <Notes data={data} />
       </Rise>
     </div>
@@ -699,7 +704,7 @@ function AddsUp({ data }: { data: BalanceSheetResponse }) {
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 <span className="font-semibold">{formatCurrency(abs(unexplained))} is not explained yet.</span>{' '}
-                Something was recorded on one side only. Check recent stock changes, cost price edits and payments
+                Something was recorded on one side only. See how it happened, step by step, below
               </span>
             </p>
           ) : (

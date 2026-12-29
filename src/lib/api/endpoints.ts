@@ -39,6 +39,7 @@ import type {
   LiquidCashHistoryEntry,
   LiquidCashEntryType,
   CreditBalanceSummary,
+  BalanceHistoryResponse,
   BalanceSheetResponse,
   CreditBalanceHistoryEntry,
   CreditBalanceEntryType,
@@ -647,6 +648,7 @@ export const api = {
 
   balanceSheet: {
     summary: () => apiClient.get<BalanceSheetResponse>('/balance-sheet').then((r) => r.data),
+    history: () => apiClient.get<BalanceHistoryResponse>('/balance-sheet/history').then((r) => r.data),
   },
 
   productUnits: {
